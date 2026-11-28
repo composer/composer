@@ -13,7 +13,7 @@
 namespace Composer\Test\Downloader;
 
 use Composer\Config;
-use Composer\Downloader\TarZstDownloader;
+use Composer\Downloader\TarZstdDownloader;
 use Composer\Downloader\TransportException;
 use Composer\IO\IOInterface;
 use Composer\Package\Package;
@@ -23,7 +23,7 @@ use Composer\Util\HttpDownloader;
 use Composer\Util\Loop;
 use Composer\Util\ProcessExecutor;
 
-class TarZstDownloaderTest extends TestCase
+class TarZstdDownloaderTest extends TestCase
 {
     /** @var string */
     private $testDir;
@@ -90,7 +90,7 @@ class TarZstDownloaderTest extends TestCase
         $file = $this->testDir.'/archive.tar.zst';
         file_put_contents($file, substr(self::tarZst(['a' => 'b']), 0, 50));
 
-        $method = new \ReflectionMethod(TarZstDownloader::class, 'validateDownloadedFile');
+        $method = new \ReflectionMethod(TarZstdDownloader::class, 'validateDownloadedFile');
         if (\PHP_VERSION_ID < 80100) {
             $method->setAccessible(true);
         }
@@ -105,7 +105,7 @@ class TarZstDownloaderTest extends TestCase
         $downloader = $this->createDownloader();
         $package = new Package('foo/bar', '1.0.0.0', '1.0.0');
         $package->setDistUrl('https://example.org/foo.tar.zst');
-        $package->setDistType('tar-zst');
+        $package->setDistType('tar-zstd');
 
         $method = new \ReflectionMethod($downloader, 'getFileName');
         if (\PHP_VERSION_ID < 80100) {
@@ -120,7 +120,7 @@ class TarZstDownloaderTest extends TestCase
             ->wait([$downloader->install($package, $path, false)]);
     }
 
-    private function createDownloader(): TarZstDownloader
+    private function createDownloader(): TarZstdDownloader
     {
         $config = $this->getMockBuilder(Config::class)->getMock();
         $config->method('get')->willReturnCallback(function (string $key) {
@@ -129,7 +129,7 @@ class TarZstDownloaderTest extends TestCase
         $io = $this->getMockBuilder(IOInterface::class)->getMock();
         $this->process = new ProcessExecutor($io);
 
-        return new TarZstDownloader($io, $config, new HttpDownloader($io, $config), null, null, new Filesystem($this->process), $this->process);
+        return new TarZstdDownloader($io, $config, new HttpDownloader($io, $config), null, null, new Filesystem($this->process), $this->process);
     }
 
     /**

@@ -23,7 +23,7 @@ use Symfony\Component\Process\Process;
 /**
  * Downloader for .tar.zst archives, which hold the package files at their root
  */
-class TarZstDownloader extends ArchiveDownloader
+class TarZstdDownloader extends ArchiveDownloader
 {
     /** @var Extractor|null */
     private $extractor;
