@@ -16,7 +16,7 @@ use Composer\Advisory\Auditor;
 use Composer\Composer;
 use Composer\Factory;
 use Composer\Config;
-use Composer\Downloader\TarZstDownloader;
+use Composer\Downloader\TarZstdDownloader;
 use Composer\Downloader\TransportException;
 use Composer\IO\BufferIO;
 use Composer\Json\JsonFile;
@@ -152,7 +152,7 @@ EOT
             . ', ' . ($hasSystem7zip ? '<comment>7-Zip present ('.$bin7zip.')</comment>' : '<comment>7-Zip not available</comment>')
             . (($hasSystem7zip || $hasSystemUnzip) && !function_exists('proc_open') ? ', <warning>proc_open is disabled or not present, unzip/7-z will not be usable</warning>' : '')
         );
-        $io->write('tar.zst: '.$this->getZstdSupport($config));
+        $io->write('zstd: '.$this->getZstdSupport($config));
 
         if ($composer) {
             $io->write('Active plugins: '.implode(', ', $composer->getPluginManager()->getRegisteredPlugins()));
@@ -256,7 +256,7 @@ EOT
 
     private function getZstdSupport(Config $config): string
     {
-        $extractor = (new TarZstDownloader($this->getIO(), $config, $this->httpDownloader, null, null, null, $this->process))->getExtractor();
+        $extractor = (new TarZstdDownloader($this->getIO(), $config, $this->httpDownloader, null, null, null, $this->process))->getExtractor();
         $methods = $extractor->getAvailableMethods();
         $reasons = $extractor->getUnavailableReasons();
         if ($methods === []) {
