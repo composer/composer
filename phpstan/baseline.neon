@@ -2540,11 +2540,6 @@ parameters:
 			path: ../src/Composer/Repository/RepositoryFactory.php
 
 		-
-			message: "#^Parameter \\#1 \\$str of function strtr expects string, string\\|false given\\.$#"
-			count: 1
-			path: ../src/Composer/Repository/RepositoryFactory.php
-
-		-
 			message: "#^Only booleans are allowed in an if condition, Composer\\\\Package\\\\BasePackage\\|null given\\.$#"
 			count: 1
 			path: ../src/Composer/Repository/RepositoryManager.php

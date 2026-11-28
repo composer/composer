@@ -38,7 +38,9 @@ class RepositoryFactory
             $json = new JsonFile($repository, Factory::createHttpDownloader($io, $config));
             $data = $json->read();
             if (!empty($data['packages']) || !empty($data['includes']) || !empty($data['provider-includes'])) {
-                $repoConfig = ['type' => 'composer', 'url' => 'file://' . strtr(realpath($repository), '\\', '/')];
+                // realpath() does not resolve URLs like file:///path/to/packages.json, which can be used as is
+                $path = realpath($repository);
+                $repoConfig = ['type' => 'composer', 'url' => $path !== false ? 'file://' . strtr($path, '\\', '/') : $repository];
             } elseif ($allowFilesystem) {
                 $repoConfig = ['type' => 'filesystem', 'json' => $json];
             } else {
