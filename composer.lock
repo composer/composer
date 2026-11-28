@@ -523,12 +523,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/composer/zstd.git",
-                "reference": "10a0d1fe6fb6f91e122c6796de0f20606ef4f527"
+                "reference": "0da2aa7f66aa05b87971b86739415996ad7b06cc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/composer/zstd/zipball/10a0d1fe6fb6f91e122c6796de0f20606ef4f527",
-                "reference": "10a0d1fe6fb6f91e122c6796de0f20606ef4f527",
+                "url": "https://api.github.com/repos/composer/zstd/zipball/0da2aa7f66aa05b87971b86739415996ad7b06cc",
+                "reference": "0da2aa7f66aa05b87971b86739415996ad7b06cc",
                 "shasum": ""
             },
             "require": {
@@ -588,8 +588,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-28T15:30:12+00:00",
-            "published-time": "2026-11-28T15:30:19+00:00"
+            "time": "2026-11-28T19:18:56+00:00",
+            "published-time": "2026-11-28T19:19:02+00:00"
         },
         {
             "name": "justinrainbow/json-schema",
