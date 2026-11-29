@@ -99,6 +99,34 @@ class ArchiveManagerTest extends ArchiverTestCase
         unlink($target);
     }
 
+    public function testArchiveWithoutOverwriteCleansUpDownloadedSources(): void
+    {
+        $this->skipIfNotExecutable('git');
+
+        $this->setupGitRepo();
+
+        $package = $this->setupPackage();
+
+        $this->manager->archive($package, 'tar', $this->targetDir);
+        $target = $this->getTargetName($package, 'tar');
+        self::assertFileExists($target);
+
+        $before = glob(sys_get_temp_dir().'/composer_archive*');
+        self::assertIsArray($before);
+
+        $this->manager->setOverwriteFiles(false);
+        $result = $this->manager->archive($package, 'tar', $this->targetDir);
+
+        self::assertSame(realpath($target), realpath($result));
+
+        // the sources downloaded to build the archive must not be left behind when the archive already exists
+        $after = glob(sys_get_temp_dir().'/composer_archive*');
+        self::assertIsArray($after);
+        self::assertSame([], array_values(array_diff($after, $before)));
+
+        unlink($target);
+    }
+
     public function testGetPackageFilenameParts(): void
     {
         $expected = [
