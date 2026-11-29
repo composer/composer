@@ -1,0 +1,53 @@
+--TEST--
+When filtering packages from the pool that cannot meet the fixed/locked requirements, ensure that the requirements for a package that is only required by a package being updated are not used to filter, as the update may pick a version which does not require it.
+(The locked second/pkg is only required by first/pkg 1.0.0, so it should not restrict the versions of third/pkg as first/pkg 2.0.0 does not require it)
+
+--REQUEST--
+{
+    "require": {
+        "first/pkg": "*",
+        "third/pkg": "*"
+    },
+    "locked": [
+        {"name": "first/pkg", "version": "1.0.0", "require": {"second/pkg": "*"}},
+        {"name": "second/pkg", "version": "1.0.0", "require": {"third/pkg": "^1.0"}},
+        {"name": "third/pkg", "version": "1.0.0"}
+    ],
+    "allowList": [
+        "first/pkg",
+        "third/pkg"
+    ]
+}
+
+--FIXED--
+[
+]
+
+--PACKAGE-REPOS--
+[
+    [
+        {"name": "first/pkg", "version": "1.0.0", "require": {"second/pkg": "*"}},
+        {"name": "first/pkg", "version": "2.0.0", "require": {"third/pkg": "^2.0"}},
+        {"name": "second/pkg", "version": "1.0.0", "require": {"third/pkg": "^1.0"}},
+        {"name": "third/pkg", "version": "1.0.0"},
+        {"name": "third/pkg", "version": "2.0.0"}
+    ]
+]
+
+--EXPECT--
+[
+    "second/pkg-1.0.0.0 (locked)",
+    "first/pkg-1.0.0.0",
+    "first/pkg-2.0.0.0",
+    "third/pkg-1.0.0.0",
+    "third/pkg-2.0.0.0"
+]
+
+--EXPECT-OPTIMIZED--
+[
+    "second/pkg-1.0.0.0 (locked)",
+    "first/pkg-1.0.0.0",
+    "first/pkg-2.0.0.0",
+    "third/pkg-1.0.0.0",
+    "third/pkg-2.0.0.0"
+]
