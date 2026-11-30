@@ -19,6 +19,7 @@ use Composer\Util\Platform;
 use Composer\IO\ConsoleIO;
 use Composer\Pcre\Preg;
 use Composer\Test\TestCase;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\HelperSet;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -630,6 +631,29 @@ class ConsoleIOTest extends TestCase
     public function testSanitize($input, bool $allowNewlines, $expected): void
     {
         self::assertSame($expected, ConsoleIO::sanitize($input, $allowNewlines));
+    }
+
+    /**
+     * @dataProvider escapedMarkupProvider
+     */
+    public function testSanitizeKeepsEscapedMarkupEscaped(string $input, string $expected): void
+    {
+        $formatter = new OutputFormatter(true);
+
+        self::assertSame($expected, $formatter->format(ConsoleIO::sanitize(OutputFormatter::escape($input))));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function escapedMarkupProvider(): array
+    {
+        return [
+            'ESC before tag chars' => ["a\x1B<fg=nope\x1B>b\x1B</\x1B>", 'a<fg=nope>b</>'],
+            'CSI before tag chars' => ["a\x1B[<fg=nope\x1B[1>b", 'a<fg=nope1>b'],
+            'OSC before tag chars' => ["a\x1B]\x1B<fg=nope\x1B]\x1B>b", 'a<fg=nope>b'],
+            'ST is still removed' => ["a\x1B]0;title\x1B\\b\x1B\\c", 'abc'],
+        ];
     }
 
     /**

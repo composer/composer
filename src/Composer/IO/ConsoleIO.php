@@ -500,7 +500,10 @@ class ConsoleIO extends BaseIO
         // - CSI (Control Sequence Introducer): ESC [ params intermediate final
         // - OSC (Operating System Command): ESC ] ... ESC \ or BEL
         // - Other ESC sequences: ESC followed by any character, or a lone ESC before a line break/end of string
-        $escapePattern = '\x1B\[[\x30-\x3F]*[\x20-\x2F]*[\x40-\x7E]|\x1B\].*?(?:\x1B\\\\|\x07)|\x1B[^\r\n]?';
+        //
+        // A backslash escaping a < or > (see OutputFormatter::escape) is never consumed
+        $plainBackslash = '\\\\(?![<>])';
+        $escapePattern = '\x1B\[[\x30-\x3F]*[\x20-\x2F]*(?:[\x40-\x5B\x5D-\x7E]|'.$plainBackslash.')|\x1B\].*?(?:\x1B'.$plainBackslash.'|\x1B(?=\\\\)|\x07)|\x1B(?:[^\r\n\\\\]|'.$plainBackslash.')?';
         // C0 controls, DEL and C1 controls
         $controlPattern = $allowNewlines ? '[\x01-\x09\x0B\x0C\x0E-\x1A\x1C-\x1F\x7F\x{80}-\x{9F}]|\r(?!\n)' : '[\x01-\x1A\x1C-\x1F\x7F\x{80}-\x{9F}]';
         $pattern = '{'.$escapePattern.'|'.$controlPattern.'}u';
