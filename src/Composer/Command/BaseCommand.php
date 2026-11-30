@@ -20,6 +20,7 @@ use Composer\Console\Input\InputOption;
 use Composer\Factory;
 use Composer\Filter\PlatformRequirementFilter\PlatformRequirementFilterFactory;
 use Composer\Filter\PlatformRequirementFilter\PlatformRequirementFilterInterface;
+use Composer\IO\ConsoleIO;
 use Composer\IO\IOInterface;
 use Composer\IO\NullIO;
 use Composer\Plugin\PreCommandRunEvent;
@@ -431,6 +432,19 @@ abstract class BaseCommand extends Command
      */
     protected function renderTable(array $table, OutputInterface $output)
     {
+        // Table writes to the output directly so ConsoleIO does not get to sanitize the cells
+        foreach ($table as $index => $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            foreach ($row as $key => $cell) {
+                if (is_string($cell)) {
+                    $row[$key] = ConsoleIO::sanitize($cell);
+                }
+            }
+            $table[$index] = $row;
+        }
+
         $renderer = new Table($output);
         $renderer->setStyle('compact');
         $renderer->setRows($table)->render();
