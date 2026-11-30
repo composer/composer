@@ -244,7 +244,7 @@ class GitDownloaderTest extends TestCase
         self::expectExceptionMessage('Reference must not start with a -');
 
         $method = new \ReflectionMethod($downloader, 'getCommitLogs');
-        $method->setAccessible(true);
+        (\PHP_VERSION_ID < 80100) and $method->setAccessible(true);
         $method->invoke($downloader, '--output=/tmp/foo', '1234567890123456789012345678901234567890', 'composerPath');
     }
 
@@ -264,7 +264,7 @@ class GitDownloaderTest extends TestCase
         self::expectExceptionMessage('Invalid branch name detected. Branch must not start with a -, given: -foo');
 
         $method = new \ReflectionMethod($downloader, 'updateToCommit');
-        $method->setAccessible(true);
+        (\PHP_VERSION_ID < 80100) and $method->setAccessible(true);
         $method->invoke($downloader, $package, 'composerPath', '1234567890123456789012345678901234567890', $package->getPrettyVersion());
     }
 
