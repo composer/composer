@@ -316,6 +316,11 @@ class VersionGuesser
                         continue;
                     }
 
+                    // a branch name starting with a dash could be parsed as an option by the command
+                    if ($candidate[0] === '-') {
+                        continue;
+                    }
+
                     $cmdLine = array_map(static function (string $component) use ($candidate, $branch) {
                         return str_replace(['%candidate%', '%branch%'], [$candidate, $branch], $component);
                     }, $scmCmdline);

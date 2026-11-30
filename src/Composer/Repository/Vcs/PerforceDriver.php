@@ -73,6 +73,10 @@ class PerforceDriver extends VcsDriver
      */
     public function getFileContent(string $file, string $identifier): ?string
     {
+        if (isset($identifier[0]) && $identifier[0] === '-') {
+            throw new \RuntimeException('Invalid perforce identifier detected. Identifier must not start with a -, given: ' . $identifier);
+        }
+
         return $this->perforce->getFileContent($file, $identifier);
     }
 

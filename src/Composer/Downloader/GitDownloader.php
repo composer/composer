@@ -75,6 +75,7 @@ class GitDownloader extends VcsDownloader implements DvcsDownloaderInterface
             $this->io->writeError("  - Syncing <info>" . $package->getName() . "</info> (<comment>" . $package->getFullPrettyVersion() . "</comment>) into cache");
             $this->io->writeError(sprintf('    Cloning to cache at %s', $cachePath), true, IOInterface::DEBUG);
             $ref = $package->getSourceReference();
+            $this->assertValidReference($ref);
             if ($this->gitUtil->fetchRefOrSyncMirror($url, $cachePath, $ref, $package->getPrettyVersion()) && is_dir($cachePath)) {
                 $this->cachedPackages[$package->getId()][$ref] = true;
             }
@@ -94,6 +95,7 @@ class GitDownloader extends VcsDownloader implements DvcsDownloaderInterface
         $path = $this->normalizePath($path);
         $cachePath = $this->config->get('cache-vcs-dir').'/'.Preg::replace('{[^a-z0-9.]}i', '-', Url::sanitize($url)).'/';
         $ref = $package->getSourceReference();
+        $this->assertValidReference($ref);
 
         if (!empty($this->cachedPackages[$package->getId()][$ref])) {
             $msg = "Cloning ".$this->getShortHash($ref).' from cache';
@@ -157,6 +159,7 @@ class GitDownloader extends VcsDownloader implements DvcsDownloaderInterface
 
         $cachePath = $this->config->get('cache-vcs-dir').'/'.Preg::replace('{[^a-z0-9.]}i', '-', Url::sanitize($url)).'/';
         $ref = $target->getSourceReference();
+        $this->assertValidReference($ref);
 
         if (!empty($this->cachedPackages[$target->getId()][$ref])) {
             $msg = "Checking out ".$this->getShortHash($ref).' from cache';
@@ -434,6 +437,8 @@ class GitDownloader extends VcsDownloader implements DvcsDownloaderInterface
      */
     protected function updateToCommit(PackageInterface $package, string $path, string $reference, string $prettyVersion): ?string
     {
+        $this->assertValidReference($reference);
+
         $force = !empty($this->hasDiscardedChanges[$path]) || !empty($this->hasStashedChanges[$path]) ? ['-f'] : [];
 
         // This uses the "--" sequence to separate branch from file parameters.
@@ -443,6 +448,10 @@ class GitDownloader extends VcsDownloader implements DvcsDownloaderInterface
         // is checked out.
 
         $branch = Preg::replace('{(?:^dev-|(?:\.x)?-dev$)}i', '', $prettyVersion);
+        // the branch name is derived from the version and is used as a command argument below
+        if (isset($branch[0]) && $branch[0] === '-') {
+            throw new \RuntimeException('Invalid branch name detected. Branch must not start with a -, given: ' . $branch);
+        }
 
         /**
          * @var \Closure(non-empty-list<string>): bool $execute
@@ -534,6 +543,9 @@ class GitDownloader extends VcsDownloader implements DvcsDownloaderInterface
      */
     protected function getCommitLogs(string $fromReference, string $toReference, string $path): string
     {
+        $this->assertValidReference($fromReference);
+        $this->assertValidReference($toReference);
+
         $path = $this->normalizePath($path);
         $command = GitUtil::buildRevListCommand($this->process, array_merge(['--format=%h - %an: %s', $fromReference.'..'.$toReference], GitUtil::getNoShowSignatureFlags($this->process)));
 

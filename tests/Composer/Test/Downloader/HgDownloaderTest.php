@@ -122,6 +122,40 @@ class HgDownloaderTest extends TestCase
         $downloader->cleanup('update', $packageMock, $this->workingDir, $packageMock);
     }
 
+    public function testInstallRejectsReferenceStartingWithDash(): void
+    {
+        $package = new \Composer\Package\Package('vendor/package', '1.0.0.0', '1.0.0');
+        $package->setSourceType('hg');
+        $package->setSourceUrl('https://example.com/vendor/package');
+        $package->setSourceReference('--foo=bar');
+
+        $process = $this->getProcessExecutorMock();
+        $process->expects([], true);
+
+        self::expectException('RuntimeException');
+        self::expectExceptionMessage('Invalid source reference detected. Reference must not start with a -, given: --foo=bar');
+
+        $downloader = $this->getDownloaderMock(null, null, $process);
+        $downloader->install($package, $this->workingDir . '/path');
+    }
+
+    public function testGetCommitLogsRejectsReferenceStartingWithDash(): void
+    {
+        $process = $this->getProcessExecutorMock();
+        $process->expects([], true);
+
+        $downloader = $this->getDownloaderMock(null, null, $process);
+
+        self::expectException('RuntimeException');
+        self::expectExceptionMessage('Reference must not start with a -');
+
+        $method = new \ReflectionMethod($downloader, 'getCommitLogs');
+        if (\PHP_VERSION_ID < 80100) {
+            $method->setAccessible(true);
+        }
+        $method->invoke($downloader, 'abcdef', '--foo=bar', $this->workingDir);
+    }
+
     public function testRemove(): void
     {
         $fs = new Filesystem;

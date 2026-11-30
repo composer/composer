@@ -39,6 +39,7 @@ class PerforceDownloader extends VcsDownloader
     public function doInstall(PackageInterface $package, string $path, string $url): PromiseInterface
     {
         $ref = $package->getSourceReference();
+        $this->assertValidReference($ref);
         $label = $this->getLabelFromSourceReference((string) $ref);
 
         $this->io->writeError('Cloning ' . $ref);
@@ -110,6 +111,9 @@ class PerforceDownloader extends VcsDownloader
      */
     protected function getCommitLogs(string $fromReference, string $toReference, string $path): string
     {
+        $this->assertValidReference($fromReference);
+        $this->assertValidReference($toReference);
+
         return $this->perforce->getCommitLogs($fromReference, $toReference);
     }
 
