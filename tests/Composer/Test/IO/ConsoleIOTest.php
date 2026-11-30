@@ -188,7 +188,9 @@ class ConsoleIOTest extends TestCase
     {
         $formatter = new OutputFormatter(true);
 
-        $this->assertSame($expected, $formatter->format(ConsoleIO::sanitize(OutputFormatter::escape($input))));
+        $sanitized = implode('', (array) ConsoleIO::sanitize(OutputFormatter::escape($input)));
+
+        $this->assertSame($expected, $formatter->format($sanitized));
     }
 
     public function escapedMarkupProvider()
