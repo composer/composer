@@ -290,7 +290,9 @@ EOT
             throw $e;
         }
         $io->writeError('   ', false);
-        $httpDownloader->copy($remoteFilename, $tempFilename);
+        if (!$this->downloadBrotliCopy($httpDownloader, $remoteFilename, $tempFilename)) {
+            $httpDownloader->copy($remoteFilename, $tempFilename);
+        }
         $io->writeError('');
 
         if (!file_exists($tempFilename) || null === $signature || '' === $signature) {
@@ -697,6 +699,36 @@ TAGSPUBKEY
             ->files()
             ->name('*' . self::OLD_INSTALL_EXT)
             ->in($rollbackDir);
+    }
+
+    /**
+     * getcomposer.org serves a brotli copy at <phar>.br with Content-Encoding: br, which curl
+     * decodes if built with brotli support. It is ~25% smaller than the gzipped phar.
+     */
+    private function downloadBrotliCopy(HttpDownloader $httpDownloader, string $remoteFilename, string $tempFilename): bool
+    {
+        if (!HttpDownloader::isCurlEnabled() || !\defined('CURL_VERSION_BROTLI')) {
+            return false;
+        }
+        $version = curl_version();
+        if (!is_array($version) || (CURL_VERSION_BROTLI & $version['features']) === 0) {
+            return false;
+        }
+
+        try {
+            $httpDownloader->copy($remoteFilename.'.br', $tempFilename);
+        } catch (TransportException $e) {
+            return false;
+        }
+
+        // a body curl did not decode (e.g. a proxy stripped the encoding) falls back to the plain phar
+        $fh = @fopen($tempFilename, 'rb');
+        $head = $fh !== false ? fread($fh, 18) : false;
+        if ($fh !== false) {
+            fclose($fh);
+        }
+
+        return $head === '#!/usr/bin/env php';
     }
 
     /**
