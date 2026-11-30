@@ -290,7 +290,8 @@ EOT
             throw $e;
         }
         $io->writeError('   ', false);
-        if (!$this->downloadBrotliCopy($httpDownloader, $remoteFilename, $tempFilename)) {
+        $usedBrotli = $this->downloadBrotliCopy($io, $httpDownloader, $remoteFilename, $tempFilename);
+        if (!$usedBrotli) {
             $httpDownloader->copy($remoteFilename, $tempFilename);
         }
         $io->writeError('');
@@ -305,7 +306,17 @@ EOT
         if (!extension_loaded('openssl') && $config->get('disable-tls')) {
             $io->writeError('<warning>Skipping phar signature verification as you have disabled OpenSSL via config.disable-tls</warning>');
         } else {
-            $this->verifyPhar($tempFilename, $signature, $updatingToTag, $home, $remoteFilename.'.sig');
+            try {
+                $this->verifyPhar($tempFilename, $signature, $updatingToTag, $home, $remoteFilename.'.sig');
+            } catch (\RuntimeException $e) {
+                if (!$usedBrotli) {
+                    throw $e;
+                }
+                // the .br copy can briefly lag behind the .sig while a new build is being published
+                $io->writeError('<warning>The brotli copy failed verification ('.$e->getMessage().'), downloading the plain phar</warning>', true, IOInterface::VERBOSE);
+                $httpDownloader->copy($remoteFilename, $tempFilename);
+                $this->verifyPhar($tempFilename, $signature, $updatingToTag, $home, $remoteFilename.'.sig');
+            }
         }
 
         // remove saved installations of composer
@@ -705,7 +716,7 @@ TAGSPUBKEY
      * getcomposer.org serves a brotli copy at <phar>.br with Content-Encoding: br, which curl
      * decodes if built with brotli support. It is ~25% smaller than the gzipped phar.
      */
-    private function downloadBrotliCopy(HttpDownloader $httpDownloader, string $remoteFilename, string $tempFilename): bool
+    private function downloadBrotliCopy(IOInterface $io, HttpDownloader $httpDownloader, string $remoteFilename, string $tempFilename): bool
     {
         if (!HttpDownloader::isCurlEnabled() || !\defined('CURL_VERSION_BROTLI')) {
             return false;
@@ -718,6 +729,8 @@ TAGSPUBKEY
         try {
             $httpDownloader->copy($remoteFilename.'.br', $tempFilename);
         } catch (TransportException $e) {
+            $io->writeError('<warning>Could not download '.$remoteFilename.'.br ('.$e->getMessage().'), downloading the plain phar</warning>', true, IOInterface::VERBOSE);
+
             return false;
         }
 
@@ -728,7 +741,13 @@ TAGSPUBKEY
             fclose($fh);
         }
 
-        return $head === '#!/usr/bin/env php';
+        if ($head !== '#!/usr/bin/env php') {
+            $io->writeError('<warning>'.$remoteFilename.'.br was not decoded, downloading the plain phar</warning>', true, IOInterface::VERBOSE);
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
