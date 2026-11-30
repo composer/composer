@@ -291,6 +291,49 @@ class BaseDependencyCommandTest extends TestCase
     }
 
     /**
+     * @dataProvider provideTreeFlag
+     */
+    public function testPackageDataIsEscapedAndSanitized(bool $tree): void
+    {
+        $this->initTempComposer([
+            'require' => [
+                'vendor1/package1' => '*',
+            ],
+        ]);
+
+        $package = self::getPackage('vendor1/package1', "dev-\x1B[31m<fg=foo>x");
+        $package->setRequires([
+            'vendor1/package2' => new Link(
+                'vendor1/package1',
+                'vendor1/package2',
+                new MatchAllConstraint(),
+                Link::TYPE_REQUIRE,
+                "^2 || dev-\x1B[31m<fg=foo>y"
+            ),
+        ]);
+        $dependency = self::getPackage('vendor1/package2', '2.3.0');
+        $this->createComposerLock([$package, $dependency]);
+        $this->createInstalledJson([$package, $dependency]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'why', 'package' => 'vendor1/package2', '--tree' => $tree]);
+
+        self::assertSame(0, $appTester->getStatusCode());
+        $output = $appTester->getDisplay(true);
+        self::assertStringNotContainsString("\x1B", $output);
+        self::assertStringContainsString('vendor1/package1 dev-<fg=foo>x', $output);
+        self::assertStringContainsString('^2 || dev-<fg=foo>y', $output);
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function provideTreeFlag(): array
+    {
+        return ['table' => [false], 'tree' => [true]];
+    }
+
+    /**
      * @return Generator<string, array{array<string, string|bool>, string}>
      */
     public static function caseWhyProvider(): Generator

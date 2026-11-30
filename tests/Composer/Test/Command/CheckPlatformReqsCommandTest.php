@@ -89,6 +89,27 @@ ext-foobar 2.3.4   success',
         ];
     }
 
+    public function testPackageDataIsEscapedAndSanitized(): void
+    {
+        $this->initTempComposer([
+            'require' => [
+                'ext-foobar' => "^0.3 || dev-\x1B[31m<fg=foo>x",
+            ],
+        ]);
+
+        $packages = [self::getPackage('ext-foobar', '2.3.4')];
+        $this->createInstalledJson($packages);
+        $this->createComposerLock($packages);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'check-platform-reqs']);
+
+        self::assertSame(1, $appTester->getStatusCode());
+        $output = $appTester->getDisplay(true);
+        self::assertStringNotContainsString("\x1B", $output);
+        self::assertStringContainsString('requires ext-foobar (^0.3 || dev-<fg=foo>x)', $output);
+    }
+
     public function testFailedPlatformRequirement(): void
     {
         $this->initTempComposer([

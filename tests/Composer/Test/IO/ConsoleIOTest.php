@@ -19,6 +19,7 @@ use Composer\Util\Platform;
 use Composer\IO\ConsoleIO;
 use Composer\Pcre\Preg;
 use Composer\Test\TestCase;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\HelperSet;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -392,6 +393,27 @@ class ConsoleIOTest extends TestCase
         $consoleIO->overwrite('something longer than initial (<info>34</info>)');
     }
 
+    public function testOverwriteSanitizesMessages(): void
+    {
+        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
+        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
+        $outputMock->method('getVerbosity')->willReturn(OutputInterface::VERBOSITY_NORMAL);
+        $outputMock->method('isDecorated')->willReturn(false);
+
+        $written = [];
+        $outputMock->method('write')->willReturnCallback(static function ($messages) use (&$written): void {
+            $written[] = $messages;
+        });
+
+        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+
+        $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
+        $consoleIO->overwrite("Reading \x1B[2Jbranch\x08");
+        $consoleIO->overwriteError("Reading \x1B]0;title\x07tag");
+
+        self::assertSame(['Reading branch', 'Reading tag'], $written);
+    }
+
     public function testOverwriteErrorWithoutDecorationWritesNoBackspaces(): void
     {
         $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
@@ -612,6 +634,29 @@ class ConsoleIOTest extends TestCase
     }
 
     /**
+     * @dataProvider escapedMarkupProvider
+     */
+    public function testSanitizeKeepsEscapedMarkupEscaped(string $input, string $expected): void
+    {
+        $formatter = new OutputFormatter(true);
+
+        self::assertSame($expected, $formatter->format(ConsoleIO::sanitize(OutputFormatter::escape($input))));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function escapedMarkupProvider(): array
+    {
+        return [
+            'ESC before tag chars' => ["a\x1B<fg=nope\x1B>b\x1B</\x1B>", 'a<fg=nope>b</>'],
+            'CSI before tag chars' => ["a\x1B[<fg=nope\x1B[1>b", 'a<fg=nope1>b'],
+            'OSC before tag chars' => ["a\x1B]\x1B<fg=nope\x1B]\x1B>b", 'a<fg=nope>b'],
+            'ST is still removed' => ["a\x1B]0;title\x1B\\b\x1B\\c", 'abc'],
+        ];
+    }
+
+    /**
      * @return array<string, array{input: string|string[], allowNewlines: bool, expected: string|string[]}>
      */
     public static function sanitizeProvider(): array
@@ -797,6 +842,31 @@ class ConsoleIOTest extends TestCase
                 'input' => "\x1B[1;33mWarning:\x1B[0m File\x1B[31m not\x1B[0m found\n\x1B[2KRetrying...",
                 'allowNewlines' => true,
                 'expected' => "Warning: File not found\nRetrying...",
+            ],
+            'lone ESC before a line break' => [
+                'input' => "Hello\x1B\n[31mWorld\x1B\r\n[0m",
+                'allowNewlines' => true,
+                'expected' => "Hello\n[31mWorld\r\n[0m",
+            ],
+            'lone ESC at the end' => [
+                'input' => "Hello\x1B",
+                'allowNewlines' => true,
+                'expected' => "Hello",
+            ],
+            'remaining C0 controls and DEL' => [
+                'input' => "Hello\x1C\x1D\x1E\x1F\x7FWorld",
+                'allowNewlines' => true,
+                'expected' => "HelloWorld",
+            ],
+            'C1 controls' => [
+                'input' => "Hello\u{9B}31mWorld\u{85}\u{9D}",
+                'allowNewlines' => true,
+                'expected' => "Hello31mWorld",
+            ],
+            'C1 controls (no newlines)' => [
+                'input' => "Hello\u{9B}31m\x1FWorld\x1B\n",
+                'allowNewlines' => false,
+                'expected' => "Hello31mWorld",
             ],
             // Malformed UTF-8 handling
             'malformed UTF-8 single byte' => [

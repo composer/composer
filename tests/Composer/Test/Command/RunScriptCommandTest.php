@@ -125,6 +125,24 @@ class RunScriptCommandTest extends TestCase
         self::assertStringContainsString('Run the codestyle fixer', $output, 'The custom description for the fix-cs script should be printed');
     }
 
+    public function testListEscapesAndSanitizesDescriptions(): void
+    {
+        $this->initTempComposer([
+            'scripts' => [
+                'fix-cs' => 'php-cs-fixer fix',
+            ],
+            'scripts-descriptions' => [
+                'fix-cs' => "Run \x1B[31mthe <fg=foo>fixer</>",
+            ],
+        ]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'run-script', '--list' => true]);
+
+        $appTester->assertCommandIsSuccessful();
+        self::assertStringContainsString('Run the <fg=foo>fixer</>', $appTester->getDisplay());
+    }
+
     public function testCanDefineAliases(): void
     {
         $expectedAliases = ['one', 'two', 'three'];
