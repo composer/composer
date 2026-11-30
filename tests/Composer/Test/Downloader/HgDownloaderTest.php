@@ -150,7 +150,9 @@ class HgDownloaderTest extends TestCase
         self::expectExceptionMessage('Reference must not start with a -');
 
         $method = new \ReflectionMethod($downloader, 'getCommitLogs');
-        (\PHP_VERSION_ID < 80100) and $method->setAccessible(true);
+        if (\PHP_VERSION_ID < 80100) {
+            $method->setAccessible(true);
+        }
         $method->invoke($downloader, 'abcdef', '--foo=bar', $this->workingDir);
     }
 

@@ -187,7 +187,9 @@ class PerforceDownloaderTest extends TestCase
         self::expectExceptionMessage('Reference must not start with a -');
 
         $method = new \ReflectionMethod($this->downloader, 'getCommitLogs');
-        (\PHP_VERSION_ID < 80100) and $method->setAccessible(true);
+        if (\PHP_VERSION_ID < 80100) {
+            $method->setAccessible(true);
+        }
         $method->invoke($this->downloader, '-m1@123', '//depot/branch@456', $this->testPath);
     }
 }
