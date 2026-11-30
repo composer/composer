@@ -342,6 +342,21 @@ abstract class VcsDownloader implements DownloaderInterface, ChangeReportInterfa
     abstract protected function hasMetadataRepository($path);
 
     /**
+     * References usually end up as arguments of VCS commands, so one starting
+     * with a dash could be parsed as an option
+     *
+     * @param  string|null $reference
+     * @return void
+     * @throws \RuntimeException
+     */
+    protected function assertValidReference($reference)
+    {
+        if (isset($reference[0]) && $reference[0] === '-') {
+            throw new \RuntimeException('Invalid source reference detected. Reference must not start with a -, given: ' . $reference);
+        }
+    }
+
+    /**
      * @param string[] $urls
      *
      * @return string[]
