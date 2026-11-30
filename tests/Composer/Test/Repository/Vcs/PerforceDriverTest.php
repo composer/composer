@@ -144,6 +144,15 @@ class PerforceDriverTest extends TestCase
         $this->assertEquals(self::TEST_BRANCH, $driver->getBranch());
     }
 
+    public function testGetFileContentRejectsIdentifierStartingWithDash()
+    {
+        $this->perforce->expects($this->never())->method('getFileContent');
+
+        $this->setExpectedException('RuntimeException', 'Invalid perforce identifier detected. Identifier must not start with a -, given: -o/tmp/foo');
+
+        $this->driver->getFileContent('composer.json', '-o/tmp/foo');
+    }
+
     public function testInitializeLogsInAndConnectsClient()
     {
         $this->perforce->expects($this->at(0))->method('p4Login');
