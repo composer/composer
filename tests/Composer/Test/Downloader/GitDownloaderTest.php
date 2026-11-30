@@ -14,6 +14,7 @@ namespace Composer\Test\Downloader;
 
 use Composer\Downloader\GitDownloader;
 use Composer\Config;
+use Composer\Package\Package;
 use Composer\Pcre\Preg;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
@@ -188,6 +189,63 @@ class GitDownloaderTest extends TestCase
         $downloader->install($packageMock, 'composerPath');
         $downloader->cleanup('install', $packageMock, 'composerPath');
         @rmdir($cachePath);
+    }
+
+    public function testInstallRejectsReferenceStartingWithDash(): void
+    {
+        $package = new Package('vendor/package', '1.0.0.0', '1.0.0');
+        $package->setSourceType('git');
+        $package->setSourceUrl('https://example.com/composer/composer');
+        $package->setSourceReference('--foo=bar');
+
+        $process = $this->getProcessExecutorMock();
+        $process->expects([], true);
+
+        self::expectException('RuntimeException');
+        self::expectExceptionMessage('Invalid source reference detected. Reference must not start with a -, given: --foo=bar');
+
+        $downloader = $this->getDownloaderMock(null, null, $process);
+        $downloader->install($package, 'composerPath');
+    }
+
+    public function testUpdateRejectsReferenceStartingWithDash(): void
+    {
+        $initial = new Package('vendor/package', '1.0.0.0', '1.0.0');
+        $initial->setSourceType('git');
+        $initial->setSourceUrl('https://example.com/composer/composer');
+        $initial->setSourceReference('1234567890123456789012345678901234567890');
+        $target = new Package('vendor/package', '1.0.1.0', '1.0.1');
+        $target->setSourceType('git');
+        $target->setSourceUrl('https://example.com/composer/composer');
+        $target->setSourceReference('--foo=bar');
+
+        $this->initGitVersion('1.0.0');
+        $tmpDir = self::getUniqueTmpDirectory();
+        $this->fs->ensureDirectoryExists($tmpDir.'/.git');
+
+        $process = $this->getProcessExecutorMock();
+        $process->expects([], true);
+
+        self::expectException('RuntimeException');
+        self::expectExceptionMessage('Invalid source reference detected. Reference must not start with a -, given: --foo=bar');
+
+        $downloader = $this->getDownloaderMock(null, null, $process);
+        $downloader->update($initial, $target, $tmpDir);
+    }
+
+    public function testGetCommitLogsRejectsReferenceStartingWithDash(): void
+    {
+        $process = $this->getProcessExecutorMock();
+        $process->expects([], true);
+
+        $downloader = $this->getDownloaderMock(null, null, $process);
+
+        self::expectException('RuntimeException');
+        self::expectExceptionMessage('Reference must not start with a -');
+
+        $method = new \ReflectionMethod($downloader, 'getCommitLogs');
+        $method->setAccessible(true);
+        $method->invoke($downloader, '--output=/tmp/foo', '1234567890123456789012345678901234567890', 'composerPath');
     }
 
     public function testDownloadUsesVariousProtocolsAndSetsPushUrlForGithub(): void
