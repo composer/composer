@@ -139,6 +139,60 @@ class ConsoleIOTest extends TestCase
         $consoleIO->overwrite('something longer than initial (<info>34</info>)');
     }
 
+    public function testOverwriteSanitizesMessages()
+    {
+        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
+        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
+        $outputMock->expects($this->any())
+            ->method('getVerbosity')
+            ->willReturn(OutputInterface::VERBOSITY_NORMAL);
+
+        $written = array();
+        $outputMock->expects($this->any())
+            ->method('write')
+            ->will($this->returnCallback(function ($messages) use (&$written) {
+                $written[] = $messages;
+            }));
+
+        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+
+        $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
+        $consoleIO->overwrite("Reading \x1B[2Jbranch\x07", false, 0);
+        $consoleIO->overwriteError("Reading \x1B]0;title\x07tag", false, 0);
+
+        $this->assertContains('Reading branch', $written);
+        $this->assertContains('Reading tag', $written);
+        $this->assertNotContains("Reading \x1B[2Jbranch\x07", $written);
+    }
+
+    /**
+     * @dataProvider sanitizeProvider
+     *
+     * @param string|string[] $input
+     * @param bool            $allowNewlines
+     * @param string|string[] $expected
+     */
+    public function testSanitize($input, $allowNewlines, $expected)
+    {
+        $this->assertSame($expected, ConsoleIO::sanitize($input, $allowNewlines));
+    }
+
+    public function sanitizeProvider()
+    {
+        return array(
+            'newlines allowed' => array("Hello\nWorld\r\nFoo\rBar", true, "Hello\nWorld\r\nFooBar"),
+            'newlines removed' => array("Hello\nWorld\r\nFoo", false, "HelloWorldFoo"),
+            'CSI and OSC sequences' => array("Hello\x1B[31mWorld\x1B]0;title\x07!", true, "HelloWorld!"),
+            'array of messages' => array(array("Hello\x1B[31mWorld", "Foo\x08Bar\r"), true, array("HelloWorld", "FooBar")),
+            'lone ESC before a line break' => array("Hello\x1B\n[31mWorld\x1B\r\n[0m", true, "Hello\n[31mWorld\r\n[0m"),
+            'lone ESC at the end' => array("Hello\x1B", true, "Hello"),
+            'remaining C0 controls and DEL' => array("Hello\x1C\x1D\x1E\x1F\x7FWorld", true, "HelloWorld"),
+            'C1 controls' => array("Hello\xC2\x9B31mWorld\xC2\x85\xC2\x9D", true, "Hello31mWorld"),
+            'C1 controls (no newlines)' => array("Hello\xC2\x9B31m\x1FWorld\x1B\n", false, "Hello31mWorld"),
+            'unicode is untouched' => array("Hello 世界 é", true, "Hello 世界 é"),
+        );
+    }
+
     public function testAsk()
     {
         $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();

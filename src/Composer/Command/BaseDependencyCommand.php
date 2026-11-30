@@ -24,6 +24,7 @@ use Composer\Repository\PlatformRepository;
 use Composer\Repository\RepositoryFactory;
 use Composer\Plugin\CommandEvent;
 use Composer\Plugin\PluginEvents;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Formatter\OutputFormatterStyle;
 use Composer\Package\Version\VersionParser;
 use Symfony\Component\Console\Input\InputInterface;
@@ -120,7 +121,7 @@ class BaseDependencyCommand extends BaseCommand
         } elseif ($renderTree) {
             $this->initStyles($output);
             $root = $packages[0];
-            $this->getIO()->write(sprintf('<info>%s</info> %s %s', $root->getPrettyName(), $root->getPrettyVersion(), $root instanceof CompletePackageInterface ? $root->getDescription() : ''));
+            $this->getIO()->write(sprintf('<info>%s</info> %s %s', OutputFormatter::escape($root->getPrettyName()), OutputFormatter::escape($root->getPrettyVersion()), $root instanceof CompletePackageInterface ? OutputFormatter::escape((string) $root->getDescription()) : ''));
             $this->printTree($results);
         } else {
             $this->printTable($output, $results);
@@ -154,8 +155,8 @@ class BaseDependencyCommand extends BaseCommand
                     continue;
                 }
                 $doubles[$unique] = true;
-                $version = $package->getPrettyVersion() === RootPackage::DEFAULT_PRETTY_VERSION ? '-' : $package->getPrettyVersion();
-                $rows[] = array($package->getPrettyName(), $version, $link->getDescription(), sprintf('%s (%s)', $link->getTarget(), $link->getPrettyConstraint()));
+                $version = $package->getPrettyVersion() === RootPackage::DEFAULT_PRETTY_VERSION ? '-' : OutputFormatter::escape($package->getPrettyVersion());
+                $rows[] = array(OutputFormatter::escape($package->getPrettyName()), $version, $link->getDescription(), OutputFormatter::escape(sprintf('%s (%s)', $link->getTarget(), $link->getPrettyConstraint())));
                 if ($children) {
                     $queue = array_merge($queue, $children);
                 }
@@ -207,9 +208,9 @@ class BaseDependencyCommand extends BaseCommand
             $color = $this->colors[$level % count($this->colors)];
             $prevColor = $this->colors[($level - 1) % count($this->colors)];
             $isLast = (++$idx == $count);
-            $versionText = $package->getPrettyVersion() === RootPackage::DEFAULT_PRETTY_VERSION ? '' : $package->getPrettyVersion();
-            $packageText = rtrim(sprintf('<%s>%s</%1$s> %s', $color, $package->getPrettyName(), $versionText));
-            $linkText = sprintf('%s <%s>%s</%2$s> %s', $link->getDescription(), $prevColor, $link->getTarget(), $link->getPrettyConstraint());
+            $versionText = $package->getPrettyVersion() === RootPackage::DEFAULT_PRETTY_VERSION ? '' : OutputFormatter::escape($package->getPrettyVersion());
+            $packageText = rtrim(sprintf('<%s>%s</%1$s> %s', $color, OutputFormatter::escape($package->getPrettyName()), $versionText));
+            $linkText = sprintf('%s <%s>%s</%2$s> %s', $link->getDescription(), $prevColor, OutputFormatter::escape($link->getTarget()), OutputFormatter::escape($link->getPrettyConstraint()));
             $circularWarn = $children === false ? '(circular dependency aborted here)' : '';
             $this->writeTreeLine(rtrim(sprintf("%s%s%s (%s) %s", $prefix, $isLast ? '└──' : '├──', $packageText, $linkText, $circularWarn)));
             if ($children) {

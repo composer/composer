@@ -14,6 +14,7 @@ namespace Composer\Command;
 
 use Composer\Package\Link;
 use Composer\Semver\Constraint\Constraint;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -130,7 +131,7 @@ EOT
                                     $candidate->getName() === $require ? $candidate->getPrettyName() : $require,
                                     $candidateConstraint->getPrettyString(),
                                     $link,
-                                    '<error>failed</error>'.($candidate->getName() === $require ? '' : ' <comment>provided by '.$candidate->getPrettyName().'</comment>'),
+                                    '<error>failed</error>'.($candidate->getName() === $require ? '' : ' <comment>provided by '.OutputFormatter::escape($candidate->getPrettyName()).'</comment>'),
                                 );
 
                                 // skip to next candidate
@@ -142,7 +143,7 @@ EOT
                             $candidate->getName() === $require ? $candidate->getPrettyName() : $require,
                             $candidateConstraint->getPrettyString(),
                             null,
-                            '<info>success</info>'.($candidate->getName() === $require ? '' : ' <comment>provided by '.$candidate->getPrettyName().'</comment>'),
+                            '<info>success</info>'.($candidate->getName() === $require ? '' : ' <comment>provided by '.OutputFormatter::escape($candidate->getPrettyName()).'</comment>'),
                         );
 
                         // candidate matched, skip to next requirement
@@ -186,9 +187,9 @@ EOT
              */
             list($platformPackage, $version, $link, $status) = $result;
             $rows[] = array(
-                $platformPackage,
-                $version,
-                $link ? sprintf('%s %s %s (%s)', $link->getSource(), $link->getDescription(), $link->getTarget(), $link->getPrettyConstraint()) : '',
+                OutputFormatter::escape($platformPackage),
+                OutputFormatter::escape($version),
+                $link ? OutputFormatter::escape(sprintf('%s %s %s (%s)', $link->getSource(), $link->getDescription(), $link->getTarget(), $link->getPrettyConstraint())) : '',
                 $status,
             );
         }

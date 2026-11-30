@@ -201,6 +201,8 @@ class ConsoleIO extends BaseIO
      */
     public function overwrite($messages, $newline = true, $size = null, $verbosity = self::NORMAL)
     {
+        $messages = self::sanitize($messages);
+
         $this->doOverwrite($messages, $newline, $size, false, $verbosity);
     }
 
@@ -209,6 +211,8 @@ class ConsoleIO extends BaseIO
      */
     public function overwriteError($messages, $newline = true, $size = null, $verbosity = self::NORMAL)
     {
+        $messages = self::sanitize($messages);
+
         $this->doOverwrite($messages, $newline, $size, true, $verbosity);
     }
 
@@ -364,7 +368,7 @@ class ConsoleIO extends BaseIO
      *
      * If $allowNewlines is true, \x0A (\n) and \x0D\x0A (\r\n) are let through. Single \r are still sanitized away to prevent overwriting whole lines.
      *
-     * All other control chars (except NULL bytes) as well as ANSI escape sequences are removed.
+     * All other control chars (except NULL bytes), including DEL and C1 controls, as well as ANSI escape sequences are removed.
      *
      * @param string|iterable<string> $messages
      * @param bool $allowNewlines
@@ -375,9 +379,11 @@ class ConsoleIO extends BaseIO
         // Match ANSI escape sequences:
         // - CSI (Control Sequence Introducer): ESC [ params intermediate final
         // - OSC (Operating System Command): ESC ] ... ESC \ or BEL
-        // - Other ESC sequences: ESC followed by any character
-        $escapePattern = '\x1B\[[\x30-\x3F]*[\x20-\x2F]*[\x40-\x7E]|\x1B\].*?(?:\x1B\\\\|\x07)|\x1B.';
-        $pattern = $allowNewlines ? "{{$escapePattern}|[\x01-\x09\x0B\x0C\x0E-\x1A]|\r(?!\n)}u" : "{{$escapePattern}|[\x01-\x1A]}u";
+        // - Other ESC sequences: ESC followed by any character, or a lone ESC before a line break/end of string
+        $escapePattern = '\x1B\[[\x30-\x3F]*[\x20-\x2F]*[\x40-\x7E]|\x1B\].*?(?:\x1B\\\\|\x07)|\x1B[^\r\n]?';
+        // C0 controls, DEL and C1 controls
+        $controlPattern = $allowNewlines ? '[\x01-\x09\x0B\x0C\x0E-\x1A\x1C-\x1F\x7F\x{80}-\x{9F}]|\r(?!\n)' : '[\x01-\x1A\x1C-\x1F\x7F\x{80}-\x{9F}]';
+        $pattern = '{'.$escapePattern.'|'.$controlPattern.'}u';
         if (is_string($messages)) {
             return Preg::replace($pattern, '', $messages);
         }
