@@ -139,6 +139,33 @@ class VersionGuesserTest extends TestCase
         $process->assertComplete($this);
     }
 
+    public function testGuessVersionIgnoresBranchesStartingWithDash()
+    {
+        $commitHash = '03a15d220da53c52eddd5f32ffca64a7b3801bea';
+        $anotherCommitHash = '13a15d220da53c52eddd5f32ffca64a7b3801bea';
+
+        $process = new ProcessExecutorMock;
+        $process->expects(array(
+            array(
+                'cmd' => 'git branch -a --no-color --no-abbrev -v',
+                'stdout' => "  --foo $commitHash Commit message\n  arbitrary $commitHash Commit message\n* feature $anotherCommitHash Another message\n",
+            ),
+            array(
+                'cmd' => 'git rev-list arbitrary..feature',
+                'stdout' => "$anotherCommitHash\n",
+            ),
+        ), true);
+
+        $config = new Config;
+        $config->merge(array('repositories' => array('packagist' => false)));
+        $guesser = new VersionGuesser($config, $process, new VersionParser());
+        $versionArray = $guesser->guessVersion(array('version' => 'self.version', 'non-feature-branches' => array('arbitrary', '--foo')), 'dummy/path');
+
+        $this->assertSame('dev-arbitrary', $versionArray !== null ? $versionArray['version'] : null);
+
+        $process->assertComplete($this);
+    }
+
     public function testGuessVersionReadsAndRespectsNonFeatureBranchesConfigurationForArbitraryNamingRegex()
     {
         $commitHash = '03a15d220da53c52eddd5f32ffca64a7b3801bea';

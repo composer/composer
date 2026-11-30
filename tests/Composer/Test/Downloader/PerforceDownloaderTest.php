@@ -173,4 +173,30 @@ class PerforceDownloaderTest extends TestCase
         $this->downloader->setPerforce($perforce);
         $this->downloader->doInstall($this->package, $this->testPath, 'url');
     }
+
+    public function testDoInstallRejectsReferenceStartingWithDash()
+    {
+        $this->package->expects($this->once())->method('getSourceReference')->will($this->returnValue('-m1@123'));
+        $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
+        $perforce->expects($this->never())->method('setStream');
+        $perforce->expects($this->never())->method('syncCodeBase');
+        $this->downloader->setPerforce($perforce);
+
+        $this->setExpectedException('RuntimeException', 'Invalid source reference detected. Reference must not start with a -, given: -m1@123');
+
+        $this->downloader->doInstall($this->package, $this->testPath, 'url');
+    }
+
+    public function testGetCommitLogsRejectsReferenceStartingWithDash()
+    {
+        $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
+        $perforce->expects($this->never())->method('getCommitLogs');
+        $this->downloader->setPerforce($perforce);
+
+        $this->setExpectedException('RuntimeException', 'Reference must not start with a -');
+
+        $method = new \ReflectionMethod($this->downloader, 'getCommitLogs');
+        $method->setAccessible(true);
+        $method->invoke($this->downloader, '-m1@123', '//depot/branch@456', $this->testPath);
+    }
 }

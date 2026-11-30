@@ -21,6 +21,7 @@ use Composer\Repository\ComposerRepository;
 use Composer\Repository\FilterRepository;
 use Composer\Repository\RepositoryManager;
 use Composer\Test\Mock\FactoryMock;
+use Composer\Test\Mock\ProcessExecutorMock;
 use Composer\Test\TestCase;
 
 class LockerTest extends TestCase
@@ -161,6 +162,37 @@ class LockerTest extends TestCase
             ));
 
         $locker->setLockData(array($package1, $package2), array(), array(), array(), array(), 'dev', array(), false, false, array('foo/bar' => '1.0'));
+    }
+
+    public function testSetLockDataDoesNotLookUpTimeForReferenceStartingWithDash()
+    {
+        $json = $this->createJsonFileMock();
+        $inst = $this->createInstallationManagerMock();
+        $inst->expects($this->any())->method('getInstallPath')->will($this->returnValue(__DIR__));
+
+        $process = new ProcessExecutorMock;
+        $process->expects(array(), true);
+
+        $locker = new Locker(new NullIO, $json, $inst, (string) $this->getJsonContent(), $process);
+
+        $package = new Package('pkg1', 'dev-main', 'dev-main');
+        $package->setSourceType('git');
+        $package->setSourceUrl('https://example.com/vendor/package');
+        $package->setSourceReference('--foo=bar');
+        $package->setInstallationSource('source');
+
+        $written = null;
+        $json
+            ->expects($this->once())
+            ->method('write')
+            ->will($this->returnCallback(function ($data) use (&$written) {
+                $written = $data;
+            }));
+
+        $locker->setLockData(array($package), array(), array(), array(), array(), 'dev', array(), false, false, array());
+
+        $this->assertNotNull($written);
+        $this->assertArrayNotHasKey('time', $written['packages'][0]);
     }
 
     public function testLockBadPackages()
