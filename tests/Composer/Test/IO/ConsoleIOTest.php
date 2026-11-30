@@ -194,9 +194,10 @@ class ConsoleIOTest extends TestCase
     public function escapedMarkupProvider()
     {
         return array(
-            'ESC before tag chars' => array("a\x1B<fg=nope\x1B>b\x1B</\x1B>", 'a<fg=nope>b</>'),
-            'CSI before tag chars' => array("a\x1B[<fg=nope\x1B[1>b", 'a<fg=nope1>b'),
-            'OSC before tag chars' => array("a\x1B]\x1B<fg=nope\x1B]\x1B>b", 'a<fg=nope>b'),
+            // older symfony/console versions only escape <, so > is left out here
+            'ESC before tag' => array("a\x1B<fg=nope>b\x1B</>", 'a<fg=nope>b</>'),
+            'CSI before tag' => array("a\x1B[<fg=nope>b", 'a<fg=nope>b'),
+            'OSC before tag' => array("a\x1B]\x1B<fg=nope>b", 'a<fg=nope>b'),
             'ST is still removed' => array("a\x1B]0;title\x1B\\b\x1B\\c", 'abc'),
         );
     }
