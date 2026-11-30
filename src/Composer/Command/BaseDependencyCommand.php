@@ -161,8 +161,8 @@ abstract class BaseDependencyCommand extends BaseCommand
             $extra = (null !== $constraint) ? sprintf(' in versions %smatching %s', $inverted ? 'not ' : '', $textConstraint) : '';
             $this->getIO()->writeError(sprintf(
                 '<info>There is no installed package depending on "%s"%s</info>',
-                $needle,
-                $extra
+                OutputFormatter::escape($needle),
+                OutputFormatter::escape($extra)
             ));
             $return = $inverted ? 0 : 1;
         } elseif ($renderTree) {
