@@ -39,6 +39,8 @@ class HgDownloader extends VcsDownloader
      */
     protected function doInstall(PackageInterface $package, $path, $url)
     {
+        $this->assertValidReference($package->getSourceReference());
+
         $hgUtils = new HgUtils($this->io, $this->config, $this->process);
 
         $cloneCommand = function ($url) use ($path) {
@@ -64,6 +66,7 @@ class HgDownloader extends VcsDownloader
         $hgUtils = new HgUtils($this->io, $this->config, $this->process);
 
         $ref = $target->getSourceReference();
+        $this->assertValidReference($ref);
         $this->io->writeError(" Updating to ".$target->getSourceReference());
 
         if (!$this->hasMetadataRepository($path)) {
@@ -98,6 +101,9 @@ class HgDownloader extends VcsDownloader
      */
     protected function getCommitLogs($fromReference, $toReference, $path)
     {
+        $this->assertValidReference($fromReference);
+        $this->assertValidReference($toReference);
+
         $command = sprintf('hg log -r %s:%s --style compact', ProcessExecutor::escape($fromReference), ProcessExecutor::escape($toReference));
 
         if (0 !== $this->process->execute($command, $output, realpath($path))) {

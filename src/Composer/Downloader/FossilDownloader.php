@@ -35,6 +35,8 @@ class FossilDownloader extends VcsDownloader
      */
     protected function doInstall(PackageInterface $package, $path, $url)
     {
+        $this->assertValidReference($package->getSourceReference());
+
         // Ensure we are allowed to use this URL by config
         $this->config->prohibitUrlByConfig($url, $this->io);
 
@@ -63,6 +65,8 @@ class FossilDownloader extends VcsDownloader
      */
     protected function doUpdate(PackageInterface $initial, PackageInterface $target, $path, $url)
     {
+        $this->assertValidReference($target->getSourceReference());
+
         // Ensure we are allowed to use this URL by config
         $this->config->prohibitUrlByConfig($url, $this->io);
 
@@ -100,6 +104,9 @@ class FossilDownloader extends VcsDownloader
      */
     protected function getCommitLogs($fromReference, $toReference, $path)
     {
+        $this->assertValidReference($fromReference);
+        $this->assertValidReference($toReference);
+
         $command = sprintf('fossil timeline -t ci -W 0 -n 0 before %s', ProcessExecutor::escape($toReference));
 
         if (0 !== $this->process->execute($command, $output, realpath($path))) {

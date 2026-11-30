@@ -531,6 +531,10 @@ class Locker
 
         if ($path && in_array($sourceType, array('git', 'hg'))) {
             $sourceRef = $package->getSourceReference() ?: $package->getDistReference();
+            // a reference starting with a dash could be parsed as an option by the commands below
+            if (strpos((string) $sourceRef, '-') === 0) {
+                return null;
+            }
             switch ($sourceType) {
                 case 'git':
                     GitUtil::cleanEnv();
