@@ -248,6 +248,26 @@ class GitDownloaderTest extends TestCase
         $method->invoke($downloader, '--output=/tmp/foo', '1234567890123456789012345678901234567890', 'composerPath');
     }
 
+    public function testUpdateToCommitRejectsBranchStartingWithDash(): void
+    {
+        $package = new Package('vendor/package', 'dev--foo', 'dev--foo');
+        $package->setSourceType('git');
+        $package->setSourceUrl('https://example.com/composer/composer');
+        $package->setSourceReference('1234567890123456789012345678901234567890');
+
+        $process = $this->getProcessExecutorMock();
+        $process->expects([], true);
+
+        $downloader = $this->getDownloaderMock(null, null, $process);
+
+        self::expectException('RuntimeException');
+        self::expectExceptionMessage('Invalid branch name detected. Branch must not start with a -, given: -foo');
+
+        $method = new \ReflectionMethod($downloader, 'updateToCommit');
+        $method->setAccessible(true);
+        $method->invoke($downloader, $package, 'composerPath', '1234567890123456789012345678901234567890', $package->getPrettyVersion());
+    }
+
     public function testDownloadUsesVariousProtocolsAndSetsPushUrlForGithub(): void
     {
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();

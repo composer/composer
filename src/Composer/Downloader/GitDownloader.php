@@ -448,6 +448,10 @@ class GitDownloader extends VcsDownloader implements DvcsDownloaderInterface
         // is checked out.
 
         $branch = Preg::replace('{(?:^dev-|(?:\.x)?-dev$)}i', '', $prettyVersion);
+        // the branch name is derived from the version and is used as a command argument below
+        if (isset($branch[0]) && $branch[0] === '-') {
+            throw new \RuntimeException('Invalid branch name detected. Branch must not start with a -, given: ' . $branch);
+        }
 
         /**
          * @var \Closure(non-empty-list<string>): bool $execute

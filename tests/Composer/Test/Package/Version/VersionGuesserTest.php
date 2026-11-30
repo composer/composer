@@ -152,6 +152,30 @@ class VersionGuesserTest extends TestCase
         self::assertEquals("dev-feature", $versionArray['feature_pretty_version']);
     }
 
+    public function testGuessVersionIgnoresBranchesStartingWithDash(): void
+    {
+        $commitHash = '03a15d220da53c52eddd5f32ffca64a7b3801bea';
+        $anotherCommitHash = '13a15d220da53c52eddd5f32ffca64a7b3801bea';
+
+        $process = $this->getProcessExecutorMock();
+        $process->expects([
+            ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
+            [
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
+                'stdout' => "  --foo $commitHash Commit message\n  arbitrary $commitHash Commit message\n* feature $anotherCommitHash Another message\n",
+            ],
+        ]);
+
+        $config = new Config;
+        $config->merge(['repositories' => ['packagist' => false]]);
+        $guesser = new VersionGuesser($config, $process, new VersionParser());
+        $versionArray = $guesser->guessVersion(['version' => 'self.version', 'non-feature-branches' => ['arbitrary', '--foo']], 'dummy/path');
+
+        // all candidates are equally distant here, so --foo would win as the last one if it was compared
+        self::assertIsArray($versionArray);
+        self::assertEquals("dev-arbitrary", $versionArray['version']);
+    }
+
     public function testGuessVersionReadsAndRespectsNonFeatureBranchesConfigurationForArbitraryNamingRegex(): void
     {
         $commitHash = '03a15d220da53c52eddd5f32ffca64a7b3801bea';
