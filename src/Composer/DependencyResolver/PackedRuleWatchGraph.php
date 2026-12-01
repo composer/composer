@@ -31,14 +31,14 @@ final class PackedRuleWatchGraph extends RuleWatchGraph
     /** @var int */
     private $watchHeadsPeakCount = 0;
 
-    /** @var array<int, array<int, RuleWatchNode>> */
+    /** @var array<int, array<int, RuleWatchNode>> One node entry for each pair of adjacent link slots. */
     private $slotNodes = [];
 
     /** @var array<int, array<int, int>> */
     private $slotNext = [];
 
     /** @var int */
-    private $nextSlot = 0;
+    private $nextPair = 0;
 
     public function insert(RuleWatchNode $node): void
     {
@@ -47,30 +47,31 @@ final class PackedRuleWatchGraph extends RuleWatchGraph
             return;
         }
 
-        if (!$rule instanceof MultiConflictRule) {
-            $slot = $this->nextSlot++;
-            $chunk = $slot >> self::CHUNK_SHIFT;
-            $offset = $slot & self::CHUNK_MASK;
-            $this->slotNodes[$chunk][$offset] = $node;
-            $this->slotNext[$chunk][$offset] = $this->watchHeads[$node->watch1] ?? -1;
-            $this->watchHeads[$node->watch1] = $slot;
-
-            $slot = $this->nextSlot++;
-            $chunk = $slot >> self::CHUNK_SHIFT;
-            $offset = $slot & self::CHUNK_MASK;
-            $this->slotNodes[$chunk][$offset] = $node;
-            $this->slotNext[$chunk][$offset] = $this->watchHeads[$node->watch2] ?? -1;
-            $this->watchHeads[$node->watch2] = $slot;
-        } else {
-            foreach ($rule->getLiterals() as $literal) {
-                $slot = $this->nextSlot++;
+        if ($rule instanceof MultiConflictRule) {
+            $literals = $rule->getLiterals();
+            $slot = $this->nextPair << 1;
+            $this->nextPair += (\count($literals) + 1) >> 1;
+            foreach ($literals as $literal) {
                 $chunk = $slot >> self::CHUNK_SHIFT;
                 $offset = $slot & self::CHUNK_MASK;
-                $this->slotNodes[$chunk][$offset] = $node;
+                if (($offset & 1) === 0) {
+                    $this->slotNodes[$chunk][$offset >> 1] = $node;
+                }
                 $this->slotNext[$chunk][$offset] = $this->watchHeads[$literal] ?? -1;
-                $this->watchHeads[$literal] = $slot;
+                $this->watchHeads[$literal] = $slot++;
             }
+
+            return;
         }
+
+        $slot = $this->nextPair++ << 1;
+        $chunk = $slot >> self::CHUNK_SHIFT;
+        $offset = $slot & self::CHUNK_MASK;
+        $this->slotNodes[$chunk][$offset >> 1] = $node;
+        $this->slotNext[$chunk][$offset] = $this->watchHeads[$node->watch1] ?? -1;
+        $this->watchHeads[$node->watch1] = $slot;
+        $this->slotNext[$chunk][$offset + 1] = $this->watchHeads[$node->watch2] ?? -1;
+        $this->watchHeads[$node->watch2] = $slot + 1;
     }
 
     public function propagateLiteral(int $decidedLiteral, int $level, Decisions $decisions): ?Rule
@@ -83,7 +84,7 @@ final class PackedRuleWatchGraph extends RuleWatchGraph
             $chunk = $slot >> self::CHUNK_SHIFT;
             $offset = $slot & self::CHUNK_MASK;
             $nextSlot = $this->slotNext[$chunk][$offset];
-            $node = $slotNodes[$chunk][$offset];
+            $node = $slotNodes[$chunk][$offset >> 1];
             $rule = $node->getRule();
 
             if (!$rule instanceof MultiConflictRule) {
@@ -129,7 +130,7 @@ final class PackedRuleWatchGraph extends RuleWatchGraph
             $chunk = $slot >> self::CHUNK_SHIFT;
             $offset = $slot & self::CHUNK_MASK;
             $nextSlot = $this->slotNext[$chunk][$offset];
-            if ($this->slotNodes[$chunk][$offset] === $node) {
+            if ($this->slotNodes[$chunk][$offset >> 1] === $node) {
                 $this->moveSlot($fromLiteral, $toLiteral, $node, $slot, $prevSlot, $nextSlot);
 
                 return;
