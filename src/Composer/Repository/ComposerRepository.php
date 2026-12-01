@@ -33,6 +33,7 @@ use Composer\Plugin\PostFileDownloadEvent;
 use Composer\Semver\CompilingMatcher;
 use Composer\Util\HttpDownloader;
 use Composer\Util\Loop;
+use Composer\Util\Platform;
 use Composer\Plugin\PluginEvents;
 use Composer\Plugin\PreFileDownloadEvent;
 use Composer\EventDispatcher\EventDispatcher;
@@ -1472,19 +1473,93 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         $url = str_replace('%package%', $name, $this->lazyProvidersUrl);
         $cacheKey = 'provider-'.strtr($name, '/', '~').'.json';
 
-        $lastModified = null;
-        if ($contents = $this->cache->read($cacheKey)) {
-            $contents = json_decode($contents, true);
-            $lastModified = $contents['last-modified'] ?? null;
+        if (isset($this->packagesNotFoundCache[$url])) {
+            return \React\Promise\resolve([null, 'downloaded file ('.Url::sanitize($url).')']);
         }
 
-        return $this->asyncFetchFile($url, $cacheKey, $lastModified)
-            ->then(static function ($response) use ($url, $cacheKey, $contents, $packageName): array {
+        $rawContents = $this->cache->read($cacheKey);
+        $decodedContents = null;
+        $lastModified = null;
+        if (is_string($rawContents) && '' !== $rawContents) {
+            $tailOffset = max(0, Platform::strlen($rawContents) - 128);
+            if (Preg::isMatch('{(?:,|\{)"last-modified":"([^"\\\\\x00-\x1f\x7f]+)"\}\s*\z}', $rawContents, $match, 0, $tailOffset)) {
+                $lastModified = $match[1];
+            } elseif (Preg::isMatch('{"last-modified"|\\\\u}', $rawContents)) {
+                $decoded = json_decode($rawContents, true);
+                if (is_array($decoded)) {
+                    $decodedContents = $decoded;
+                    if (
+                        isset($decoded['last-modified'])
+                        && is_string($decoded['last-modified'])
+                        && Preg::isMatch('/\A[^\x00-\x1f\x7f]+\z/', $decoded['last-modified'])
+                    ) {
+                        $lastModified = $decoded['last-modified'];
+                    }
+                }
+                unset($decoded);
+                $rawContents = false;
+            }
+        }
+
+        $canRetryCorruptCache = is_string($rawContents) && null !== $lastModified && '' !== $lastModified && '0' !== $lastModified;
+        $hadFreshBefore = [] !== $this->freshMetadataUrls;
+        $resolvedFreshKey = null;
+        $degradedException = null;
+
+        return $this->asyncFetchFile($url, $cacheKey, $lastModified, false, $resolvedFreshKey, $hadFreshBefore, $degradedException, $canRetryCorruptCache)
+            ->then(function ($response) use ($url, $cacheKey, &$rawContents, &$decodedContents, $canRetryCorruptCache, &$hadFreshBefore, &$resolvedFreshKey, &$degradedException, $packageName) {
                 $packagesSource = 'downloaded file ('.Url::sanitize($url).')';
 
                 if (true === $response) {
                     $packagesSource = 'cached file ('.$cacheKey.' originating from '.Url::sanitize($url).')';
-                    $response = $contents;
+                    $response = $decodedContents;
+                    $decodedContents = null;
+                    if (null === $response && is_string($rawContents)) {
+                        $response = json_decode($rawContents, true);
+                    }
+                    $rawContents = false;
+                    if (!is_array($response) && $canRetryCorruptCache) {
+                        if (null === $resolvedFreshKey) {
+                            $repairedContents = $this->cache->read($cacheKey);
+                            $repaired = is_string($repairedContents) ? json_decode($repairedContents, true) : null;
+                            unset($repairedContents);
+                            if (is_array($repaired)) {
+                                $response = $repaired;
+                            }
+                        }
+
+                        if (!is_array($response)) {
+                            if (null !== $resolvedFreshKey) {
+                                unset($this->freshMetadataUrls[$resolvedFreshKey]);
+                            }
+                            if ($hadFreshBefore && [] === $this->freshMetadataUrls) {
+                                $this->freshMetadataUrls[''] = true;
+                            }
+
+                            $unusedFreshKey = null;
+                            $unusedHadFresh = false;
+
+                            return $this->asyncFetchFile($url, $cacheKey, null, true, $unusedFreshKey, $unusedHadFresh, $degradedException)
+                                ->then(static function ($freshResponse) use ($url, $packageName): array {
+                                    $freshSource = 'downloaded file ('.Url::sanitize($url).')';
+                                    if (!is_array($freshResponse) || (!isset($freshResponse['packages'][$packageName]) && !isset($freshResponse['security-advisories']) && !isset($freshResponse['filter']))) {
+                                        return [null, $freshSource];
+                                    }
+
+                                    return [$freshResponse, $freshSource];
+                                });
+                        }
+                    }
+
+                    if (is_array($response) && null !== $degradedException) {
+                        if (!$this->degradedMode) {
+                            $this->io->writeError('<warning>'.Url::sanitize($this->url).' could not be fully loaded ('.$degradedException->getMessage().'), package information was loaded from the local cache and may be out of date</warning>');
+                        }
+                        $this->degradedMode = true;
+                    }
+                } else {
+                    $rawContents = false;
+                    $decodedContents = null;
                 }
 
                 if (!isset($response['packages'][$packageName]) && !isset($response['security-advisories']) && !isset($response['filter'])) {
@@ -2000,7 +2075,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
     /**
      * @phpstan-return PromiseInterface<array<mixed>|true> true if the response was a 304 and the cache is fresh, otherwise it returns the decoded json
      */
-    private function asyncFetchFile(string $filename, string $cacheKey, ?string $lastModifiedTime = null): PromiseInterface
+    private function asyncFetchFile(string $filename, string $cacheKey, ?string $lastModifiedTime = null, bool $forceRefresh = false, ?string &$resolvedFreshKey = null, bool &$hadFreshBefore = false, ?\Throwable &$degradedException = null, bool $deferDegradedWarning = false): PromiseInterface
     {
         if ('' === $filename) {
             throw new \InvalidArgumentException('$filename should not be an empty string');
@@ -2010,7 +2085,13 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             return \React\Promise\resolve(['packages' => []]);
         }
 
+        if ($forceRefresh) {
+            $lastModifiedTime = null;
+        }
+
         if (isset($this->freshMetadataUrls[$filename]) && $lastModifiedTime) {
+            $hadFreshBefore = true;
+            $resolvedFreshKey = $filename;
             // make it look like we got a 304 response
             /** @var PromiseInterface<true> $promise */
             $promise = \React\Promise\resolve(true);
@@ -2044,7 +2125,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         /**
          * @return array<mixed>|true true if the response was a 304 and the cache is fresh
          */
-        $accept = function ($response) use ($io, $url, $filename, $cache, $cacheKey, $eventDispatcher) {
+        $accept = function ($response) use ($io, $url, $filename, $cache, $cacheKey, $eventDispatcher, $forceRefresh, &$resolvedFreshKey, &$hadFreshBefore, &$degradedMode, $degradedException) {
             // package not found is acceptable for a v2 protocol repository
             if ($response->getStatusCode() === 404) {
                 $this->packagesNotFoundCache[$filename] = true;
@@ -2052,8 +2133,25 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                 return ['packages' => []];
             }
 
+            if ($forceRefresh && $response->getStatusCode() === 304) {
+                if (null !== $degradedException) {
+                    if (!$degradedMode) {
+                        $io->writeError('<warning>'.Url::sanitize($url).' could not be fully loaded ('.$degradedException->getMessage().'), package information was loaded from the local cache and may be out of date</warning>');
+                    }
+                    $degradedMode = true;
+
+                    throw $degradedException;
+                }
+
+                return ['packages' => []];
+            }
+
             $json = (string) $response->getBody();
             if ($json === '' && $response->getStatusCode() === 304) {
+                $hadFreshBefore = $hadFreshBefore || [] !== $this->freshMetadataUrls;
+                if (!isset($this->freshMetadataUrls[$filename])) {
+                    $resolvedFreshKey = $filename;
+                }
                 $this->freshMetadataUrls[$filename] = true;
 
                 return true;
@@ -2081,11 +2179,17 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             return $data;
         };
 
-        $reject = function ($e) use ($filename, $accept, $io, $url, &$degradedMode, $lastModifiedTime) {
+        $reject = function ($e) use ($filename, $accept, $io, $url, &$degradedMode, $lastModifiedTime, $forceRefresh, &$degradedException, $deferDegradedWarning) {
             if ($e instanceof TransportException && $e->getStatusCode() === 404) {
                 $this->packagesNotFoundCache[$filename] = true;
 
                 return false;
+            }
+
+            if ($deferDegradedWarning && null !== $lastModifiedTime && '' !== $lastModifiedTime && '0' !== $lastModifiedTime && $e instanceof \Throwable && !($e instanceof TransportException && $e->getStatusCode() === 499)) {
+                $degradedException = $e;
+
+                return $accept(new Response(['url' => $url], 304, [], ''));
             }
 
             if (!$degradedMode) {
@@ -2100,6 +2204,10 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
 
             // special error code returned when network is being artificially disabled
             if ($e instanceof TransportException && $e->getStatusCode() === 499) {
+                if ($forceRefresh) {
+                    return ['packages' => []];
+                }
+
                 return $accept(new Response(['url' => $url], 404, [], ''));
             }
 
