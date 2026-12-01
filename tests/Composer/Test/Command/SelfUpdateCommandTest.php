@@ -766,7 +766,7 @@ PHP;
              */
             public function stream_read(int $count)
             {
-                return fread($this->handle, $count);
+                return stream_get_contents($this->handle, $count);
             }
 
             /** @return int|false */
