@@ -214,7 +214,7 @@ class Solver
         // what actually surfaces the resulting SolverProblem to the user.
         $this->checkForFilterListRemovedLockedPackages($request);
         $this->decisions = new Decisions($this->pool);
-        $this->watchGraph = new RuleWatchGraph;
+        $this->watchGraph = ($this instanceof PackedSolver && \PHP_VERSION_ID >= 80200 && \PHP_INT_SIZE >= 8) ? new PackedRuleWatchGraph() : new RuleWatchGraph();
 
         foreach ($this->rules as $rule) {
             $this->watchGraph->insert(new RuleWatchNode($rule));

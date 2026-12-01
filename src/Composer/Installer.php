@@ -27,7 +27,7 @@ use Composer\DependencyResolver\Request;
 use Composer\DependencyResolver\FilterListPoolFilter;
 use Composer\DependencyResolver\SecurityAdvisoryPoolFilter;
 use Composer\DependencyResolver\CooldownPoolFilter;
-use Composer\DependencyResolver\Solver;
+use Composer\DependencyResolver\PackedSolver;
 use Composer\DependencyResolver\SolverProblemsException;
 use Composer\DependencyResolver\PolicyInterface;
 use Composer\Downloader\DownloadManager;
@@ -540,7 +540,7 @@ class Installer
         $this->io->writeError('<info>Updating dependencies</info>');
 
         // solve dependencies
-        $solver = new Solver($policy, $pool, $this->io);
+        $solver = new PackedSolver($policy, $pool, $this->io);
         try {
             $this->lockTransaction = $solver->solve($request, $this->platformRequirementFilter);
             $ruleSetSize = $solver->getRuleSetSize();
@@ -723,7 +723,7 @@ class Installer
 
         $pool = $repositorySet->createPoolWithAllPackages();
 
-        $solver = new Solver($policy, $pool, $this->io);
+        $solver = new PackedSolver($policy, $pool, $this->io);
         try {
             $nonDevLockTransaction = $solver->solve($request, $this->platformRequirementFilter);
             $solver = null;
@@ -818,7 +818,7 @@ class Installer
             $pool = $repositorySet->createPool($request, $this->io, $this->eventDispatcher, null, $this->ignoredTypes, $this->allowedTypes, null, $this->createFilterListPoolFilter(ListPolicyConfig::BLOCK_SCOPE_INSTALL));
 
             // solve dependencies
-            $solver = new Solver($policy, $pool, $this->io);
+            $solver = new PackedSolver($policy, $pool, $this->io);
             try {
                 $lockTransaction = $solver->solve($request, $this->platformRequirementFilter);
                 $solver = null;
