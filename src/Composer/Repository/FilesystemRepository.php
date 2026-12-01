@@ -146,8 +146,15 @@ class FilesystemRepository extends WritableArrayRepository
 
         $repoDir = $this->filesystem->normalizePath(realpath($repoDir));
         $installPaths = [];
+        $canonicalPackages = $this->getCanonicalPackages();
+        $devPackageNames = [];
+        foreach ($this->devPackageNames as $devPackageName) {
+            if (is_string($devPackageName)) {
+                $devPackageNames[$devPackageName] = true;
+            }
+        }
 
-        foreach ($this->getCanonicalPackages() as $package) {
+        foreach ($canonicalPackages as $package) {
             $pkgArray = $dumper->dump($package);
             if ($this->repositoryManager !== null) {
                 $pkgArray = $this->repositoryManager->removeRestorableHttpHeaders($package, $pkgArray);
@@ -165,7 +172,7 @@ class FilesystemRepository extends WritableArrayRepository
 
             // only write to the files the names which are really installed, as we receive the full list
             // of dev package names before they get installed during composer install
-            if (in_array($package->getName(), $this->devPackageNames, true)) {
+            if (isset($devPackageNames[$package->getName()])) {
                 $data['dev-package-names'][] = $package->getName();
             }
         }
@@ -178,7 +185,7 @@ class FilesystemRepository extends WritableArrayRepository
         $this->file->write($data);
 
         if ($this->dumpVersions) {
-            $versions = $this->generateInstalledVersions($installationManager, $installPaths, $devMode, $repoDir);
+            $versions = $this->generateInstalledVersions($installationManager, $installPaths, $devMode, $repoDir, $devPackageNames);
 
             $this->filesystem->filePutContentsIfModified($repoDir.'/installed.php', '<?php return ' . $this->dumpToPhpCode($versions) . ';'."\n");
             $installedVersionsClass = file_get_contents(__DIR__.'/../InstalledVersions.php');
@@ -299,12 +306,12 @@ REGEX;
 
     /**
      * @param array<string, string> $installPaths
+     * @param array<string, true>   $devPackages
      *
      * @return array{root: array{name: string, pretty_version: string, version: string, reference: string|null, type: string, install_path: string, aliases: string[], dev: bool}, versions: array<string, array{pretty_version?: string, version?: string, reference?: string|null, type?: string, install_path?: string, aliases?: string[], dev_requirement: bool, replaced?: string[], provided?: string[]}>}
      */
-    private function generateInstalledVersions(InstallationManager $installationManager, array $installPaths, bool $devMode, string $repoDir): array
+    private function generateInstalledVersions(InstallationManager $installationManager, array $installPaths, bool $devMode, string $repoDir, array $devPackages): array
     {
-        $devPackages = array_flip($this->devPackageNames);
         $packages = $this->getPackages();
         if (null === $this->rootPackage) {
             throw new \LogicException('It should not be possible to dump packages if no root package is given');
@@ -397,7 +404,7 @@ REGEX;
 
     /**
      * @param array<string, string> $installPaths
-     * @param array<string, int> $devPackages
+     * @param array<string, true> $devPackages
      * @return array{pretty_version: string, version: string, reference: string|null, type: string, install_path: string, aliases: string[], dev_requirement: bool}
      */
     private function dumpInstalledPackage(PackageInterface $package, array $installPaths, string $repoDir, array $devPackages): array
@@ -432,7 +439,7 @@ REGEX;
 
     /**
      * @param array<string, string> $installPaths
-     * @param array<string, int> $devPackages
+     * @param array<string, true> $devPackages
      * @return array{name: string, pretty_version: string, version: string, reference: string|null, type: string, install_path: string, aliases: string[], dev: bool}
      */
     private function dumpRootPackage(RootPackageInterface $package, array $installPaths, bool $devMode, string $repoDir, array $devPackages)

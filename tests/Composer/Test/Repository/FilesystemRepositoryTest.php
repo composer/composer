@@ -12,6 +12,7 @@
 
 namespace Composer\Test\Repository;
 
+use Composer\InstalledVersions;
 use Composer\IO\NullIO;
 use Composer\Package\Package;
 use Composer\Package\RootPackageInterface;
@@ -128,6 +129,96 @@ class FilesystemRepositoryTest extends TestCase
         $repository->addPackage(self::getPackage('mypkg2', '1.2.3'));
         $repository->addPackage(self::getPackage('mypkg', '0.1.10'));
         $repository->write(true, $im);
+    }
+
+    public function testRepositoryWritePreservesDevPackageNamesOnFreshUnloadedRepository(): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        $file = $dir.'/vendor/composer/installed.json';
+        mkdir(dirname($file), 0777, true);
+
+        try {
+            (new JsonFile($file))->write([
+                'packages' => [
+                    ['name' => 'dev/pkg', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'library'],
+                    ['name' => 'prod/pkg', 'version' => '2.0.0', 'version_normalized' => '2.0.0.0', 'type' => 'library'],
+                ],
+                'dev' => true,
+                'dev-package-names' => ['dev/pkg'],
+            ]);
+
+            $im = $this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock();
+            $im->method('getInstallPath')->willReturnCallback(static function ($package) use ($dir): string {
+                return $dir.'/vendor/'.$package->getName();
+            });
+
+            $repository = new FilesystemRepository(new JsonFile($file));
+            $repository->write(true, $im);
+
+            $data = (new JsonFile($file))->read();
+            self::assertSame(['dev/pkg'], $data['dev-package-names']);
+            self::assertCount(2, $data['packages']);
+        } finally {
+            (new Filesystem())->removeDirectory($dir);
+        }
+    }
+
+    public function testRepositoryWriteIgnoresMalformedDevPackageNamesAndSnapshotsMapAcrossJsonAndPhp(): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        $file = $dir.'/vendor/composer/installed.json';
+        mkdir(dirname($file), 0777, true);
+
+        $savedState = [];
+        $reflClass = new \ReflectionClass(InstalledVersions::class);
+        foreach (['selfDir', 'installed', 'installedIsLocalDir', 'canGetVendors', 'installedByVendor'] as $propName) {
+            $prop = $reflClass->getProperty($propName);
+            if (\PHP_VERSION_ID < 80100) {
+                $prop->setAccessible(true);
+            }
+            $savedState[$propName] = $prop->getValue();
+        }
+
+        try {
+            (new JsonFile($file))->write([
+                'packages' => [
+                    ['name' => '123', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'library'],
+                    ['name' => 'dev/pkg', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'library'],
+                    ['name' => 'prod/pkg', 'version' => '2.0.0', 'version_normalized' => '2.0.0.0', 'type' => 'library'],
+                ],
+                'dev' => true,
+                'dev-package-names' => [null, 123, 'dev/pkg'],
+            ]);
+
+            $rootPackage = self::getRootPackage('__root__', '1.0.0');
+            $repository = new FilesystemRepository(new JsonFile($file), true, $rootPackage);
+
+            $im = $this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock();
+            $im->method('getInstallPath')->willReturnCallback(static function ($package) use ($dir, $repository): string {
+                $repository->setDevPackageNames([]);
+
+                return $dir.'/vendor/'.$package->getName();
+            });
+
+            $repository->write(true, $im);
+
+            $data = (new JsonFile($file))->read();
+            self::assertSame(['dev/pkg'], $data['dev-package-names']);
+
+            $installedPhp = require dirname($file).'/installed.php';
+            self::assertFalse($installedPhp['versions']['123']['dev_requirement']);
+            self::assertTrue($installedPhp['versions']['dev/pkg']['dev_requirement']);
+            self::assertFalse($installedPhp['versions']['prod/pkg']['dev_requirement']);
+        } finally {
+            foreach ($savedState as $propName => $value) {
+                $prop = $reflClass->getProperty($propName);
+                if (\PHP_VERSION_ID < 80100) {
+                    $prop->setAccessible(true);
+                }
+                $prop->setValue(null, $value);
+            }
+            (new Filesystem())->removeDirectory($dir);
+        }
     }
 
     public function testRepositoryWriteRemovesRestorableHttpHeaders(): void
