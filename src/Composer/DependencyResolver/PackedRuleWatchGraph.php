@@ -71,26 +71,15 @@ final class PackedRuleWatchGraph extends RuleWatchGraph
                 $this->watchHeads[$literal] = $slot;
             }
         }
-
-        $count = \count($this->watchHeads);
-        if ($count > $this->watchHeadsPeakCount) {
-            $this->watchHeadsPeakCount = $count;
-        }
     }
 
     public function propagateLiteral(int $decidedLiteral, int $level, Decisions $decisions): ?Rule
     {
         $literal = -$decidedLiteral;
 
-        if (!isset($this->watchHeads[$literal])) {
-            return null;
-        }
-
-        $slotNodes = $this->slotNodes;
         $prevSlot = -1;
-        $slot = $this->watchHeads[$literal];
-
-        while ($slot !== -1) {
+        $slotNodes = $this->slotNodes;
+        for ($slot = $this->watchHeads[$literal] ?? -1; $slot !== -1; $slot = $nextSlot) {
             $chunk = $slot >> self::CHUNK_SHIFT;
             $offset = $slot & self::CHUNK_MASK;
             $nextSlot = $this->slotNext[$chunk][$offset];
@@ -101,50 +90,11 @@ final class PackedRuleWatchGraph extends RuleWatchGraph
                 $otherWatch = $node->getOtherWatch($literal);
 
                 if (!$rule->isDisabled() && !$decisions->satisfy($otherWatch)) {
-                    $alternativeLiteral = null;
                     foreach ($rule->getLiterals() as $ruleLiteral) {
                         if ($ruleLiteral !== $literal && $ruleLiteral !== $otherWatch && !$decisions->conflict($ruleLiteral)) {
-                            $alternativeLiteral = $ruleLiteral;
-                            break;
+                            $this->moveSlot($literal, $ruleLiteral, $node, $slot, $prevSlot, $nextSlot);
+                            continue 2;
                         }
-                    }
-
-                    if ($alternativeLiteral !== null) {
-                        $prevWatch1 = $node->watch1;
-                        $prevWatch2 = $node->watch2;
-                        try {
-                            $node->moveWatch($literal, $alternativeLiteral);
-                        } catch (\Throwable $e) {
-                            $node->watch1 = $prevWatch1;
-                            $node->watch2 = $prevWatch2;
-                            throw $e;
-                        }
-
-                        $sourceDrained = false;
-                        if ($prevSlot !== -1) {
-                            $this->slotNext[$prevSlot >> self::CHUNK_SHIFT][$prevSlot & self::CHUNK_MASK] = $nextSlot;
-                        } elseif ($nextSlot !== -1) {
-                            $this->watchHeads[$literal] = $nextSlot;
-                        } else {
-                            unset($this->watchHeads[$literal]);
-                            $sourceDrained = true;
-                        }
-
-                        $destHead = $this->watchHeads[$alternativeLiteral] ?? -1;
-                        $this->slotNext[$chunk][$offset] = $destHead;
-                        $this->watchHeads[$alternativeLiteral] = $slot;
-
-                        if ($destHead === -1) {
-                            $count = \count($this->watchHeads);
-                            if ($count > $this->watchHeadsPeakCount) {
-                                $this->watchHeadsPeakCount = $count;
-                            }
-                        } elseif ($sourceDrained) {
-                            $this->maybeCompactWatchHeads();
-                        }
-
-                        $slot = $nextSlot;
-                        continue;
                     }
 
                     if ($decisions->conflict($otherWatch)) {
@@ -166,7 +116,6 @@ final class PackedRuleWatchGraph extends RuleWatchGraph
             }
 
             $prevSlot = $slot;
-            $slot = $nextSlot;
         }
 
         return null;
@@ -174,62 +123,59 @@ final class PackedRuleWatchGraph extends RuleWatchGraph
 
     protected function moveWatch(int $fromLiteral, int $toLiteral, RuleWatchNode $node): void
     {
-        if (isset($this->watchHeads[$fromLiteral])) {
-            $prevSlot = -1;
-            $slot = $this->watchHeads[$fromLiteral];
+        $prevSlot = -1;
+        $slot = $this->watchHeads[$fromLiteral] ?? -1;
+        while ($slot !== -1) {
+            $chunk = $slot >> self::CHUNK_SHIFT;
+            $offset = $slot & self::CHUNK_MASK;
+            $nextSlot = $this->slotNext[$chunk][$offset];
+            if ($this->slotNodes[$chunk][$offset] === $node) {
+                $this->moveSlot($fromLiteral, $toLiteral, $node, $slot, $prevSlot, $nextSlot);
 
-            while ($slot !== -1) {
-                $chunk = $slot >> self::CHUNK_SHIFT;
-                $offset = $slot & self::CHUNK_MASK;
-                $nextSlot = $this->slotNext[$chunk][$offset];
-                if ($this->slotNodes[$chunk][$offset] === $node) {
-                    // Restore watched literals if an overridden moveWatch() mutates before throwing
-                    $prevWatch1 = $node->watch1;
-                    $prevWatch2 = $node->watch2;
-                    try {
-                        $node->moveWatch($fromLiteral, $toLiteral);
-                    } catch (\Throwable $e) {
-                        $node->watch1 = $prevWatch1;
-                        $node->watch2 = $prevWatch2;
-                        throw $e;
-                    }
-
-                    $sourceDrained = false;
-                    if ($prevSlot !== -1) {
-                        $this->slotNext[$prevSlot >> self::CHUNK_SHIFT][$prevSlot & self::CHUNK_MASK] = $nextSlot;
-                    } elseif ($nextSlot !== -1) {
-                        $this->watchHeads[$fromLiteral] = $nextSlot;
-                    } else {
-                        unset($this->watchHeads[$fromLiteral]);
-                        $sourceDrained = true;
-                    }
-
-                    $destHead = $this->watchHeads[$toLiteral] ?? -1;
-                    $this->slotNext[$chunk][$offset] = $destHead;
-                    $this->watchHeads[$toLiteral] = $slot;
-
-                    if ($destHead === -1) {
-                        $count = \count($this->watchHeads);
-                        if ($count > $this->watchHeadsPeakCount) {
-                            $this->watchHeadsPeakCount = $count;
-                        }
-                    } elseif ($sourceDrained) {
-                        $this->maybeCompactWatchHeads();
-                    }
-
-                    return;
-                }
-                $prevSlot = $slot;
-                $slot = $nextSlot;
+                return;
             }
+            $prevSlot = $slot;
+            $slot = $nextSlot;
         }
 
         throw new \OutOfRangeException('Watch node not found in watch list for literal '.$fromLiteral);
     }
 
+    private function moveSlot(int $fromLiteral, int $toLiteral, RuleWatchNode $node, int $slot, int $prevSlot, int $nextSlot): void
+    {
+        // Restore watched literals if an overridden moveWatch() mutates before throwing
+        $prevWatch1 = $node->watch1;
+        $prevWatch2 = $node->watch2;
+        try {
+            $node->moveWatch($fromLiteral, $toLiteral);
+        } catch (\Throwable $e) {
+            $node->watch1 = $prevWatch1;
+            $node->watch2 = $prevWatch2;
+            throw $e;
+        }
+
+        if ($prevSlot !== -1) {
+            $this->slotNext[$prevSlot >> self::CHUNK_SHIFT][$prevSlot & self::CHUNK_MASK] = $nextSlot;
+        } elseif ($nextSlot !== -1) {
+            $this->watchHeads[$fromLiteral] = $nextSlot;
+        } else {
+            unset($this->watchHeads[$fromLiteral]);
+        }
+
+        $destHead = $this->watchHeads[$toLiteral] ?? -1;
+        $this->slotNext[$slot >> self::CHUNK_SHIFT][$slot & self::CHUNK_MASK] = $destHead;
+        $this->watchHeads[$toLiteral] = $slot;
+
+        if ($prevSlot === -1 && $nextSlot === -1 && $destHead !== -1) {
+            $this->maybeCompactWatchHeads();
+        }
+    }
+
     private function maybeCompactWatchHeads(): void
     {
         $count = \count($this->watchHeads);
+        // Recording the count just before each decrease captures every peak.
+        $this->watchHeadsPeakCount = \max($this->watchHeadsPeakCount, $count + 1);
         if ($this->watchHeadsPeakCount >= 64 && $count * 4 <= $this->watchHeadsPeakCount) {
             $rebuilt = [];
             foreach ($this->watchHeads as $key => $head) {

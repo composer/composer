@@ -27,17 +27,12 @@ use Composer\DependencyResolver\RuleWatchChain;
 use Composer\DependencyResolver\RuleWatchGraph;
 use Composer\DependencyResolver\RuleWatchNode;
 use Composer\DependencyResolver\Solver;
+use Composer\Factory;
 use Composer\Installer;
 use Composer\IO\IOInterface;
 use Composer\IO\NullIO;
 use Composer\Package\Link;
-use Composer\Package\Locker;
 use Composer\Package\Package;
-use Composer\Package\RootPackage;
-use Composer\Repository\ArrayRepository;
-use Composer\Repository\InstalledArrayRepository;
-use Composer\Repository\RepositoryManager;
-use Composer\Test\Mock\InstallationManagerMock;
 use Composer\Test\TestCase;
 
 class RuleWatchGraphTest extends TestCase
@@ -66,9 +61,7 @@ class RuleWatchGraphTest extends TestCase
             $graph->insert($node);
         }
 
-        $decisions = new Decisions($pool);
-        $decisions->decide(2, 1, new GenericRule([2], Rule::RULE_LEARNED, 100));
-        $decisions->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 101));
+        $decisions = $this->createDecisions($pool, [2 => 1, 1 => 2]);
 
         self::assertNull($graph->propagateLiteral(1, 3, $decisions));
 
@@ -99,9 +92,7 @@ class RuleWatchGraphTest extends TestCase
             15 => $moveHeadRule,
         ];
         foreach ($expectedMovedRules as $movedLiteral => $expectedRule) {
-            $checkDecisions = new Decisions($pool);
-            $checkDecisions->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 102));
-            $checkDecisions->decide(-$movedLiteral, 2, new GenericRule([-$movedLiteral], Rule::RULE_LEARNED, 103));
+            $checkDecisions = $this->createDecisions($pool, [1 => 1, -$movedLiteral => 2]);
             self::assertNull($graph->propagateLiteral(-$movedLiteral, 4, $checkDecisions));
             self::assertTrue($checkDecisions->satisfy(3), 'Moved rule should propagate +3 when -'.$movedLiteral.' is decided');
             self::assertSame(4, $checkDecisions->decisionLevel(3));
@@ -111,12 +102,7 @@ class RuleWatchGraphTest extends TestCase
         // Re-enabling disabledRule and propagating +1 on fresh decisions exercises all retained nodes
         // while proving moved nodes were actually removed from -1 (no conflict even with -3, -10, -12, -15 decided)
         $disabledRule->enable();
-        $recheck = new Decisions($pool);
-        $recheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 104));
-        $recheck->decide(-10, 1, new GenericRule([-10], Rule::RULE_LEARNED, 105));
-        $recheck->decide(-12, 1, new GenericRule([-12], Rule::RULE_LEARNED, 106));
-        $recheck->decide(-15, 1, new GenericRule([-15], Rule::RULE_LEARNED, 107));
-        $recheck->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 108));
+        $recheck = $this->createDecisions($pool, [-3 => 1, -10 => 1, -12 => 1, -15 => 1, 1 => 2]);
 
         self::assertNull($graph->propagateLiteral(1, 5, $recheck));
         self::assertTrue($recheck->satisfy(11));
@@ -140,26 +126,20 @@ class RuleWatchGraphTest extends TestCase
         self::assertSame(-1, $node->watch2);
         $graph->insert($node);
 
-        $decisions = new Decisions($pool);
-        $decisions->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 100));
+        $decisions = $this->createDecisions($pool, [1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 3, $decisions));
         self::assertSame(-2, $node->watch1);
         self::assertSame(3, $node->watch2);
 
         // Verify propagation from the moved watch2 literal (3) decides -2 with level and reason
-        $check = new Decisions($pool);
-        $check->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 101));
-        $check->decide(-3, 2, new GenericRule([-3], Rule::RULE_LEARNED, 102));
+        $check = $this->createDecisions($pool, [1 => 1, -3 => 2]);
         self::assertNull($graph->propagateLiteral(-3, 4, $check));
         self::assertTrue($check->satisfy(-2));
         self::assertSame(4, $check->decisionLevel(-2));
         self::assertSame($rule, $check->decisionRule(-2));
 
         // Verify source literal -1 no longer holds a stale entry for $rule
-        $staleCheck = new Decisions($pool);
-        $staleCheck->decide(2, 1, new GenericRule([2], Rule::RULE_LEARNED, 103));
-        $staleCheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 104));
-        $staleCheck->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 105));
+        $staleCheck = $this->createDecisions($pool, [2 => 1, -3 => 1, 1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 2, $staleCheck));
     }
 
@@ -177,10 +157,7 @@ class RuleWatchGraphTest extends TestCase
         $node = new RuleWatchNode($rule);
         $graph->insert($node);
 
-        $decisions = new Decisions($pool);
-        $decisions->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 100));
-        $decisions->decide(4, 1, new GenericRule([4], Rule::RULE_LEARNED, 101));
-        $decisions->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 102));
+        $decisions = $this->createDecisions($pool, [-3 => 1, 4 => 1, 1 => 2]);
 
         self::assertNull($graph->propagateLiteral(1, 2, $decisions));
         self::assertTrue($decisions->undecided(2));
@@ -188,21 +165,14 @@ class RuleWatchGraphTest extends TestCase
         self::assertSame(2, $node->watch2);
 
         // Verify rule moved onto literal 4 and propagates +2 when -4 is decided alongside +1 and -3
-        $check = new Decisions($pool);
-        $check->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 103));
-        $check->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 104));
-        $check->decide(-4, 2, new GenericRule([-4], Rule::RULE_LEARNED, 105));
+        $check = $this->createDecisions($pool, [1 => 1, -3 => 1, -4 => 2]);
         self::assertNull($graph->propagateLiteral(-4, 5, $check));
         self::assertTrue($check->satisfy(2));
         self::assertSame(5, $check->decisionLevel(2));
         self::assertSame($rule, $check->decisionRule(2));
 
         // Verify source literal -1 no longer holds a stale entry
-        $staleCheck = new Decisions($pool);
-        $staleCheck->decide(-2, 1, new GenericRule([-2], Rule::RULE_LEARNED, 106));
-        $staleCheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 107));
-        $staleCheck->decide(-4, 1, new GenericRule([-4], Rule::RULE_LEARNED, 108));
-        $staleCheck->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 109));
+        $staleCheck = $this->createDecisions($pool, [-2 => 1, -3 => 1, -4 => 1, 1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 2, $staleCheck));
     }
 
@@ -219,44 +189,34 @@ class RuleWatchGraphTest extends TestCase
         $node = new RuleWatchNode($rule);
 
         // Decide -1 at a higher level than 2 so watch2OnHighest places watch2 on -1 too
-        $setup = new Decisions($pool);
-        $setup->decide(2, 1, new GenericRule([2], Rule::RULE_LEARNED, 100));
-        $setup->decide(-1, 3, new GenericRule([-1], Rule::RULE_LEARNED, 101));
+        $setup = $this->createDecisions($pool, [2 => 1, -1 => 3]);
         $node->watch2OnHighest($setup);
         self::assertSame(-1, $node->watch1);
         self::assertSame(-1, $node->watch2);
 
         $graph->insert($node);
 
-        $decisions = new Decisions($pool);
-        $decisions->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 102));
+        $decisions = $this->createDecisions($pool, [1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 2, $decisions));
         self::assertSame(2, $node->watch1);
         self::assertSame(3, $node->watch2);
 
         // Propagation from -2 decides +3
-        $checkFrom2 = new Decisions($pool);
-        $checkFrom2->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 103));
-        $checkFrom2->decide(-2, 2, new GenericRule([-2], Rule::RULE_LEARNED, 104));
+        $checkFrom2 = $this->createDecisions($pool, [1 => 1, -2 => 2]);
         self::assertNull($graph->propagateLiteral(-2, 4, $checkFrom2));
         self::assertTrue($checkFrom2->satisfy(3));
         self::assertSame(4, $checkFrom2->decisionLevel(3));
         self::assertSame($rule, $checkFrom2->decisionRule(3));
 
         // Propagation from -3 decides +2
-        $checkFrom3 = new Decisions($pool);
-        $checkFrom3->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 105));
-        $checkFrom3->decide(-3, 2, new GenericRule([-3], Rule::RULE_LEARNED, 106));
+        $checkFrom3 = $this->createDecisions($pool, [1 => 1, -3 => 2]);
         self::assertNull($graph->propagateLiteral(-3, 5, $checkFrom3));
         self::assertTrue($checkFrom3->satisfy(2));
         self::assertSame(5, $checkFrom3->decisionLevel(2));
         self::assertSame($rule, $checkFrom3->decisionRule(2));
 
         // Source literal -1 no longer holds either watch slot
-        $staleCheck = new Decisions($pool);
-        $staleCheck->decide(-2, 1, new GenericRule([-2], Rule::RULE_LEARNED, 107));
-        $staleCheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 108));
-        $staleCheck->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 109));
+        $staleCheck = $this->createDecisions($pool, [-2 => 1, -3 => 1, 1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 2, $staleCheck));
     }
 
@@ -275,16 +235,14 @@ class RuleWatchGraphTest extends TestCase
         $moveIntoNode = new RuleWatchNode($moveIntoRule);
         $graph->insert($moveIntoNode);
 
-        $decisions = new Decisions($pool);
-        $decisions->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 100));
+        $decisions = $this->createDecisions($pool, [1 => 1]);
         self::assertNull($graph->propagateLiteral(1, 2, $decisions));
         self::assertTrue($decisions->satisfy(11));
         self::assertSame(2, $decisions->decisionLevel(11));
         self::assertSame($retainedRule, $decisions->decisionRule(11));
 
         // Move [-20, -19, -1] from -20 onto -1 by deciding +20
-        $moveBackDecisions = new Decisions($pool);
-        $moveBackDecisions->decide(20, 1, new GenericRule([20], Rule::RULE_LEARNED, 101));
+        $moveBackDecisions = $this->createDecisions($pool, [20 => 1]);
         self::assertNull($graph->propagateLiteral(20, 2, $moveBackDecisions));
         self::assertSame(-1, $moveIntoNode->getOtherWatch(-19));
 
@@ -293,12 +251,7 @@ class RuleWatchGraphTest extends TestCase
         $graph->insert(new RuleWatchNode($newRule));
 
         // Propagating +1 on fresh decisions with +20 decided (and moved rules falsified) must reach all active rules without conflict
-        $recheck = new Decisions($pool);
-        $recheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 102));
-        $recheck->decide(-10, 1, new GenericRule([-10], Rule::RULE_LEARNED, 103));
-        $recheck->decide(-12, 1, new GenericRule([-12], Rule::RULE_LEARNED, 104));
-        $recheck->decide(20, 1, new GenericRule([20], Rule::RULE_LEARNED, 105));
-        $recheck->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 106));
+        $recheck = $this->createDecisions($pool, [-3 => 1, -10 => 1, -12 => 1, 20 => 1, 1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 3, $recheck));
 
         self::assertTrue($recheck->satisfy(11));
@@ -316,16 +269,12 @@ class RuleWatchGraphTest extends TestCase
         $emptyGraph = new PackedRuleWatchGraph();
         $emptyGraph->insert(new RuleWatchNode(new GenericRule([-1, 3, 10], Rule::RULE_LEARNED, 10)));
 
-        $d1 = new Decisions($pool);
-        $d1->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 107));
+        $d1 = $this->createDecisions($pool, [1 => 1]);
         self::assertNull($emptyGraph->propagateLiteral(1, 1, $d1));
 
         $reinsertedRule = new GenericRule([-1, 15], Rule::RULE_LEARNED, 11);
         $emptyGraph->insert(new RuleWatchNode($reinsertedRule));
-        $d2 = new Decisions($pool);
-        $d2->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 108));
-        $d2->decide(-10, 1, new GenericRule([-10], Rule::RULE_LEARNED, 109));
-        $d2->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 110));
+        $d2 = $this->createDecisions($pool, [-3 => 1, -10 => 1, 1 => 2]);
         self::assertNull($emptyGraph->propagateLiteral(1, 4, $d2));
         self::assertTrue($d2->satisfy(15));
         self::assertSame(4, $d2->decisionLevel(15));
@@ -345,28 +294,21 @@ class RuleWatchGraphTest extends TestCase
         $graph->insert(new RuleWatchNode($conflictingRule));
         $graph->insert(new RuleWatchNode($movedBeforeConflictRule));
 
-        $decisions = new Decisions($pool);
-        $decisions->decide(-11, 1, new GenericRule([-11], Rule::RULE_LEARNED, 100));
-        $decisions->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 101));
+        $decisions = $this->createDecisions($pool, [-11 => 1, 1 => 2]);
 
         self::assertSame($conflictingRule, $graph->propagateLiteral(1, 2, $decisions));
         self::assertTrue($decisions->undecided(10));
 
         // After backtracking to fresh decisions:
         // 1) Moved node propagates from its new watch literal 12
-        $movedCheck = new Decisions($pool);
-        $movedCheck->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 102));
-        $movedCheck->decide(-12, 2, new GenericRule([-12], Rule::RULE_LEARNED, 103));
+        $movedCheck = $this->createDecisions($pool, [1 => 1, -12 => 2]);
         self::assertNull($graph->propagateLiteral(-12, 3, $movedCheck));
         self::assertTrue($movedCheck->satisfy(3));
         self::assertSame(3, $movedCheck->decisionLevel(3));
         self::assertSame($movedBeforeConflictRule, $movedCheck->decisionRule(3));
 
         // 2) Both conflicting and unvisited nodes remain on -1, and falsifying 3 & 12 proves moved node was removed
-        $retainedCheck = new Decisions($pool);
-        $retainedCheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 104));
-        $retainedCheck->decide(-12, 1, new GenericRule([-12], Rule::RULE_LEARNED, 105));
-        $retainedCheck->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 106));
+        $retainedCheck = $this->createDecisions($pool, [-3 => 1, -12 => 1, 1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 4, $retainedCheck));
         self::assertTrue($retainedCheck->satisfy(10));
         self::assertSame(4, $retainedCheck->decisionLevel(10));
@@ -390,8 +332,7 @@ class RuleWatchGraphTest extends TestCase
         $graph->insert(new RuleWatchNode($multiRule));
         $graph->insert(new RuleWatchNode($moveAfterRule));
 
-        $decisions = new Decisions($pool);
-        $decisions->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 100));
+        $decisions = $this->createDecisions($pool, [1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 4, $decisions));
         self::assertTrue($decisions->satisfy(-2));
         self::assertSame(4, $decisions->decisionLevel(-2));
@@ -401,9 +342,7 @@ class RuleWatchGraphTest extends TestCase
         self::assertSame($multiRule, $decisions->decisionRule(-3));
 
         // MultiConflictRule remains intact on -1, decides -3 before hitting conflict on -2, and returns conflict
-        $conflictDecisions = new Decisions($pool);
-        $conflictDecisions->decide(2, 1, new GenericRule([2], Rule::RULE_LEARNED, 101));
-        $conflictDecisions->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 102));
+        $conflictDecisions = $this->createDecisions($pool, [2 => 1, 1 => 2]);
         self::assertSame($multiRule, $graph->propagateLiteral(1, 2, $conflictDecisions));
         self::assertTrue($conflictDecisions->satisfy(-3));
         self::assertSame(2, $conflictDecisions->decisionLevel(-3));
@@ -423,8 +362,7 @@ class RuleWatchGraphTest extends TestCase
         self::assertSame($earlierRule, $secondLitDecisions->decisionRule(-3));
 
         // MultiConflictRule watches -3
-        $thirdLitDecisions = new Decisions($pool);
-        $thirdLitDecisions->decide(3, 2, new GenericRule([3], Rule::RULE_LEARNED, 104));
+        $thirdLitDecisions = $this->createDecisions($pool, [3 => 2]);
         self::assertNull($graph->propagateLiteral(3, 5, $thirdLitDecisions));
         self::assertTrue($thirdLitDecisions->satisfy(-1));
         self::assertSame(5, $thirdLitDecisions->decisionLevel(-1));
@@ -439,9 +377,7 @@ class RuleWatchGraphTest extends TestCase
             11 => $moveAfterRule,
         ];
         foreach ($expectedMovedRules as $movedLiteral => $expectedRule) {
-            $movedDecisions = new Decisions($pool);
-            $movedDecisions->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 105));
-            $movedDecisions->decide(-$movedLiteral, 2, new GenericRule([-$movedLiteral], Rule::RULE_LEARNED, 106));
+            $movedDecisions = $this->createDecisions($pool, [1 => 1, -$movedLiteral => 2]);
             self::assertNull($graph->propagateLiteral(-$movedLiteral, 6, $movedDecisions));
             self::assertTrue($movedDecisions->satisfy(4));
             self::assertSame(6, $movedDecisions->decisionLevel(4));
@@ -456,8 +392,7 @@ class RuleWatchGraphTest extends TestCase
 
         $graph->insert(new RuleWatchNode(new GenericRule([-1], Rule::RULE_LEARNED, 0)));
 
-        $decisions = new Decisions($pool);
-        $decisions->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 100));
+        $decisions = $this->createDecisions($pool, [1 => 1]);
         self::assertNull($graph->propagateLiteral(1, 1, $decisions));
         self::assertCount(1, $decisions);
 
@@ -488,25 +423,15 @@ class RuleWatchGraphTest extends TestCase
         $graph->insert(new RuleWatchNode($olderDestRule));
 
         // First pass retains both [-1, 5] and [-1, 2] while moving [-1, 3, 4] from the tail to 4
-        $firstPass = new Decisions($pool);
-        $firstPass->decide(2, 1, new GenericRule([2], Rule::RULE_LEARNED, 100));
-        $firstPass->decide(5, 1, new GenericRule([5], Rule::RULE_LEARNED, 101));
-        $firstPass->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 102));
+        $firstPass = $this->createDecisions($pool, [2 => 1, 5 => 1, 1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 2, $firstPass));
 
         // Replay with both +2 and +5 falsified must still hit newer [-1, 5] before older [-1, 2]
-        $replay = new Decisions($pool);
-        $replay->decide(-2, 1, new GenericRule([-2], Rule::RULE_LEARNED, 103));
-        $replay->decide(-5, 1, new GenericRule([-5], Rule::RULE_LEARNED, 104));
-        $replay->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 105));
+        $replay = $this->createDecisions($pool, [-2 => 1, -5 => 1, 1 => 2]);
         self::assertSame($newerConflictRule, $graph->propagateLiteral(1, 2, $replay));
 
         // Destination literal 4 must have the moved rule [-1, 3, 4] prepended ahead of older [4, 8]
-        $destReplay = new Decisions($pool);
-        $destReplay->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 106));
-        $destReplay->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 107));
-        $destReplay->decide(-8, 1, new GenericRule([-8], Rule::RULE_LEARNED, 108));
-        $destReplay->decide(-4, 2, new GenericRule([-4], Rule::RULE_LEARNED, 109));
+        $destReplay = $this->createDecisions($pool, [1 => 1, -3 => 1, -8 => 1, -4 => 2]);
         self::assertSame($moveTailRule, $graph->propagateLiteral(-4, 2, $destReplay));
     }
 
@@ -523,8 +448,7 @@ class RuleWatchGraphTest extends TestCase
         }
 
         // Pre-warm classes before measuring memory so isolated --filter runs do not include autoload overhead
-        $decisions = new Decisions($pool);
-        $decisions->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 100000));
+        $decisions = $this->createDecisions($pool, [1 => 1]);
         $warmGraph = new PackedRuleWatchGraph();
         $warmGraph->insert(new RuleWatchNode($drainRules[0]));
         unset($warmGraph);
@@ -551,10 +475,7 @@ class RuleWatchGraphTest extends TestCase
         // Re-inserting into the drained literal propagates cleanly with zero stale entries
         $newRule = new GenericRule([-1, 5], Rule::RULE_LEARNED, 100001);
         $drainedGraph->insert(new RuleWatchNode($newRule));
-        $recheck = new Decisions($pool);
-        $recheck->decide(-2, 1, new GenericRule([-2], Rule::RULE_LEARNED, 100002));
-        $recheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 100003));
-        $recheck->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 100004));
+        $recheck = $this->createDecisions($pool, [-2 => 1, -3 => 1, 1 => 2]);
         self::assertNull($drainedGraph->propagateLiteral(1, 3, $recheck));
         self::assertTrue($recheck->satisfy(5));
         self::assertSame(3, $recheck->decisionLevel(5));
@@ -625,9 +546,7 @@ class RuleWatchGraphTest extends TestCase
         unset($heads);
 
         // Surviving multi-node chain on literal 2 must still propagate both distinct rules after compaction
-        $survivingDecisions = new Decisions($pool);
-        $survivingDecisions->decide(3, 1, new GenericRule([3], Rule::RULE_LEARNED, 200000));
-        $survivingDecisions->decide(-2, 2, new GenericRule([-2], Rule::RULE_LEARNED, 200001));
+        $survivingDecisions = $this->createDecisions($pool, [3 => 1, -2 => 2]);
         self::assertNull($drainedGraph->propagateLiteral(-2, 4, $survivingDecisions));
         self::assertTrue($survivingDecisions->satisfy(4));
         self::assertSame(4, $survivingDecisions->decisionLevel(4));
@@ -683,15 +602,13 @@ class RuleWatchGraphTest extends TestCase
         $peakAfterBoundary = \memory_get_peak_usage();
 
         // Verify propagation works for both slot 65,536 (-5001) and slot 65,537 (5002) in chunk 16
-        $boundaryDecisions = new Decisions($pool);
-        $boundaryDecisions->decide(5001, 2, new GenericRule([5001], Rule::RULE_LEARNED, 100000));
+        $boundaryDecisions = $this->createDecisions($pool, [5001 => 2]);
         self::assertNull($packedGraph->propagateLiteral(5001, 3, $boundaryDecisions));
         self::assertTrue($boundaryDecisions->satisfy(5002));
         self::assertSame(3, $boundaryDecisions->decisionLevel(5002));
         self::assertSame($boundaryRule, $boundaryDecisions->decisionRule(5002));
 
-        $boundaryDecisionsSecondWatch = new Decisions($pool);
-        $boundaryDecisionsSecondWatch->decide(-5002, 2, new GenericRule([-5002], Rule::RULE_LEARNED, 100001));
+        $boundaryDecisionsSecondWatch = $this->createDecisions($pool, [-5002 => 2]);
         self::assertNull($packedGraph->propagateLiteral(-5002, 4, $boundaryDecisionsSecondWatch));
         self::assertTrue($boundaryDecisionsSecondWatch->satisfy(-5001));
         self::assertSame(4, $boundaryDecisionsSecondWatch->decisionLevel(-5001));
@@ -729,15 +646,11 @@ class RuleWatchGraphTest extends TestCase
         // Offset 1 is $baseOlderNode (behind $baseNewerNode); moving -7 -> -7 prepends it to head
         $baseGraph->seekAndMoveWatch(-7, 1, $baseOlderNode);
 
-        $baseConflict = new Decisions($pool);
-        $baseConflict->decide(-8, 1, new GenericRule([-8], Rule::RULE_LEARNED, 100));
-        $baseConflict->decide(-9, 1, new GenericRule([-9], Rule::RULE_LEARNED, 101));
-        $baseConflict->decide(7, 2, new GenericRule([7], Rule::RULE_LEARNED, 102));
+        $baseConflict = $this->createDecisions($pool, [-8 => 1, -9 => 1, 7 => 2]);
         self::assertSame($baseOlderRule, $baseGraph->propagateLiteral(7, 2, $baseConflict));
 
         // Non-conflicting replay proves successor chain ($baseOlderNode -> $baseNewerNode) is intact
-        $baseFull = new Decisions($pool);
-        $baseFull->decide(7, 2, new GenericRule([7], Rule::RULE_LEARNED, 103));
+        $baseFull = $this->createDecisions($pool, [7 => 2]);
         self::assertNull($baseGraph->propagateLiteral(7, 3, $baseFull));
         self::assertTrue($baseFull->satisfy(8));
         self::assertSame(3, $baseFull->decisionLevel(8));
@@ -748,8 +661,7 @@ class RuleWatchGraphTest extends TestCase
 
         // Same-literal moveWatch on the already-head node keeps traversal acyclic and reaches both nodes
         $baseGraph->seekAndMoveWatch(-7, 0, $baseOlderNode);
-        $baseHeadReplay = new Decisions($pool);
-        $baseHeadReplay->decide(7, 2, new GenericRule([7], Rule::RULE_LEARNED, 104));
+        $baseHeadReplay = $this->createDecisions($pool, [7 => 2]);
         self::assertNull($baseGraph->propagateLiteral(7, 4, $baseHeadReplay));
         self::assertTrue($baseHeadReplay->satisfy(8));
         self::assertTrue($baseHeadReplay->satisfy(9));
@@ -771,15 +683,11 @@ class RuleWatchGraphTest extends TestCase
         self::assertSame(-7, $packedOlderNode->watch1);
         self::assertSame(8, $packedOlderNode->watch2);
 
-        $packedConflict = new Decisions($pool);
-        $packedConflict->decide(-8, 1, new GenericRule([-8], Rule::RULE_LEARNED, 105));
-        $packedConflict->decide(-9, 1, new GenericRule([-9], Rule::RULE_LEARNED, 106));
-        $packedConflict->decide(7, 2, new GenericRule([7], Rule::RULE_LEARNED, 107));
+        $packedConflict = $this->createDecisions($pool, [-8 => 1, -9 => 1, 7 => 2]);
         self::assertSame($packedOlderRule, $packedGraph->propagateLiteral(7, 2, $packedConflict));
 
         // Non-conflicting replay proves successor chain was not severed
-        $packedFull = new Decisions($pool);
-        $packedFull->decide(7, 2, new GenericRule([7], Rule::RULE_LEARNED, 108));
+        $packedFull = $this->createDecisions($pool, [7 => 2]);
         self::assertNull($packedGraph->propagateLiteral(7, 3, $packedFull));
         self::assertTrue($packedFull->satisfy(8));
         self::assertSame(3, $packedFull->decisionLevel(8));
@@ -790,8 +698,7 @@ class RuleWatchGraphTest extends TestCase
 
         // Same-literal moveWatch on already-head node in multi-node bucket stays acyclic and reaches both nodes
         $callMoveWatch($packedGraph, -7, -7, $packedOlderNode);
-        $packedHeadReplay = new Decisions($pool);
-        $packedHeadReplay->decide(7, 2, new GenericRule([7], Rule::RULE_LEARNED, 109));
+        $packedHeadReplay = $this->createDecisions($pool, [7 => 2]);
         self::assertNull($packedGraph->propagateLiteral(7, 4, $packedHeadReplay));
         self::assertTrue($packedHeadReplay->satisfy(8));
         self::assertSame(4, $packedHeadReplay->decisionLevel(8));
@@ -807,8 +714,7 @@ class RuleWatchGraphTest extends TestCase
         $singletonGraph->insert($singletonNode);
         $callMoveWatch($singletonGraph, -5, -5, $singletonNode);
 
-        $singletonDecisions = new Decisions($pool);
-        $singletonDecisions->decide(5, 2, new GenericRule([5], Rule::RULE_LEARNED, 110));
+        $singletonDecisions = $this->createDecisions($pool, [5 => 2]);
         self::assertNull($singletonGraph->propagateLiteral(5, 3, $singletonDecisions));
         self::assertTrue($singletonDecisions->satisfy(6));
         self::assertSame(3, $singletonDecisions->decisionLevel(6));
@@ -861,17 +767,13 @@ class RuleWatchGraphTest extends TestCase
         self::assertTrue($hasWatchHeadKey($moveGraph, -1));
         self::assertFalse($hasWatchHeadKey($moveGraph, 3));
 
-        $moveRecheck = new Decisions($pool);
-        $moveRecheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 100));
-        $moveRecheck->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 101));
+        $moveRecheck = $this->createDecisions($pool, [-3 => 1, 1 => 2]);
         self::assertNull($moveGraph->propagateLiteral(1, 4, $moveRecheck));
         self::assertTrue($moveRecheck->satisfy(2));
         self::assertSame(4, $moveRecheck->decisionLevel(2));
         self::assertSame($moveRule, $moveRecheck->decisionRule(2));
 
-        $moveWatch2Recheck = new Decisions($pool);
-        $moveWatch2Recheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 105));
-        $moveWatch2Recheck->decide(-2, 2, new GenericRule([-2], Rule::RULE_LEARNED, 106));
+        $moveWatch2Recheck = $this->createDecisions($pool, [-3 => 1, -2 => 2]);
         self::assertNull($moveGraph->propagateLiteral(-2, 6, $moveWatch2Recheck));
         self::assertTrue($moveWatch2Recheck->satisfy(-1));
         self::assertSame(6, $moveWatch2Recheck->decisionLevel(-1));
@@ -900,8 +802,7 @@ class RuleWatchGraphTest extends TestCase
         };
         $propGraph->insert($propThrowingNode);
 
-        $propTrigger = new Decisions($pool);
-        $propTrigger->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 102));
+        $propTrigger = $this->createDecisions($pool, [1 => 2]);
         $caughtPropError = null;
         try {
             $propGraph->propagateLiteral(1, 3, $propTrigger);
@@ -914,17 +815,13 @@ class RuleWatchGraphTest extends TestCase
         self::assertTrue($hasWatchHeadKey($propGraph, -1));
         self::assertFalse($hasWatchHeadKey($propGraph, 3));
 
-        $propRecheck = new Decisions($pool);
-        $propRecheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 103));
-        $propRecheck->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 104));
+        $propRecheck = $this->createDecisions($pool, [-3 => 1, 1 => 2]);
         self::assertNull($propGraph->propagateLiteral(1, 5, $propRecheck));
         self::assertTrue($propRecheck->satisfy(2));
         self::assertSame(5, $propRecheck->decisionLevel(2));
         self::assertSame($propRule, $propRecheck->decisionRule(2));
 
-        $propWatch2Recheck = new Decisions($pool);
-        $propWatch2Recheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 107));
-        $propWatch2Recheck->decide(-2, 2, new GenericRule([-2], Rule::RULE_LEARNED, 108));
+        $propWatch2Recheck = $this->createDecisions($pool, [-3 => 1, -2 => 2]);
         self::assertNull($propGraph->propagateLiteral(-2, 7, $propWatch2Recheck));
         self::assertTrue($propWatch2Recheck->satisfy(-1));
         self::assertSame(7, $propWatch2Recheck->decisionLevel(-1));
@@ -975,9 +872,7 @@ class RuleWatchGraphTest extends TestCase
         self::assertFalse($hasWatchHeadKey($graph, 6));
 
         // Existing node in -1 remains intact and still propagates
-        $decisions = new Decisions($pool);
-        $decisions->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 100));
-        $decisions->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 101));
+        $decisions = $this->createDecisions($pool, [-3 => 1, 1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 3, $decisions));
         self::assertTrue($decisions->satisfy(2));
         self::assertSame(3, $decisions->decisionLevel(2));
@@ -1015,8 +910,7 @@ class RuleWatchGraphTest extends TestCase
         $seededRule = new GenericRule([-4, 5], Rule::RULE_LEARNED, 1);
         $accessor->seedOtherChain($otherGraph, -4, new RuleWatchNode($seededRule));
 
-        $decisions = new Decisions($pool);
-        $decisions->decide(4, 2, new GenericRule([4], Rule::RULE_LEARNED, 100));
+        $decisions = $this->createDecisions($pool, [4 => 2]);
         self::assertNull($otherGraph->propagateLiteral(4, 3, $decisions));
         self::assertTrue($decisions->satisfy(5));
         self::assertSame(3, $decisions->decisionLevel(5));
@@ -1043,8 +937,7 @@ class RuleWatchGraphTest extends TestCase
         $graph->insert($moveNode);
         $graph->insert(new RuleWatchNode($unitRule));
 
-        $decisions = new Decisions($pool);
-        $decisions->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 100));
+        $decisions = $this->createDecisions($pool, [1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 3, $decisions));
 
         self::assertSame([[-1, 10, $moveNode]], $graph->overrideCalls);
@@ -1054,18 +947,13 @@ class RuleWatchGraphTest extends TestCase
         self::assertSame($unitRule, $decisions->decisionRule(11));
 
         // Destination reachability and source removal
-        $destCheck = new Decisions($pool);
-        $destCheck->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 101));
-        $destCheck->decide(-10, 2, new GenericRule([-10], Rule::RULE_LEARNED, 102));
+        $destCheck = $this->createDecisions($pool, [1 => 1, -10 => 2]);
         self::assertNull($graph->propagateLiteral(-10, 4, $destCheck));
         self::assertTrue($destCheck->satisfy(3));
         self::assertSame(4, $destCheck->decisionLevel(3));
         self::assertSame($moveRule, $destCheck->decisionRule(3));
 
-        $srcCheck = new Decisions($pool);
-        $srcCheck->decide(-3, 1, new GenericRule([-3], Rule::RULE_LEARNED, 103));
-        $srcCheck->decide(-10, 1, new GenericRule([-10], Rule::RULE_LEARNED, 104));
-        $srcCheck->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 105));
+        $srcCheck = $this->createDecisions($pool, [-3 => 1, -10 => 1, 1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 4, $srcCheck));
         self::assertTrue($srcCheck->satisfy(11));
     }
@@ -1131,8 +1019,7 @@ class RuleWatchGraphTest extends TestCase
         // Seeding protected $watchChains on the public Solver's graph propagates via RuleWatchGraph::propagateLiteral()
         $seededRule = new GenericRule([-1, 3], Rule::RULE_LEARNED, 99);
         $chainAccessor->seedOtherChain($otherWatchGraph, -1, new RuleWatchNode($seededRule));
-        $seedDecisions = new Decisions($pool);
-        $seedDecisions->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 100));
+        $seedDecisions = $this->createDecisions($pool, [1 => 2]);
         self::assertNull($otherWatchGraph->propagateLiteral(1, 3, $seedDecisions));
         self::assertTrue($seedDecisions->satisfy(3));
         self::assertSame(3, $seedDecisions->decisionLevel(3));
@@ -1148,145 +1035,57 @@ class RuleWatchGraphTest extends TestCase
 
     public function testInstallerUsesPackedSolverAcrossUpdateDevExtractionAndLockedInstall(): void
     {
-        $getWatchGraph = \Closure::bind(static function (Solver $s): RuleWatchGraph {
-            return $s->watchGraph;
-        }, null, Solver::class);
-
-        $io = new class($getWatchGraph) extends NullIO {
-            /** @var \Closure(Solver): RuleWatchGraph */
-            private $getWatchGraph;
-
+        $io = new class extends NullIO {
             /** @var list<array{0: string, 1: string, 2: string}> */
             public $recordedSolves = [];
 
-            /**
-             * @param \Closure(Solver): RuleWatchGraph $getWatchGraph
-             */
-            public function __construct(\Closure $getWatchGraph)
-            {
-                $this->getWatchGraph = $getWatchGraph;
-            }
-
             public function writeError($messages, bool $newline = true, int $verbosity = IOInterface::NORMAL): void
             {
-                if ($messages === 'Resolving dependencies through SAT') {
-                    $trace = debug_backtrace(\DEBUG_BACKTRACE_PROVIDE_OBJECT, 4);
-                    $solver = $trace[1]['object'] ?? null;
-                    $caller = $trace[2]['function'] ?? 'unknown';
-                    if ($solver instanceof Solver) {
-                        $watchGraph = ($this->getWatchGraph)($solver);
-                        $this->recordedSolves[] = [$caller, \get_class($solver), \get_class($watchGraph)];
-                    }
+                if ($messages !== 'Resolving dependencies through SAT') {
+                    return;
+                }
+
+                $trace = debug_backtrace(\DEBUG_BACKTRACE_PROVIDE_OBJECT | \DEBUG_BACKTRACE_IGNORE_ARGS, 3);
+                $solver = $trace[1]['object'] ?? null;
+                if ($solver instanceof Solver) {
+                    $getGraph = \Closure::bind(static function (Solver $solver): RuleWatchGraph {
+                        return $solver->watchGraph;
+                    }, null, Solver::class);
+                    $this->recordedSolves[] = [$trace[2]['function'], \get_class($solver), \get_class($getGraph($solver))];
                 }
             }
         };
 
-        $pkgA = new Package('vendor/a', '1.0.0.0', '1.0.0');
-        $pkgB = new Package('vendor/b', '1.0.0.0', '1.0.0');
-        $pkgDev = new Package('vendor/dev', '1.0.0.0', '1.0.0');
-        $pkgA->setRequires([
-            'vendor/b' => new Link('vendor/a', 'vendor/b', self::getVersionConstraint('==', '1.0.0.0'), Link::TYPE_REQUIRE, '1.0.0'),
+        $this->initTempComposer([
+            'name' => 'root/app',
+            'require' => ['vendor/a' => '1.0'],
+            'require-dev' => ['vendor/dev' => '1.0'],
+            'repositories' => [['type' => 'package', 'package' => [
+                ['name' => 'vendor/a', 'version' => '1.0', 'type' => 'metapackage'],
+                ['name' => 'vendor/dev', 'version' => '1.0', 'type' => 'metapackage'],
+            ]]],
         ]);
 
-        $rootPackage = new RootPackage('root/app', '1.0.0.0', '1.0.0');
-        $rootPackage->setRequires([
-            'vendor/a' => new Link('root/app', 'vendor/a', self::getVersionConstraint('==', '1.0.0.0'), Link::TYPE_REQUIRE, '1.0.0'),
-        ]);
-        $rootPackage->setDevRequires([
-            'vendor/dev' => new Link('root/app', 'vendor/dev', self::getVersionConstraint('==', '1.0.0.0'), Link::TYPE_DEV_REQUIRE, '1.0.0'),
-        ]);
+        $expectedGraph = (\PHP_VERSION_ID >= 80200 && \PHP_INT_SIZE >= 8) ? PackedRuleWatchGraph::class : RuleWatchGraph::class;
+        $expectedSolves = [
+            'update' => [
+                ['doUpdate', PackedSolver::class, $expectedGraph],
+                ['extractDevPackages', PackedSolver::class, $expectedGraph],
+            ],
+            'install' => [
+                ['doInstall', PackedSolver::class, $expectedGraph],
+            ],
+        ];
 
-        $tempDir = self::getUniqueTmpDirectory();
-        $vendorDir = $tempDir.'/vendor';
-
-        try {
-            $downloadManager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
-                ->setConstructorArgs([$io])
-                ->getMock();
-            $config = $this->getMockBuilder('Composer\Config')->getMock();
-            $config->expects($this->any())
-                ->method('get')
-                ->will($this->returnCallback(static function ($key) use ($vendorDir) {
-                    switch ($key) {
-                        case 'vendor-dir':
-                            return $vendorDir;
-                        case 'lock':
-                        case 'notify-on-install':
-                            return true;
-                        case 'platform':
-                        case 'audit':
-                            return [];
-                        case 'policy':
-                            return false;
-                    }
-
-                    throw new \UnexpectedValueException('Unknown key '.$key);
-                }));
-
-            $eventDispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock();
-            $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
-            $autoloadGenerator = $this->getMockBuilder('Composer\Autoload\AutoloadGenerator')->disableOriginalConstructor()->getMock();
-
-            /** @var ?string $lockData */
-            $lockData = null;
-            $lockJsonMock = $this->getMockBuilder('Composer\Json\JsonFile')->disableOriginalConstructor()->getMock();
-            $lockJsonMock->expects($this->any())
-                ->method('read')
-                ->will($this->returnCallback(static function () use (&$lockData) {
-                    return json_decode((string) $lockData, true);
-                }));
-            $lockJsonMock->expects($this->any())
-                ->method('exists')
-                ->will($this->returnCallback(static function () use (&$lockData): bool {
-                    return $lockData !== null;
-                }));
-            $lockJsonMock->expects($this->any())
-                ->method('write')
-                ->will($this->returnCallback(static function ($value, $options = 0) use (&$lockData): void {
-                    $lockData = (string) json_encode($value, JSON_PRETTY_PRINT);
-                }));
-
-            $expectedWatchGraphClass = (\PHP_VERSION_ID >= 80200 && \PHP_INT_SIZE >= 8) ? PackedRuleWatchGraph::class : RuleWatchGraph::class;
-
-            // Run 1: Update with require + require-dev invokes SAT solves in doUpdate() and extractDevPackages().
-            // The subsequent doInstall(..., true) uses the resulting lock data and skips SAT verification.
-            $repoManager1 = new RepositoryManager($io, $config, $httpDownloader, $eventDispatcher);
-            $repoManager1->setLocalRepository(new InstalledArrayRepository());
-            $repoManager1->addRepository(new ArrayRepository([$pkgA, $pkgB, $pkgDev]));
-            $installManager1 = new InstallationManagerMock();
-            $locker1 = new Locker($io, $lockJsonMock, $installManager1, '{}');
-
-            $updateInstaller = new Installer($io, $config, clone $rootPackage, $downloadManager, $repoManager1, $locker1, $installManager1, $eventDispatcher, $autoloadGenerator);
-            $updateInstaller->setUpdate(true);
-            $updateInstaller->setDevMode(true);
-            $updateInstaller->setWriteLock(true);
-            $updateInstaller->setAuditConfig(new AuditConfig(false));
-            self::assertSame(0, $updateInstaller->run());
-            self::assertNotNull($lockData);
-
-            self::assertSame([
-                ['doUpdate', PackedSolver::class, $expectedWatchGraphClass],
-                ['extractDevPackages', PackedSolver::class, $expectedWatchGraphClass],
-            ], $io->recordedSolves);
-
-            // Run 2: Standalone locked install invokes a SAT solve ONLY in doInstall()
+        foreach ($expectedSolves as $command => $expected) {
             $io->recordedSolves = [];
-            $repoManager2 = new RepositoryManager($io, $config, $httpDownloader, $eventDispatcher);
-            $repoManager2->setLocalRepository(new InstalledArrayRepository());
-            $installManager2 = new InstallationManagerMock();
-            $locker2 = new Locker($io, $lockJsonMock, $installManager2, '{}');
+            $composer = Factory::create($io, null, true, true);
+            $installer = Installer::create($io, $composer);
+            $installer->setUpdate($command === 'update')->setDevMode(true)->setAuditConfig(new AuditConfig(false));
 
-            $lockedInstaller = new Installer($io, $config, clone $rootPackage, $downloadManager, $repoManager2, $locker2, $installManager2, $eventDispatcher, $autoloadGenerator);
-            $lockedInstaller->setUpdate(false);
-            $lockedInstaller->setDevMode(true);
-            $lockedInstaller->setAuditConfig(new AuditConfig(false));
-            self::assertSame(0, $lockedInstaller->run());
-
-            self::assertSame([
-                ['doInstall', PackedSolver::class, $expectedWatchGraphClass],
-            ], $io->recordedSolves);
-        } finally {
-            self::removeTestDirectory($tempDir);
+            self::assertSame(0, $installer->run());
+            self::assertFileExists('composer.lock');
+            self::assertSame($expected, $io->recordedSolves);
         }
     }
 
@@ -1317,9 +1116,7 @@ class RuleWatchGraphTest extends TestCase
             }
         }
 
-        $decisions = new Decisions($pool);
-        $decisions->decide(2, 1, new GenericRule([2], Rule::RULE_LEARNED, 10000));
-        $decisions->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 10001));
+        $decisions = $this->createDecisions($pool, [2 => 1, 1 => 2]);
 
         self::assertNull($graph->propagateLiteral(1, 3, $decisions));
 
@@ -1336,9 +1133,7 @@ class RuleWatchGraphTest extends TestCase
         // Spot-check first-pass destination propagation on first, middle, and last moved nodes
         $sampleMovedTargets = [11, 1001, $count + 9];
         foreach ($sampleMovedTargets as $targetLiteral) {
-            $check = new Decisions($pool);
-            $check->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 10002));
-            $check->decide(-$targetLiteral, 2, new GenericRule([-$targetLiteral], Rule::RULE_LEARNED, 10003));
+            $check = $this->createDecisions($pool, [1 => 1, -$targetLiteral => 2]);
             self::assertNull($graph->propagateLiteral(-$targetLiteral, 4, $check));
             self::assertTrue($check->satisfy(3));
             self::assertSame(4, $check->decisionLevel(3));
@@ -1346,9 +1141,7 @@ class RuleWatchGraphTest extends TestCase
         }
 
         // Re-propagating +1 without literal 2 satisfied moves all 1,000 previously retained nodes
-        $recheck = new Decisions($pool);
-        $recheck->decide(-2, 1, new GenericRule([-2], Rule::RULE_LEARNED, 10004));
-        $recheck->decide(1, 2, new GenericRule([1], Rule::RULE_LEARNED, 10005));
+        $recheck = $this->createDecisions($pool, [-2 => 1, 1 => 2]);
         self::assertNull($graph->propagateLiteral(1, 5, $recheck));
         self::assertTrue($recheck->undecided(3));
 
@@ -1359,9 +1152,7 @@ class RuleWatchGraphTest extends TestCase
         // Replay second-pass destination literals to verify destination links were not dropped
         $sampleRetainedTargets = [10, 1000, $count + 8];
         foreach ($sampleRetainedTargets as $targetLiteral) {
-            $destCheck = new Decisions($pool);
-            $destCheck->decide(1, 1, new GenericRule([1], Rule::RULE_LEARNED, 10006));
-            $destCheck->decide(-$targetLiteral, 2, new GenericRule([-$targetLiteral], Rule::RULE_LEARNED, 10007));
+            $destCheck = $this->createDecisions($pool, [1 => 1, -$targetLiteral => 2]);
             self::assertNull($graph->propagateLiteral(-$targetLiteral, 6, $destCheck));
             self::assertTrue($destCheck->satisfy(2));
             self::assertSame(6, $destCheck->decisionLevel(2));
@@ -1389,6 +1180,19 @@ class RuleWatchGraphTest extends TestCase
         if (\getenv('USE_ZEND_ALLOC') === '0' || \memory_get_usage() === 0) { // @phpstan-ignore identical.alwaysFalse (USE_ZEND_ALLOC=0 returns 0 despite positive-int stub)
             $this->markTestSkipped('Zend memory accounting is disabled (USE_ZEND_ALLOC=0)');
         }
+    }
+
+    /**
+     * @param array<int, int> $levelsByLiteral
+     */
+    private function createDecisions(Pool $pool, array $levelsByLiteral): Decisions
+    {
+        $decisions = new Decisions($pool);
+        foreach ($levelsByLiteral as $literal => $level) {
+            $decisions->decide($literal, $level, new GenericRule([$literal], Rule::RULE_LEARNED, 0));
+        }
+
+        return $decisions;
     }
 
     private function createPool(int $packageCount): Pool
