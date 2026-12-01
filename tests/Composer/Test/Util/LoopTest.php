@@ -274,7 +274,11 @@ class LoopTest extends TestCase
         return [[false], [true]];
     }
 
-    public function testCountHttpJobsCapsSelectTimeoutPreservesTighterCapAndRestoresOnException(): void
+    /**
+     * @param list<float> $expectedTimeouts
+     * @dataProvider provideNestedProcessWork
+     */
+    public function testNestedPollRestoresSelectTimeoutAfterException(bool $outerActive, array $expectedTimeouts): void
     {
         if (!extension_loaded('curl')) {
             self::markTestSkipped('curl extension is required');
@@ -282,177 +286,55 @@ class LoopTest extends TestCase
 
         $io = new BufferIO();
         $config = new Config(false);
+        $http = new HttpDownloader($io, $config);
+        $outer = new ProcessExecutor($io);
+        $inner = new ProcessExecutor($io);
+        $active = $outerActive ? $outer : $inner;
+        $active->enableAsync();
+        $active->setMaxJobs(0);
+        $active->executeAsync([\PHP_BINARY, '-r', 'exit(0);']);
 
-        $getSelectTimeout = new \ReflectionMethod(CurlDownloader::class, 'getSelectTimeout');
+        $curl = $this->getMockBuilder(CurlDownloader::class)->setConstructorArgs([$io, $config])->onlyMethods(['tick'])->getMock();
+        $property = new \ReflectionProperty(HttpDownloader::class, 'curl');
+        $getTimeout = new \ReflectionMethod(CurlDownloader::class, 'getSelectTimeout');
         if (\PHP_VERSION_ID < 80100) {
-            $getSelectTimeout->setAccessible(true);
+            $property->setAccessible(true);
+            $getTimeout->setAccessible(true);
         }
-        $curlProperty = new \ReflectionProperty(HttpDownloader::class, 'curl');
-        if (\PHP_VERSION_ID < 80100) {
-            $curlProperty->setAccessible(true);
-        }
+        $property->setValue($http, $curl);
 
-        $cases = [
-            ['activeProcesses' => false, 'curlStatic' => null, 'curlResolver' => null, 'httpStatic' => null, 'httpResolver' => null, 'throwInResolver' => false, 'expected' => 5.0],
-            ['activeProcesses' => true, 'curlStatic' => null, 'curlResolver' => null, 'httpStatic' => null, 'httpResolver' => null, 'throwInResolver' => false, 'expected' => 0.05],
-            ['activeProcesses' => true, 'curlStatic' => 0.03, 'curlResolver' => 0.04, 'httpStatic' => 0.01, 'httpResolver' => 0.02, 'throwInResolver' => false, 'expected' => 0.01],
-            ['activeProcesses' => true, 'curlStatic' => 0.04, 'curlResolver' => 0.008, 'httpStatic' => 0.02, 'httpResolver' => 0.03, 'throwInResolver' => false, 'expected' => 0.008],
-            ['activeProcesses' => true, 'curlStatic' => 0.04, 'curlResolver' => 0.03, 'httpStatic' => 0.02, 'httpResolver' => 0.012, 'throwInResolver' => false, 'expected' => 0.012],
-            ['activeProcesses' => true, 'curlStatic' => 0.006, 'curlResolver' => 0.03, 'httpStatic' => 0.02, 'httpResolver' => 0.015, 'throwInResolver' => false, 'expected' => 0.006],
-            ['activeProcesses' => true, 'curlStatic' => 0.03, 'curlResolver' => 0.04, 'httpStatic' => 0.02, 'httpResolver' => 0.015, 'throwInResolver' => true, 'expected' => null],
-        ];
-
-        foreach ($cases as $case) {
-            $processExecutor = new ProcessExecutor($io);
-            $httpDownloader = new HttpDownloader($io, $config);
-            $loop = new Loop($httpDownloader, $processExecutor);
-            if ($case['activeProcesses']) {
-                $processExecutor->setMaxJobs(0);
-                $processExecutor->executeAsync(['echo', 'queued']);
-            }
-
-            $curl = new class($io, $config, $getSelectTimeout) extends CurlDownloader {
-                /** @var \ReflectionMethod */
-                private $getSelectTimeout;
-                /** @var ?float */
-                public $observedTimeout = null;
-
-                public function __construct(BufferIO $io, Config $config, \ReflectionMethod $getSelectTimeout)
-                {
-                    parent::__construct($io, $config);
-                    $this->getSelectTimeout = $getSelectTimeout;
+        $poll = 0;
+        $timeouts = [];
+        $failure = new \RuntimeException('Nested poll failed');
+        $curl->method('tick')->willReturnCallback(static function () use (&$poll, &$timeouts, $getTimeout, $curl, $http, $inner, $failure): void {
+            $timeouts[] = $getTimeout->invoke($curl);
+            if (++$poll === 1) {
+                try {
+                    LoopWaitCoordinator::countHttpJobs($http, $inner, 0);
+                    self::fail('Expected nested poll to throw');
+                } catch (\RuntimeException $e) {
+                    self::assertSame($failure, $e);
                 }
-
-                public function tick(): void
-                {
-                    $timeout = $this->getSelectTimeout->invoke($this);
-                    $this->observedTimeout = is_float($timeout) ? $timeout : null;
-
-                    throw new \RuntimeException('Simulated HTTP poll failure');
-                }
-            };
-            $curlProperty->setValue($httpDownloader, $curl);
-
-            $curlResolver = null;
-            if (null !== $case['curlStatic']) {
-                LoopWaitCoordinator::setCurlMaxSelectTimeout($curl, $case['curlStatic']);
+                $timeouts[] = $getTimeout->invoke($curl);
+                $http->countActiveJobs();
+            } elseif ($poll === 2) {
+                throw $failure;
             }
-            if (null !== $case['curlResolver']) {
-                $cap = $case['curlResolver'];
-                $curlResolver = static function () use ($cap): float {
-                    return $cap;
-                };
-                LoopWaitCoordinator::setCurlSelectTimeoutCapResolver($curl, $curlResolver);
-            }
+        });
 
-            $httpResolver = null;
-            if (null !== $case['httpStatic']) {
-                LoopWaitCoordinator::setHttpMaxSelectTimeout($httpDownloader, $case['httpStatic']);
-            }
-            if (null !== $case['httpResolver']) {
-                $cap = $case['httpResolver'];
-                if ($case['throwInResolver']) {
-                    $httpResolver = static function (): ?float {
-                        throw new \RuntimeException('Resolver failed');
-                    };
-                } else {
-                    $httpResolver = static function () use ($cap): float {
-                        return $cap;
-                    };
-                }
-                LoopWaitCoordinator::setHttpSelectTimeoutCapResolver($httpDownloader, $httpResolver);
-            }
-
-            $caught = null;
-            try {
-                $loop->wait([]);
-            } catch (\RuntimeException $e) {
-                $caught = $e;
-            }
-
-            self::assertInstanceOf(\RuntimeException::class, $caught);
-            self::assertSame($case['throwInResolver'] ? 'Resolver failed' : 'Simulated HTTP poll failure', $caught->getMessage());
-            self::assertSame($case['expected'], $curl->observedTimeout);
-            self::assertSame($case['curlStatic'], LoopWaitCoordinator::setCurlMaxSelectTimeout($curl, null));
-            self::assertSame($curlResolver, LoopWaitCoordinator::setCurlSelectTimeoutCapResolver($curl, null));
-            self::assertNull(LoopWaitCoordinator::setCurlHttpSelectTimeoutCapResolver($curl, null));
-            self::assertSame($case['httpStatic'], LoopWaitCoordinator::setHttpMaxSelectTimeout($httpDownloader, null));
-            self::assertSame($httpResolver, LoopWaitCoordinator::setHttpSelectTimeoutCapResolver($httpDownloader, null));
-            self::assertSame(5.0, $getSelectTimeout->invoke($curl));
-        }
+        LoopWaitCoordinator::countHttpJobs($http, $outer, 0);
+        $http->countActiveJobs();
+        self::assertSame($expectedTimeouts, $timeouts);
+        self::assertSame(5.0, $getTimeout->invoke($curl));
     }
 
-    public function testNestedWaitInvokesHttpSelectTimeoutCapResolverOncePerCalculation(): void
+    /** @return array<string, array{bool, list<float>}> */
+    public static function provideNestedProcessWork(): array
     {
-        if (!extension_loaded('curl')) {
-            self::markTestSkipped('curl extension is required');
-        }
-
-        $io = new BufferIO();
-        $config = new Config(false);
-        $httpDownloader = new HttpDownloader($io, $config);
-
-        $getSelectTimeout = new \ReflectionMethod(CurlDownloader::class, 'getSelectTimeout');
-        if (\PHP_VERSION_ID < 80100) {
-            $getSelectTimeout->setAccessible(true);
-        }
-        $curlProperty = new \ReflectionProperty(HttpDownloader::class, 'curl');
-        if (\PHP_VERSION_ID < 80100) {
-            $curlProperty->setAccessible(true);
-        }
-
-        $curl = new class($io, $config, $httpDownloader, $getSelectTimeout) extends CurlDownloader {
-            /** @var HttpDownloader */
-            private $httpDownloader;
-            /** @var \ReflectionMethod */
-            private $getSelectTimeout;
-            /** @var int */
-            private $depth = 0;
-            /** @var ?float */
-            public $innerObservedTimeout = null;
-            /** @var ?float */
-            public $outerObservedTimeout = null;
-
-            public function __construct(BufferIO $io, Config $config, HttpDownloader $httpDownloader, \ReflectionMethod $getSelectTimeout)
-            {
-                parent::__construct($io, $config);
-                $this->httpDownloader = $httpDownloader;
-                $this->getSelectTimeout = $getSelectTimeout;
-            }
-
-            public function tick(): void
-            {
-                $this->depth++;
-                if ($this->depth === 1) {
-                    $this->httpDownloader->countActiveJobs();
-                    // after the nested poll unwinds, the outer poll's HTTP resolver slot must still be active
-                    $timeout = $this->getSelectTimeout->invoke($this);
-                    $this->outerObservedTimeout = is_float($timeout) ? $timeout : null;
-
-                    return;
-                }
-
-                $timeout = $this->getSelectTimeout->invoke($this);
-                $this->innerObservedTimeout = is_float($timeout) ? $timeout : null;
-            }
-        };
-        $curlProperty->setValue($httpDownloader, $curl);
-
-        $invocations = 0;
-        $resolver = static function () use (&$invocations): float {
-            $invocations++;
-
-            return 0.03;
-        };
-        LoopWaitCoordinator::setHttpSelectTimeoutCapResolver($httpDownloader, $resolver);
-
-        $httpDownloader->countActiveJobs();
-
-        self::assertSame(0.03, $curl->innerObservedTimeout);
-        self::assertSame(0.03, $curl->outerObservedTimeout);
-        self::assertSame(2, $invocations);
-        self::assertSame($resolver, LoopWaitCoordinator::setHttpSelectTimeoutCapResolver($httpDownloader, null));
-        self::assertNull(LoopWaitCoordinator::setCurlHttpSelectTimeoutCapResolver($curl, null));
+        return [
+            'only outer process queued' => [true, [0.05, 0.05, 0.05, 0.05, 5.0]],
+            'only inner process queued' => [false, [5.0, 0.05, 5.0, 5.0, 5.0]],
+        ];
     }
 
     /**
@@ -723,10 +605,11 @@ class LoopTest extends TestCase
     }
 
     /**
+     * @dataProvider provideWaitDrivers
      * @runInSeparateProcess
      * @preserveGlobalState disabled
      */
-    public function testWaitDoesNotBusySpinWhenQueuedRequestWaitsForAbortedOriginHold(): void
+    public function testWaitDoesNotBusySpinWhenQueuedRequestWaitsForAbortedOriginHold(bool $waitWithLoop): void
     {
         if (!extension_loaded('curl')) {
             self::markTestSkipped('curl extension is required');
@@ -734,7 +617,7 @@ class LoopTest extends TestCase
 
         require_once __DIR__.'/../Fixtures/Util/UsleepProbe.php';
 
-        $this->withNetworkEnabled(function (): void {
+        $this->withNetworkEnabled(function () use ($waitWithLoop): void {
             $io = new BufferIO();
             $config = new Config(false);
             $httpDownloader = new class($io, $config) extends HttpDownloader {
@@ -755,7 +638,7 @@ class LoopTest extends TestCase
                 }
             };
 
-            $loop = new Loop($httpDownloader);
+            $httpDownloader->enableAsync();
 
             $curlProperty = new \ReflectionProperty(HttpDownloader::class, 'curl');
             if (\PHP_VERSION_ID < 80100) {
@@ -810,10 +693,17 @@ class LoopTest extends TestCase
 
             $this->resetUtilUsleepProbe();
             $caught = null;
-            try {
-                $loop->wait([$promise]);
-            } catch (TransportException $e) {
-                $caught = $e;
+            if ($waitWithLoop) {
+                try {
+                    (new Loop($httpDownloader))->wait([$promise]);
+                } catch (TransportException $e) {
+                    $caught = $e;
+                }
+            } else {
+                $promise->then(null, static function (\Throwable $e) use (&$caught): void {
+                    $caught = $e;
+                });
+                $httpDownloader->wait();
             }
 
             self::assertInstanceOf(TransportException::class, $caught);
@@ -821,6 +711,12 @@ class LoopTest extends TestCase
             self::assertSame(16, $blockedAtPoll);
             self::assertSame(array_fill(0, 15, 1000), $this->getUtilUsleepProbeCalls());
         });
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function provideWaitDrivers(): array
+    {
+        return ['Loop::wait' => [true], 'HttpDownloader::wait' => [false]];
     }
 
     public function testWaitContinuesWhenProcessCallbackEnqueuesHttpRequest(): void
@@ -1004,111 +900,21 @@ class LoopTest extends TestCase
 
     public function testSubclassesCanDefineConflictingInternalMethodNames(): void
     {
-        $io = new BufferIO();
-        $config = new Config(false);
+        $methods = [
+            ProcessExecutor::class => ['hasActiveJobs'],
+            HttpDownloader::class => ['didLastTickWait', 'setMaxSelectTimeout', 'setSelectTimeoutCapResolver'],
+            Loop::class => ['countHttpJobs'],
+            CurlDownloader::class => [
+                'didLastTickWait', 'setMaxSelectTimeout', 'setSelectTimeoutCapResolver', 'setHttpSelectTimeoutCapResolver',
+                'processCompletedJobs', 'updateInFlightJobs', 'resolveMaxSelectTimeout', 'getDelayedOnlySleepUs',
+                'didSelectWait', 'pruneExpiredRetryAfterOrigins',
+            ],
+        ];
 
-        $processExecutor = new class($io) extends ProcessExecutor {
-            public static function hasActiveJobs(): string
-            {
-                return 'subclass';
+        foreach ($methods as $class => $names) {
+            foreach ($names as $name) {
+                self::assertFalse(method_exists($class, $name), $class.'::'.$name);
             }
-        };
-
-        $httpDownloader = new class($io, $config) extends HttpDownloader {
-            public static function didLastTickWait(): string
-            {
-                return 'subclass';
-            }
-
-            public static function setMaxSelectTimeout(): string
-            {
-                return 'subclass';
-            }
-
-            public static function setSelectTimeoutCapResolver(): string
-            {
-                return 'subclass';
-            }
-        };
-
-        $loop = new class($httpDownloader, $processExecutor) extends Loop {
-            public static function countHttpJobs(): string
-            {
-                return 'subclass';
-            }
-        };
-
-        $loop->wait([]);
-
-        self::assertSame('subclass', $processExecutor::hasActiveJobs());
-        self::assertSame('subclass', $httpDownloader::didLastTickWait());
-        self::assertSame('subclass', $httpDownloader::setMaxSelectTimeout());
-        self::assertSame('subclass', $httpDownloader::setSelectTimeoutCapResolver());
-        self::assertSame('subclass', $loop::countHttpJobs());
-
-        if (extension_loaded('curl')) {
-            $curlDownloader = new class($io, $config) extends CurlDownloader {
-                public static function didLastTickWait(): string
-                {
-                    return 'subclass';
-                }
-
-                public static function setMaxSelectTimeout(): string
-                {
-                    return 'subclass';
-                }
-
-                public static function setSelectTimeoutCapResolver(): string
-                {
-                    return 'subclass';
-                }
-
-                public static function setHttpSelectTimeoutCapResolver(): string
-                {
-                    return 'subclass';
-                }
-
-                public static function processCompletedJobs(): string
-                {
-                    return 'subclass';
-                }
-
-                public static function updateInFlightJobs(): string
-                {
-                    return 'subclass';
-                }
-
-                public static function resolveMaxSelectTimeout(): string
-                {
-                    return 'subclass';
-                }
-
-                public static function getDelayedOnlySleepUs(): string
-                {
-                    return 'subclass';
-                }
-
-                public static function didSelectWait(): string
-                {
-                    return 'subclass';
-                }
-
-                public static function pruneExpiredRetryAfterOrigins(): string
-                {
-                    return 'subclass';
-                }
-            };
-
-            self::assertSame('subclass', $curlDownloader::didLastTickWait());
-            self::assertSame('subclass', $curlDownloader::setMaxSelectTimeout());
-            self::assertSame('subclass', $curlDownloader::setSelectTimeoutCapResolver());
-            self::assertSame('subclass', $curlDownloader::setHttpSelectTimeoutCapResolver());
-            self::assertSame('subclass', $curlDownloader::processCompletedJobs());
-            self::assertSame('subclass', $curlDownloader::updateInFlightJobs());
-            self::assertSame('subclass', $curlDownloader::resolveMaxSelectTimeout());
-            self::assertSame('subclass', $curlDownloader::getDelayedOnlySleepUs());
-            self::assertSame('subclass', $curlDownloader::didSelectWait());
-            self::assertSame('subclass', $curlDownloader::pruneExpiredRetryAfterOrigins());
         }
     }
 

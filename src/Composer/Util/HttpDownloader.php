@@ -404,7 +404,8 @@ class HttpDownloader
      */
     public function countActiveJobs(?int $index = null): int
     {
-        $waitState = LoopWaitCoordinator::ensureState($this->waitState);
+        $this->waitState = $this->waitState ?? new LoopWaitCoordinator();
+        $waitState = $this->waitState;
         $waitState->lastTickWaited = false;
 
         foreach ($this->jobs as $job) {
@@ -414,11 +415,15 @@ class HttpDownloader
         }
 
         if ($this->curl) {
-            $waitState->lastTickWaited = LoopWaitCoordinator::tickCurlDownloader(
-                $this->curl,
-                $waitState->maxSelectTimeout,
-                $waitState->selectTimeoutCapResolver
-            );
+            $curlState = LoopWaitCoordinator::forDownloader($this->curl);
+            $previous = $curlState->hasPendingProcesses;
+            $curlState->hasPendingProcesses = $waitState->hasPendingProcesses ?? $previous;
+            try {
+                $this->curl->tick();
+                $waitState->lastTickWaited = $curlState->lastTickWaited;
+            } finally {
+                $curlState->hasPendingProcesses = $previous;
+            }
         }
 
         if (null !== $index) {

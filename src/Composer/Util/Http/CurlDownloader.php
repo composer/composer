@@ -454,71 +454,29 @@ class CurlDownloader
 
     public function tick(): void
     {
-        $waitState = LoopWaitCoordinator::ensureState($this->waitState);
+        $this->waitState = $this->waitState ?? new LoopWaitCoordinator();
+        $waitState = $this->waitState;
         $waitState->lastTickWaited = false;
 
-        if (count($this->jobs) === 0 && count($this->delayedJobs) === 0) {
-            if (count($this->retryAfterOrigins) > 0) {
-                LoopWaitCoordinator::pruneExpiredRetryAfterOrigins($this->retryAfterOrigins, microtime(true));
-            }
-
-            return;
+        if ([] !== $this->delayedJobs) {
+            $this->restartDueJobs();
         }
 
-        $this->restartDueJobs();
-
-        if (count($this->jobs) === 0) {
-            if (count($this->delayedJobs) > 0) {
-                // only delayed retries are left, so there is no transfer this could hold up and the
-                // short sleep merely avoids spinning the CPU until the next one comes due
+        if ([] === $this->jobs) {
+            if ([] !== $this->delayedJobs) {
                 $deadlineWakeup = false;
-                $maxSleepSeconds = 0.01;
-                $maxSelectTimeout = LoopWaitCoordinator::resolveMaxSelectTimeout(
-                    $waitState->maxSelectTimeout,
-                    $waitState->selectTimeoutCapResolver,
-                    $waitState->httpSelectTimeoutCapResolver
-                );
-                if (null !== $maxSelectTimeout && !is_nan($maxSelectTimeout)) {
-                    $maxSleepSeconds = min($maxSleepSeconds, max(0.0, $maxSelectTimeout));
-                }
-
-                $now = microtime(true);
-                foreach ($this->delayedJobs as $delayedJob) {
-                    $remaining = $this->getDueAt($delayedJob) - $now;
-                    if ($remaining <= 0.0) {
-                        $deadlineWakeup = true;
-                        $maxSleepSeconds = 0.0;
-                        continue;
-                    }
-                    $maxSleepSeconds = min($maxSleepSeconds, $remaining);
-                }
-
-                foreach ($this->retryAfterOrigins as $origin => $retryAfterOrigin) {
-                    if ($retryAfterOrigin['until'] <= $now) {
-                        unset($this->retryAfterOrigins[$origin]);
-                        $deadlineWakeup = true;
-                        $maxSleepSeconds = 0.0;
-                        continue;
-                    }
-                    $maxSleepSeconds = min($maxSleepSeconds, $retryAfterOrigin['until'] - $now);
-                }
-
-                if ($deadlineWakeup) {
-                    $waitState->lastTickWaited = true;
-
-                    return;
-                }
-
-                $sleepUs = LoopWaitCoordinator::getDelayedOnlySleepUs($maxSleepSeconds);
+                $sleepUs = (int) ($this->getSelectTimeout(0.01, $deadlineWakeup) * 1000000);
                 if ($sleepUs > 0) {
                     usleep($sleepUs);
-                    // sub-ms persistent caps should not suppress the caller's 1ms backoff
-                    if ($sleepUs >= 1000) {
-                        $waitState->lastTickWaited = true;
+                }
+                $waitState->lastTickWaited = $deadlineWakeup || $sleepUs >= 1000;
+            } elseif ([] !== $this->retryAfterOrigins) {
+                $now = microtime(true);
+                foreach ($this->retryAfterOrigins as $origin => $hold) {
+                    if ($hold['until'] <= $now) {
+                        unset($this->retryAfterOrigins[$origin]);
                     }
                 }
-            } elseif (count($this->retryAfterOrigins) > 0) {
-                LoopWaitCoordinator::pruneExpiredRetryAfterOrigins($this->retryAfterOrigins, microtime(true));
             }
 
             return;
@@ -527,192 +485,186 @@ class CurlDownloader
         $active = true;
         $this->checkCurlResult(curl_multi_exec($this->multiHandle, $active));
 
-        $processCompletedJobs = function (): bool {
-            $completed = false;
-            while ($progress = curl_multi_info_read($this->multiHandle)) {
-                $curlHandle = $progress['handle'];
-                $result = $progress['result'];
-                $i = (int) $curlHandle;
-                if (!isset($this->jobs[$i])) {
-                    continue;
+        // Dispatch completions before selecting so a slow peer cannot hold up their callbacks.
+        $completed = false;
+        while ($progress = curl_multi_info_read($this->multiHandle)) {
+            $curlHandle = $progress['handle'];
+            $result = $progress['result'];
+            $i = (int) $curlHandle;
+            if (!isset($this->jobs[$i])) {
+                continue;
+            }
+            $completed = true;
+
+            $progress = curl_getinfo($curlHandle);
+            if (false === $progress) {
+                throw new \RuntimeException('Failed getting info from curl handle '.$i.' ('.Url::sanitize($this->jobs[$i]['url']).')');
+            }
+            $job = $this->jobs[$i];
+            unset($this->jobs[$i]);
+            $error = curl_error($curlHandle);
+            $errno = curl_errno($curlHandle);
+            curl_multi_remove_handle($this->multiHandle, $curlHandle);
+            if (\PHP_VERSION_ID < 80000) {
+                curl_close($curlHandle);
+            }
+
+            $headers = null;
+            $statusCode = null;
+            $response = null;
+            try {
+                if (null !== $job['preRequestError']) {
+                    throw $job['preRequestError'];
                 }
-                $completed = true;
 
-                $progress = curl_getinfo($curlHandle);
-                if (false === $progress) {
-                    throw new \RuntimeException('Failed getting info from curl handle '.$i.' ('.Url::sanitize($this->jobs[$i]['url']).')');
-                }
-                $job = $this->jobs[$i];
-                unset($this->jobs[$i]);
-                $error = curl_error($curlHandle);
-                $errno = curl_errno($curlHandle);
-                curl_multi_remove_handle($this->multiHandle, $curlHandle);
-                if (\PHP_VERSION_ID < 80000) {
-                    curl_close($curlHandle);
+                if (null !== $job['hostKey'] && null !== ($distrusted = $this->checkCertificateChain($job['hostKey'], $progress['certinfo'] ?? []))) {
+                    $requestSent = !\defined('CURLOPT_PREREQFUNCTION');
+                    $e = TlsChainDenylist::createException($job['url'], $distrusted, $requestSent);
+                    if ($requestSent) {
+                        // callers may swallow transport errors, but possibly leaked credentials must be reported
+                        $this->io->writeError('<error>'.$e->getMessage().'</error>');
+                    }
+                    throw $e;
                 }
 
-                $headers = null;
-                $statusCode = null;
-                $response = null;
-                try {
-                    if (null !== $job['preRequestError']) {
-                        throw $job['preRequestError'];
+                // TODO progress
+                if (CURLE_OK !== $errno || $error || $result !== CURLE_OK) {
+                    $errno = $errno ?: $result;
+                    if (!$error && function_exists('curl_strerror')) {
+                        $error = curl_strerror($errno);
                     }
+                    $progress['error_code'] = $errno;
 
-                    if (null !== $job['hostKey'] && null !== ($distrusted = $this->checkCertificateChain($job['hostKey'], $progress['certinfo'] ?? []))) {
-                        $requestSent = !\defined('CURLOPT_PREREQFUNCTION');
-                        $e = TlsChainDenylist::createException($job['url'], $distrusted, $requestSent);
-                        if ($requestSent) {
-                            // callers may swallow transport errors, but possibly leaked credentials must be reported
-                            $this->io->writeError('<error>'.$e->getMessage().'</error>');
+                    if (
+                        (!isset($job['options']['http']['method']) || $job['options']['http']['method'] === 'GET')
+                        && (
+                            in_array($errno, [7 /* CURLE_COULDNT_CONNECT */, 16 /* CURLE_HTTP2 */, 92 /* CURLE_HTTP2_STREAM */, 6 /* CURLE_COULDNT_RESOLVE_HOST */, 28 /* CURLE_OPERATION_TIMEDOUT */], true)
+                            || (in_array($errno, [56 /* CURLE_RECV_ERROR */, 35 /* CURLE_SSL_CONNECT_ERROR */], true) && str_contains((string) $error, 'Connection reset by peer'))
+                        ) && $job['attributes']['retries'] < $this->maxRetries
+                    ) {
+                        $attributes = ['retries' => $job['attributes']['retries'] + 1];
+                        if ($errno === 7 && !isset($job['attributes']['ipResolve'])) { // CURLE_COULDNT_CONNECT, retry forcing IPv4 if no IP stack was selected
+                            $attributes['ipResolve'] = 4;
                         }
-                        throw $e;
-                    }
-
-                    // TODO progress
-                    if (CURLE_OK !== $errno || $error || $result !== CURLE_OK) {
-                        $errno = $errno ?: $result;
-                        if (!$error && function_exists('curl_strerror')) {
-                            $error = curl_strerror($errno);
-                        }
-                        $progress['error_code'] = $errno;
-
-                        if (
-                            (!isset($job['options']['http']['method']) || $job['options']['http']['method'] === 'GET')
-                            && (
-                                in_array($errno, [7 /* CURLE_COULDNT_CONNECT */, 16 /* CURLE_HTTP2 */, 92 /* CURLE_HTTP2_STREAM */, 6 /* CURLE_COULDNT_RESOLVE_HOST */, 28 /* CURLE_OPERATION_TIMEDOUT */], true)
-                                || (in_array($errno, [56 /* CURLE_RECV_ERROR */, 35 /* CURLE_SSL_CONNECT_ERROR */], true) && str_contains((string) $error, 'Connection reset by peer'))
-                            ) && $job['attributes']['retries'] < $this->maxRetries
-                        ) {
-                            $attributes = ['retries' => $job['attributes']['retries'] + 1];
-                            if ($errno === 7 && !isset($job['attributes']['ipResolve'])) { // CURLE_COULDNT_CONNECT, retry forcing IPv4 if no IP stack was selected
-                                $attributes['ipResolve'] = 4;
-                            }
-                            $this->io->writeError('Retrying ('.($job['attributes']['retries'] + 1).') ' . Url::sanitize($job['url']) . ' due to curl error '. $errno, true, IOInterface::DEBUG);
-                            $this->restartJobWithDelay($job, $job['url'], $attributes);
-                            continue;
-                        }
-
-                        // TODO: Remove this as soon as https://github.com/curl/curl/issues/10591 is resolved
-                        if ($errno === 55 /* CURLE_SEND_ERROR */) {
-                            $this->io->writeError('Retrying ('.($job['attributes']['retries'] + 1).') ' . Url::sanitize($job['url']) . ' due to curl error '. $errno, true, IOInterface::DEBUG);
-                            $this->restartJobWithDelay($job, $job['url'], ['retries' => $job['attributes']['retries'] + 1]);
-                            continue;
-                        }
-
-                        if ($errno === 28 && $this->stallTimeout > 0 && str_contains((string) $error, 'too slow')) {
-                            $error .= ' (if the server is merely slow to respond, set COMPOSER_HTTP_STALL_TIMEOUT to a higher number of seconds, or 0 to disable this check)';
-                        }
-
-                        throw new TransportException('curl error '.$errno.' while downloading '.Url::sanitize($job['url']).': '.$error);
-                    }
-                    $statusCode = $progress['http_code'];
-                    rewind($job['headerHandle']);
-                    $headers = explode("\r\n", rtrim(stream_get_contents($job['headerHandle'])));
-                    fclose($job['headerHandle']);
-
-                    if ($statusCode === 0) {
-                        throw new \LogicException('Received unexpected http status code 0 without error for '.Url::sanitize($job['url']).': headers '.var_export($headers, true).' curl info '.var_export($progress, true));
-                    }
-
-                    // prepare response object
-                    if (null !== $job['filename']) {
-                        $contents = $job['filename'].'~';
-                        if ($statusCode >= 300) {
-                            rewind($job['bodyHandle']);
-                            $contents = stream_get_contents($job['bodyHandle']);
-                        }
-                        $response = new CurlResponse(['url' => $job['url']], $statusCode, $headers, $contents, $progress);
-                        $this->io->writeError('['.$statusCode.'] '.Url::sanitize($job['url']), true, IOInterface::DEBUG);
-                    } else {
-                        $maxFileSize = $job['options']['max_file_size'] ?? null;
-                        rewind($job['bodyHandle']);
-                        if ($maxFileSize !== null) {
-                            $contents = stream_get_contents($job['bodyHandle'], $maxFileSize);
-                            // Gzipped responses with missing Content-Length header cannot be detected during the file download
-                            // because $progress['size_download'] refers to the gzipped size downloaded, not the actual file size
-                            if ($contents !== false && Platform::strlen($contents) >= $maxFileSize) {
-                                throw new MaxFileSizeExceededException('Maximum allowed download size reached. Downloaded ' . Platform::strlen($contents) . ' of allowed ' .  $maxFileSize . ' bytes for ' . Url::sanitize($job['url']));
-                            }
-                        } else {
-                            $contents = stream_get_contents($job['bodyHandle']);
-                        }
-
-                        $response = new CurlResponse(['url' => $job['url']], $statusCode, $headers, $contents, $progress);
-                        $this->io->writeError('['.$statusCode.'] '.Url::sanitize($job['url']), true, IOInterface::DEBUG);
-                    }
-                    fclose($job['bodyHandle']);
-
-                    $warningsOutput = false;
-                    if ($response->getStatusCode() >= 300 && self::isJsonResponse($response)) {
-                        $warningsOutput = ResponseWarnings::output($this->io, $job['origin'], json_decode($response->getBody(), true));
-                    }
-
-                    $result = $this->isAuthenticatedRetryNeeded($job, $response);
-                    if ($result['retry']) {
-                        $this->restartJob($job, $job['url'], ['storeAuth' => $result['storeAuth'], 'retries' => $job['attributes']['retries'] + 1, 'authRetries' => $job['attributes']['authRetries'] + 1]);
+                        $this->io->writeError('Retrying ('.($job['attributes']['retries'] + 1).') ' . Url::sanitize($job['url']) . ' due to curl error '. $errno, true, IOInterface::DEBUG);
+                        $this->restartJobWithDelay($job, $job['url'], $attributes);
                         continue;
                     }
 
-                    // handle 3xx redirects, 304 Not Modified is excluded
-                    if ($statusCode >= 300 && $statusCode <= 399 && $statusCode !== 304 && $job['attributes']['redirects'] < $this->maxRedirects) {
-                        $location = $this->handleRedirect($job, $response);
-                        if ($location) {
-                            $job['options'] = AuthHelper::stripCredentialHeadersOnRedirect($job['options'], $job['url'], $location);
-                            $this->restartJob($job, $location, ['redirects' => $job['attributes']['redirects'] + 1]);
-                            continue;
-                        }
+                    // TODO: Remove this as soon as https://github.com/curl/curl/issues/10591 is resolved
+                    if ($errno === 55 /* CURLE_SEND_ERROR */) {
+                        $this->io->writeError('Retrying ('.($job['attributes']['retries'] + 1).') ' . Url::sanitize($job['url']) . ' due to curl error '. $errno, true, IOInterface::DEBUG);
+                        $this->restartJobWithDelay($job, $job['url'], ['retries' => $job['attributes']['retries'] + 1]);
+                        continue;
                     }
 
-                    // fail 4xx and 5xx responses and capture the response
-                    if ($statusCode >= 400 && $statusCode <= 599) {
-                        $statusRetry = $this->isStatusCodeRetryNeeded($job, $response);
-                        if ($statusRetry['retry']) {
-                            $this->io->writeError('Retrying ('.($job['attributes']['retries'] + 1).') ' . Url::sanitize($job['url']) . ' due to status code '. $statusCode . (null !== $statusRetry['delay'] ? ' in '.$statusRetry['delay'].'s as requested by Retry-After' : ''), true, IOInterface::DEBUG);
-                            $this->restartJobWithDelay($job, $job['url'], ['retries' => $job['attributes']['retries'] + 1], $statusRetry['delay'], $statusCode);
-                            continue;
-                        }
-
-                        throw $this->failResponse($job, $response, self::getStatusFailureMessage($response), $warningsOutput);
+                    if ($errno === 28 && $this->stallTimeout > 0 && str_contains((string) $error, 'too slow')) {
+                        $error .= ' (if the server is merely slow to respond, set COMPOSER_HTTP_STALL_TIMEOUT to a higher number of seconds, or 0 to disable this check)';
                     }
 
-                    if ($job['attributes']['storeAuth'] !== false) {
-                        $this->authHelper->storeAuth($job['origin'], $job['attributes']['storeAuth']);
-                    }
-
-                    // resolve promise
-                    if (null !== $job['filename']) {
-                        rename($job['filename'].'~', $job['filename']);
-                        $job['resolve']($response);
-                    } else {
-                        $job['resolve']($response);
-                    }
-                } catch (\Exception $e) {
-                    if ($e instanceof TransportException) {
-                        if (null !== $headers) {
-                            $e->setHeaders($headers);
-                            $e->setStatusCode($statusCode);
-                        }
-                        if (null !== $response) {
-                            $e->setResponse($response->getBody());
-                        }
-                        $e->setResponseInfo($progress);
-                    }
-
-                    $this->rejectJob($job, $e);
+                    throw new TransportException('curl error '.$errno.' while downloading '.Url::sanitize($job['url']).': '.$error);
                 }
+                $statusCode = $progress['http_code'];
+                rewind($job['headerHandle']);
+                $headers = explode("\r\n", rtrim(stream_get_contents($job['headerHandle'])));
+                fclose($job['headerHandle']);
+
+                if ($statusCode === 0) {
+                    throw new \LogicException('Received unexpected http status code 0 without error for '.Url::sanitize($job['url']).': headers '.var_export($headers, true).' curl info '.var_export($progress, true));
+                }
+
+                // prepare response object
+                if (null !== $job['filename']) {
+                    $contents = $job['filename'].'~';
+                    if ($statusCode >= 300) {
+                        rewind($job['bodyHandle']);
+                        $contents = stream_get_contents($job['bodyHandle']);
+                    }
+                    $response = new CurlResponse(['url' => $job['url']], $statusCode, $headers, $contents, $progress);
+                    $this->io->writeError('['.$statusCode.'] '.Url::sanitize($job['url']), true, IOInterface::DEBUG);
+                } else {
+                    $maxFileSize = $job['options']['max_file_size'] ?? null;
+                    rewind($job['bodyHandle']);
+                    if ($maxFileSize !== null) {
+                        $contents = stream_get_contents($job['bodyHandle'], $maxFileSize);
+                        // Gzipped responses with missing Content-Length header cannot be detected during the file download
+                        // because $progress['size_download'] refers to the gzipped size downloaded, not the actual file size
+                        if ($contents !== false && Platform::strlen($contents) >= $maxFileSize) {
+                            throw new MaxFileSizeExceededException('Maximum allowed download size reached. Downloaded ' . Platform::strlen($contents) . ' of allowed ' .  $maxFileSize . ' bytes for ' . Url::sanitize($job['url']));
+                        }
+                    } else {
+                        $contents = stream_get_contents($job['bodyHandle']);
+                    }
+
+                    $response = new CurlResponse(['url' => $job['url']], $statusCode, $headers, $contents, $progress);
+                    $this->io->writeError('['.$statusCode.'] '.Url::sanitize($job['url']), true, IOInterface::DEBUG);
+                }
+                fclose($job['bodyHandle']);
+
+                $warningsOutput = false;
+                if ($response->getStatusCode() >= 300 && self::isJsonResponse($response)) {
+                    $warningsOutput = ResponseWarnings::output($this->io, $job['origin'], json_decode($response->getBody(), true));
+                }
+
+                $result = $this->isAuthenticatedRetryNeeded($job, $response);
+                if ($result['retry']) {
+                    $this->restartJob($job, $job['url'], ['storeAuth' => $result['storeAuth'], 'retries' => $job['attributes']['retries'] + 1, 'authRetries' => $job['attributes']['authRetries'] + 1]);
+                    continue;
+                }
+
+                // handle 3xx redirects, 304 Not Modified is excluded
+                if ($statusCode >= 300 && $statusCode <= 399 && $statusCode !== 304 && $job['attributes']['redirects'] < $this->maxRedirects) {
+                    $location = $this->handleRedirect($job, $response);
+                    if ($location) {
+                        $job['options'] = AuthHelper::stripCredentialHeadersOnRedirect($job['options'], $job['url'], $location);
+                        $this->restartJob($job, $location, ['redirects' => $job['attributes']['redirects'] + 1]);
+                        continue;
+                    }
+                }
+
+                // fail 4xx and 5xx responses and capture the response
+                if ($statusCode >= 400 && $statusCode <= 599) {
+                    $statusRetry = $this->isStatusCodeRetryNeeded($job, $response);
+                    if ($statusRetry['retry']) {
+                        $this->io->writeError('Retrying ('.($job['attributes']['retries'] + 1).') ' . Url::sanitize($job['url']) . ' due to status code '. $statusCode . (null !== $statusRetry['delay'] ? ' in '.$statusRetry['delay'].'s as requested by Retry-After' : ''), true, IOInterface::DEBUG);
+                        $this->restartJobWithDelay($job, $job['url'], ['retries' => $job['attributes']['retries'] + 1], $statusRetry['delay'], $statusCode);
+                        continue;
+                    }
+
+                    throw $this->failResponse($job, $response, self::getStatusFailureMessage($response), $warningsOutput);
+                }
+
+                if ($job['attributes']['storeAuth'] !== false) {
+                    $this->authHelper->storeAuth($job['origin'], $job['attributes']['storeAuth']);
+                }
+
+                // resolve promise
+                if (null !== $job['filename']) {
+                    rename($job['filename'].'~', $job['filename']);
+                    $job['resolve']($response);
+                } else {
+                    $job['resolve']($response);
+                }
+            } catch (\Exception $e) {
+                if ($e instanceof TransportException) {
+                    if (null !== $headers) {
+                        $e->setHeaders($headers);
+                        $e->setStatusCode($statusCode);
+                    }
+                    if (null !== $response) {
+                        $e->setResponse($response->getBody());
+                    }
+                    $e->setResponseInfo($progress);
+                }
+
+                $this->rejectJob($job, $e);
             }
+        }
 
-            return $completed;
-        };
-
-        // drain transfers that already completed during curl_multi_exec() before blocking in select,
-        // so completion callbacks (and any processes or retries they spawn) are not stalled behind slow peers
-        $completed = $processCompletedJobs();
         $waited = false;
         if (!$completed && count($this->jobs) > 0) {
-            $timeout = $this->getSelectTimeout();
-            $deadlineWakeup = $waitState->lastSelectDeadlineWakeup;
+            $deadlineWakeup = false;
+            $timeout = $this->getSelectTimeout(null, $deadlineWakeup);
             $beforeSelect = microtime(true);
             $selectResult = curl_multi_select($this->multiHandle, $timeout);
             $selectElapsed = microtime(true) - $beforeSelect;
@@ -721,9 +673,6 @@ class CurlDownloader
                 usleep(150);
             }
             $waited = LoopWaitCoordinator::didSelectWait($selectResult, $timeout, $selectElapsed, $deadlineWakeup);
-            $waitState->lastTickWaited = $waited;
-
-            $completed = $processCompletedJobs();
         }
 
         $this->announceRetryAfterWaits();
@@ -981,46 +930,33 @@ class CurlDownloader
     /**
      * @return float how long curl_multi_select may block for, in seconds
      */
-    private function getSelectTimeout(): float
+    private function getSelectTimeout(?float $timeout = null, bool &$deadlineWakeup = false): float
     {
-        $waitState = LoopWaitCoordinator::ensureState($this->waitState);
-        $waitState->lastSelectDeadlineWakeup = false;
-        $timeout = max(0.0, $this->selectTimeout);
-        $maxSelectTimeout = LoopWaitCoordinator::resolveMaxSelectTimeout(
-            $waitState->maxSelectTimeout,
-            $waitState->selectTimeoutCapResolver,
-            $waitState->httpSelectTimeoutCapResolver
-        );
-        if (null !== $maxSelectTimeout && !is_nan($maxSelectTimeout)) {
-            $timeout = min($timeout, max(0.0, $maxSelectTimeout));
+        $timeout = $timeout ?? $this->selectTimeout;
+        $hasPendingProcesses = $this->waitState->hasPendingProcesses ?? null;
+        if (null !== $hasPendingProcesses && $hasPendingProcesses()) {
+            $timeout = min($timeout, LoopWaitCoordinator::PROCESS_POLL_SELECT_TIMEOUT);
         }
 
         $now = microtime(true);
+        $deadlineWakeup = false;
         foreach ($this->delayedJobs as $delayedJob) {
             $remaining = $this->getDueAt($delayedJob) - $now;
-            if ($remaining <= 0.0) {
-                $waitState->lastSelectDeadlineWakeup = true;
-                $timeout = 0.0;
-                continue;
-            }
-            // never sleep past the point where a delayed retry comes due
+            $deadlineWakeup = $deadlineWakeup || $remaining <= 0.0;
             $timeout = min($timeout, $remaining);
         }
 
-        foreach ($this->retryAfterOrigins as $origin => $retryAfterOrigin) {
-            if ($retryAfterOrigin['until'] <= $now) {
-                // hold expired after HttpDownloader checked isOriginOnHold(); prune it and return 0.0 once
-                // so the caller wakes immediately to start any newly eligible queued requests
+        foreach ($this->retryAfterOrigins as $origin => $hold) {
+            $remaining = $hold['until'] - $now;
+            if ($remaining <= 0.0) {
+                // Wake once so HttpDownloader can dispatch work that was still held at the start of this tick.
                 unset($this->retryAfterOrigins[$origin]);
-                $waitState->lastSelectDeadlineWakeup = true;
-                $timeout = 0.0;
-                continue;
+                $deadlineWakeup = true;
             }
-            // never sleep past the point where an origin hold expires and queued requests may start
-            $timeout = min($timeout, $retryAfterOrigin['until'] - $now);
+            $timeout = min($timeout, $remaining);
         }
 
-        return $timeout;
+        return max(0.0, $timeout);
     }
 
     /**

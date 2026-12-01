@@ -87,6 +87,7 @@ class Loop
      */
     private function runJobs(?ProgressBar $progress, ?callable $onProgress): void
     {
+        $httpWaitState = LoopWaitCoordinator::forDownloader($this->httpDownloader);
         $lastProcessJobs = 0;
         if ($progress) {
             $totalJobs = LoopWaitCoordinator::countHttpJobs($this->httpDownloader, $this->processExecutor, $lastProcessJobs);
@@ -100,7 +101,7 @@ class Loop
         $lastUpdate = 0;
         while (true) {
             $activeJobs = LoopWaitCoordinator::countHttpJobs($this->httpDownloader, $this->processExecutor, $lastProcessJobs);
-            $httpWaited = LoopWaitCoordinator::didHttpDownloaderLastTickWait($this->httpDownloader);
+            $httpWaited = $httpWaitState->lastTickWaited;
 
             if ($this->processExecutor) {
                 $lastProcessJobs = $this->processExecutor->countActiveJobs();

@@ -31,14 +31,8 @@ final class LoopWaitCoordinator
 
     /** @var bool */
     public $lastTickWaited = false;
-    /** @var bool */
-    public $lastSelectDeadlineWakeup = false;
-    /** @var ?float */
-    public $maxSelectTimeout = null;
-    /** @var (callable(): ?float)|null */
-    public $selectTimeoutCapResolver = null;
-    /** @var (callable(): ?float)|null */
-    public $httpSelectTimeoutCapResolver = null;
+    /** @var (callable(): bool)|null */
+    public $hasPendingProcesses = null;
 
     /** @var array<string, \ReflectionProperty> */
     private static $properties = [];
@@ -46,13 +40,16 @@ final class LoopWaitCoordinator
     private static $processCompletedStatus = null;
 
     /**
-     * @param self|null $state
-     * @param-out self  $state
+     * @param HttpDownloader|CurlDownloader $downloader
      */
-    public static function ensureState(?self &$state): self
+    public static function forDownloader($downloader): self
     {
-        if (null === $state) {
+        $class = $downloader instanceof CurlDownloader ? CurlDownloader::class : HttpDownloader::class;
+        $property = self::property($class, 'waitState');
+        $state = $property->getValue($downloader);
+        if (!$state instanceof self) {
             $state = new self();
+            $property->setValue($downloader, $state);
         }
 
         return $state;
@@ -81,172 +78,23 @@ final class LoopWaitCoordinator
         return false;
     }
 
-    public static function didHttpDownloaderLastTickWait(HttpDownloader $httpDownloader): bool
-    {
-        $state = self::property(HttpDownloader::class, 'waitState')->getValue($httpDownloader);
-
-        return $state instanceof self && $state->lastTickWaited;
-    }
-
-    public static function setHttpMaxSelectTimeout(HttpDownloader $httpDownloader, ?float $timeout): ?float
-    {
-        $state = self::httpState($httpDownloader);
-        $previous = $state->maxSelectTimeout;
-        $state->maxSelectTimeout = $timeout;
-
-        return $previous;
-    }
-
-    /**
-     * @param (callable(): ?float)|null $resolver
-     * @return (callable(): ?float)|null
-     */
-    public static function setHttpSelectTimeoutCapResolver(HttpDownloader $httpDownloader, ?callable $resolver): ?callable
-    {
-        $state = self::httpState($httpDownloader);
-        $previous = $state->selectTimeoutCapResolver;
-        $state->selectTimeoutCapResolver = $resolver;
-
-        return $previous;
-    }
-
     public static function countHttpJobs(HttpDownloader $httpDownloader, ?ProcessExecutor $processExecutor, int $lastProcessJobs): int
     {
         if (null === $processExecutor) {
             return $httpDownloader->countActiveJobs();
         }
 
-        $previousResolver = self::setHttpSelectTimeoutCapResolver($httpDownloader, null);
+        $state = self::forDownloader($httpDownloader);
+        $previous = $state->hasPendingProcesses;
+        $state->hasPendingProcesses = static function () use ($processExecutor, $lastProcessJobs, $previous): bool {
+            return $lastProcessJobs > 0 || self::hasActiveProcessJobs($processExecutor) || (null !== $previous && $previous());
+        };
+
         try {
-            self::setHttpSelectTimeoutCapResolver($httpDownloader, static function () use ($lastProcessJobs, $processExecutor, $previousResolver): ?float {
-                $cap = null !== $previousResolver ? $previousResolver() : null;
-                if ($lastProcessJobs > 0 || self::hasActiveProcessJobs($processExecutor)) {
-                    $cap = (null === $cap || is_nan($cap)) ? self::PROCESS_POLL_SELECT_TIMEOUT : min($cap, self::PROCESS_POLL_SELECT_TIMEOUT);
-                }
-
-                return $cap;
-            });
-
             return $httpDownloader->countActiveJobs();
         } finally {
-            self::setHttpSelectTimeoutCapResolver($httpDownloader, $previousResolver);
+            $state->hasPendingProcesses = $previous;
         }
-    }
-
-    public static function didCurlDownloaderLastTickWait(CurlDownloader $curlDownloader): bool
-    {
-        $state = self::property(CurlDownloader::class, 'waitState')->getValue($curlDownloader);
-
-        return $state instanceof self && $state->lastTickWaited;
-    }
-
-    public static function wasLastCurlSelectDeadlineWakeup(CurlDownloader $curlDownloader): bool
-    {
-        $state = self::property(CurlDownloader::class, 'waitState')->getValue($curlDownloader);
-
-        return $state instanceof self && $state->lastSelectDeadlineWakeup;
-    }
-
-    public static function setCurlMaxSelectTimeout(CurlDownloader $curlDownloader, ?float $timeout): ?float
-    {
-        $state = self::curlState($curlDownloader);
-        $previous = $state->maxSelectTimeout;
-        $state->maxSelectTimeout = $timeout;
-
-        return $previous;
-    }
-
-    /**
-     * @param (callable(): ?float)|null $resolver
-     * @return (callable(): ?float)|null
-     */
-    public static function setCurlSelectTimeoutCapResolver(CurlDownloader $curlDownloader, ?callable $resolver): ?callable
-    {
-        $state = self::curlState($curlDownloader);
-        $previous = $state->selectTimeoutCapResolver;
-        $state->selectTimeoutCapResolver = $resolver;
-
-        return $previous;
-    }
-
-    /**
-     * @param (callable(): ?float)|null $resolver
-     * @return (callable(): ?float)|null
-     */
-    public static function setCurlHttpSelectTimeoutCapResolver(CurlDownloader $curlDownloader, ?callable $resolver): ?callable
-    {
-        $state = self::curlState($curlDownloader);
-        $previous = $state->httpSelectTimeoutCapResolver;
-        $state->httpSelectTimeoutCapResolver = $resolver;
-
-        return $previous;
-    }
-
-    /**
-     * @param (callable(): ?float)|null $selectTimeoutCapResolver
-     */
-    public static function tickCurlDownloader(CurlDownloader $curlDownloader, ?float $maxSelectTimeout, ?callable $selectTimeoutCapResolver): bool
-    {
-        $restoreMaxTimeout = false;
-        $restoreResolver = false;
-        $previousMaxTimeout = null;
-        $previousResolver = null;
-
-        try {
-            if (null !== $maxSelectTimeout) {
-                $previousMaxTimeout = self::setCurlMaxSelectTimeout($curlDownloader, $maxSelectTimeout);
-                $restoreMaxTimeout = true;
-                if (null !== $previousMaxTimeout && !is_nan($previousMaxTimeout) && (is_nan($maxSelectTimeout) || $previousMaxTimeout < $maxSelectTimeout)) {
-                    self::setCurlMaxSelectTimeout($curlDownloader, $previousMaxTimeout);
-                }
-            }
-            if (null !== $selectTimeoutCapResolver) {
-                $previousResolver = self::setCurlHttpSelectTimeoutCapResolver($curlDownloader, $selectTimeoutCapResolver);
-                $restoreResolver = true;
-            }
-
-            $curlDownloader->tick();
-
-            return self::didCurlDownloaderLastTickWait($curlDownloader);
-        } finally {
-            if ($restoreMaxTimeout) {
-                self::setCurlMaxSelectTimeout($curlDownloader, $previousMaxTimeout);
-            }
-            if ($restoreResolver) {
-                self::setCurlHttpSelectTimeoutCapResolver($curlDownloader, $previousResolver);
-            }
-        }
-    }
-
-    /**
-     * @param (callable(): ?float)|null $selectTimeoutCapResolver
-     * @param (callable(): ?float)|null $httpSelectTimeoutCapResolver
-     */
-    public static function resolveMaxSelectTimeout(?float $maxSelectTimeout, ?callable $selectTimeoutCapResolver, ?callable $httpSelectTimeoutCapResolver): ?float
-    {
-        $cap = $maxSelectTimeout;
-        foreach ([$selectTimeoutCapResolver, $httpSelectTimeoutCapResolver] as $resolver) {
-            if (null === $resolver) {
-                continue;
-            }
-            $resolved = $resolver();
-            if (null !== $resolved && !is_nan($resolved)) {
-                $cap = (null === $cap || is_nan($cap)) ? $resolved : min($cap, $resolved);
-            }
-        }
-
-        return $cap;
-    }
-
-    public static function getDelayedOnlySleepUs(?float $maxSelectTimeout): int
-    {
-        if (null === $maxSelectTimeout || is_nan($maxSelectTimeout)) {
-            return 10000;
-        }
-
-        $clampedSeconds = max(0.0, min($maxSelectTimeout, 0.01));
-
-        return (int) ($clampedSeconds * 1000000);
     }
 
     public static function didSelectWait(int $selectResult, float $timeout, float $elapsed, bool $deadlineWakeup = false): bool
@@ -263,43 +111,6 @@ final class LoopWaitCoordinator
         }
 
         return $elapsed >= 0.001;
-    }
-
-    /**
-     * @param array<string, array{statusCode: int, announced: bool, until: float}> $retryAfterOrigins
-     * @param-out array<string, array{statusCode: int, announced: bool, until: float}> $retryAfterOrigins
-     */
-    public static function pruneExpiredRetryAfterOrigins(array &$retryAfterOrigins, float $now): void
-    {
-        foreach ($retryAfterOrigins as $origin => $retryAfterOrigin) {
-            if ($retryAfterOrigin['until'] <= $now) {
-                unset($retryAfterOrigins[$origin]);
-            }
-        }
-    }
-
-    private static function httpState(HttpDownloader $httpDownloader): self
-    {
-        $property = self::property(HttpDownloader::class, 'waitState');
-        $state = $property->getValue($httpDownloader);
-        if (!$state instanceof self) {
-            $state = new self();
-            $property->setValue($httpDownloader, $state);
-        }
-
-        return $state;
-    }
-
-    private static function curlState(CurlDownloader $curlDownloader): self
-    {
-        $property = self::property(CurlDownloader::class, 'waitState');
-        $state = $property->getValue($curlDownloader);
-        if (!$state instanceof self) {
-            $state = new self();
-            $property->setValue($curlDownloader, $state);
-        }
-
-        return $state;
     }
 
     /**

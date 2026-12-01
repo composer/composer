@@ -165,46 +165,20 @@ class ProcessExecutorTest extends TestCase
 
     public function testHasActiveJobsRemainsTrueForQueuedOnlyWork(): void
     {
-        $markerFile = tempnam(sys_get_temp_dir(), 'composer-proc-queued-');
-        if (false === $markerFile) {
-            self::fail('Could not create temporary marker file path');
-        }
-        @unlink($markerFile);
+        $process = new ProcessExecutor(new BufferIO());
+        $process->enableAsync();
+        $process->setMaxJobs(0);
 
-        try {
-            $process = new ProcessExecutor(new BufferIO('', StreamOutput::VERBOSITY_DEBUG));
-            $process->enableAsync();
-            $process->setMaxJobs(1);
+        $exitCode = null;
+        $process->executeAsync([\PHP_BINARY, '-r', 'exit(0);'])->then(static function ($proc) use (&$exitCode): void {
+            $exitCode = $proc->getExitCode();
+        });
+        self::assertTrue(LoopWaitCoordinator::hasActiveProcessJobs($process));
 
-            $first = $process->executeAsync([\PHP_BINARY, '-r', 'usleep(500000);']);
-            $secondProcess = null;
-            $second = $process->executeAsync([\PHP_BINARY, '-r', 'file_put_contents($argv[1], "started");', $markerFile])->then(static function ($proc) use (&$secondProcess): void {
-                $secondProcess = $proc;
-            });
-            $first->then(static function (): void {
-            }, static function (): void {
-            });
-
-            // canceling the only running process leaves the queued second job unstarted until the next poll
-            $first->cancel();
-            self::assertTrue(LoopWaitCoordinator::hasActiveProcessJobs($process));
-            self::assertFalse(file_exists($markerFile));
-            $runningJobsProperty = new \ReflectionProperty(ProcessExecutor::class, 'runningJobs');
-            if (\PHP_VERSION_ID < 80100) {
-                $runningJobsProperty->setAccessible(true);
-            }
-            self::assertSame(0, $runningJobsProperty->getValue($process));
-
-            $process->wait();
-            self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($process));
-            self::assertNotNull($secondProcess);
-            self::assertSame(0, $secondProcess->getExitCode());
-            self::assertTrue(file_exists($markerFile));
-        } finally {
-            if (file_exists($markerFile)) {
-                @unlink($markerFile);
-            }
-        }
+        $process->setMaxJobs(1);
+        $process->wait();
+        self::assertSame(0, $exitCode);
+        self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($process));
     }
 
     /**
