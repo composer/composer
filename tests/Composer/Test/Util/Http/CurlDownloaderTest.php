@@ -17,6 +17,7 @@ use Composer\Downloader\TransportException;
 use Composer\IO\BufferIO;
 use Composer\IO\IOInterface;
 use Composer\Test\TestCase;
+use Composer\Util\Filesystem;
 use Composer\Util\Http\CurlDownloader;
 use Composer\Util\Http\Response;
 use Composer\Util\Platform;
@@ -26,6 +27,8 @@ class CurlDownloaderTest extends TestCase
 {
     /** @var list<resource> */
     private $sockets = [];
+    /** @var list<string> */
+    private $tempDirs = [];
 
     protected function setUp(): void
     {
@@ -42,6 +45,14 @@ class CurlDownloaderTest extends TestCase
             }
         }
         $this->sockets = [];
+
+        if (count($this->tempDirs) > 0) {
+            $fs = new Filesystem();
+            foreach ($this->tempDirs as $dir) {
+                $fs->removeDirectory($dir);
+            }
+            $this->tempDirs = [];
+        }
 
         parent::tearDown();
     }
@@ -652,6 +663,920 @@ class CurlDownloaderTest extends TestCase
     }
 
     /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testSendErrorOnGetRetriesUpToMaxRetriesThenRejects(): void
+    {
+        $this->enableCurlMultiStub();
+        CurlMultiStubState::$autoResult = 55;
+
+        $downloader = $this->createDownloader();
+        $targetFile = $this->createTempDir().'/send-error-get.zip';
+        /** @var \ArrayObject<int, \Throwable> $rejected */
+        $rejected = new \ArrayObject();
+
+        $downloader->download(
+            static function (): void {
+                self::fail('GET failing with CURLE_SEND_ERROR must not resolve');
+            },
+            static function (\Throwable $e) use ($rejected): void {
+                $rejected->append($e);
+            },
+            'example.org',
+            'https://example.org/send-error-get.zip',
+            [],
+            $targetFile
+        );
+
+        for ($i = 0; $i < 10 && count($rejected) === 0; $i++) {
+            $this->letWaitsRunOut($downloader);
+            $downloader->tick();
+        }
+
+        self::assertCount(4, CurlMultiStubState::$addedHandles, 'CURLE_SEND_ERROR on GET must run 1 initial attempt + 3 retries');
+        self::assertCount(1, $rejected);
+        self::assertInstanceOf(TransportException::class, $rejected[0]);
+        self::assertStringContainsString('curl error 55 while downloading https://example.org/send-error-get.zip', $rejected[0]->getMessage());
+        self::assertSame([], $this->readProperty($downloader, 'jobs'));
+        self::assertSame([], $this->readDelayedJobs($downloader));
+        self::assertFileDoesNotExist($targetFile.'~');
+    }
+
+    /**
+     * @dataProvider provideNonRetryableSendErrorOptions
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     * @param mixed[] $options
+     */
+    public function testSendErrorDoesNotRetryNonGetOrBodyBearingRequest(array $options): void
+    {
+        $this->enableCurlMultiStub();
+        CurlMultiStubState::$autoResult = 55;
+
+        $downloader = $this->createDownloader();
+        $targetFile = $this->createTempDir().'/send-error-non-get.zip';
+        /** @var \ArrayObject<int, \Throwable> $rejected */
+        $rejected = new \ArrayObject();
+
+        $downloader->download(
+            static function (): void {
+                self::fail('Non-GET or body-bearing request failing with CURLE_SEND_ERROR must not resolve');
+            },
+            static function (\Throwable $e) use ($rejected): void {
+                $rejected->append($e);
+            },
+            'example.org',
+            'https://example.org/send-error-non-get.zip',
+            $options,
+            $targetFile
+        );
+
+        $jobs = $this->readProperty($downloader, 'jobs');
+        self::assertIsArray($jobs);
+        $job = reset($jobs);
+        self::assertIsArray($job);
+        $headerHandle = $job['headerHandle'];
+        $bodyHandle = $job['bodyHandle'];
+
+        $downloader->tick();
+
+        self::assertCount(1, CurlMultiStubState::$addedHandles, 'non-GET or body-bearing request must not be retried on CURLE_SEND_ERROR');
+        self::assertCount(1, $rejected);
+        self::assertInstanceOf(TransportException::class, $rejected[0]);
+        self::assertStringContainsString('curl error 55 while downloading https://example.org/send-error-non-get.zip', $rejected[0]->getMessage());
+        self::assertFalse(is_resource($headerHandle));
+        self::assertFalse(is_resource($bodyHandle));
+        self::assertSame([], $this->readProperty($downloader, 'jobs'));
+        self::assertSame([], $this->readDelayedJobs($downloader));
+        self::assertFileDoesNotExist($targetFile.'~');
+    }
+
+    /**
+     * @return iterable<string, array{mixed[]}>
+     */
+    public static function provideNonRetryableSendErrorOptions(): iterable
+    {
+        yield 'POST' => [['http' => ['method' => 'POST']]];
+        yield 'PUT' => [['http' => ['method' => 'PUT']]];
+        yield 'DELETE' => [['http' => ['method' => 'DELETE']]];
+        yield 'lowercase get' => [['http' => ['method' => 'get']]];
+        yield 'mixed-case gEt' => [['http' => ['method' => 'gEt']]];
+        yield 'padded GET' => [['http' => ['method' => ' GET ']]];
+        yield 'implicit POST with content' => [['http' => ['content' => 'a=1']]];
+        yield 'implicit POST with empty content' => [['http' => ['content' => '']]];
+        yield 'GET with content body' => [['http' => ['method' => 'GET', 'content' => 'a=1']]];
+    }
+
+    /**
+     * @dataProvider provideNonExactGetMethods
+     */
+    public function testNonExactCaseGetMethodIsNotRetriedOnStatusCode(string $method): void
+    {
+        $job = $this->createJob();
+        $job['options'] = ['http' => ['method' => $method]];
+
+        self::assertSame(
+            ['retry' => false, 'delay' => null],
+            $this->decideRetry($job, $this->createResponse(503, []))
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideNonExactGetMethods(): iterable
+    {
+        yield 'lowercase get' => ['get'];
+        yield 'mixed-case gEt' => ['gEt'];
+        yield 'padded GET' => [' GET '];
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testNonStringMethodIsNeverRetriedWithoutCrash(): void
+    {
+        $this->enableCurlMultiStub();
+        CurlMultiStubState::$autoResult = 55;
+
+        $nonStringOptions = ['http' => ['method' => new \stdClass()]];
+        self::assertFalse(self::callPrivate(CurlDownloader::class, 'isGetRequestOptions', $nonStringOptions));
+
+        $statusJob = $this->createJob();
+        $statusJob['options'] = $nonStringOptions;
+        self::assertSame(
+            ['retry' => false, 'delay' => null],
+            $this->decideRetry($statusJob, $this->createResponse(503, []))
+        );
+
+        $downloader = $this->createDownloader();
+        /** @var \ArrayObject<int, \Throwable> $rejected */
+        $rejected = new \ArrayObject();
+        $downloader->download(
+            static function (): void {
+                self::fail('Non-string method must not resolve');
+            },
+            static function (\Throwable $e) use ($rejected): void {
+                $rejected->append($e);
+            },
+            'example.org',
+            'https://example.org/non-string-method',
+            []
+        );
+
+        $jobs = $this->readProperty($downloader, 'jobs');
+        self::assertIsArray($jobs);
+        $handleId = array_keys($jobs)[0];
+        $jobs[$handleId]['options'] = $nonStringOptions;
+        unset($jobs[$handleId]['isGetRequest']);
+        $this->writeProperty($downloader, 'jobs', $jobs);
+
+        $downloader->tick();
+
+        self::assertCount(1, CurlMultiStubState::$addedHandles);
+        self::assertCount(1, $rejected);
+        self::assertInstanceOf(TransportException::class, $rejected[0]);
+        self::assertStringContainsString('curl error 55 while downloading https://example.org/non-string-method', $rejected[0]->getMessage());
+        self::assertSame([], $this->readProperty($downloader, 'jobs'));
+        self::assertSame([], $this->readDelayedJobs($downloader));
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testReferenceMutationOfMethodFromPostToGetDoesNotAllowRetry(): void
+    {
+        $this->enableCurlMultiStub();
+        CurlMultiStubState::$autoResult = 55;
+
+        $downloader = $this->createDownloader();
+        /** @var \ArrayObject<int, \Throwable> $rejected */
+        $rejected = new \ArrayObject();
+
+        $method = 'POST';
+        $options = ['http' => ['method' => &$method]];
+        $downloader->download(
+            static function (): void {
+                self::fail('Mutated POST request must not resolve');
+            },
+            static function (\Throwable $e) use ($rejected): void {
+                $rejected->append($e);
+            },
+            'example.org',
+            'https://example.org/ref-mutated',
+            $options
+        );
+
+        // Mutate the caller's referenced method after cURL options were configured
+        $method = 'GET';
+
+        $jobs = $this->readProperty($downloader, 'jobs');
+        self::assertIsArray($jobs);
+        $job = reset($jobs);
+        self::assertIsArray($job);
+        self::assertSame('POST', $job['options']['http']['method'], 'initDownload() must break caller references in $options[http]');
+        self::assertFalse($job['isGetRequest'], 'isGetRequest snapshot must remain false even after reference mutation');
+        self::assertSame(
+            ['retry' => false, 'delay' => null],
+            $this->decideRetry($job, $this->createResponse(503, []))
+        );
+
+        $downloader->tick();
+
+        self::assertCount(1, CurlMultiStubState::$addedHandles, 'POST mutated to GET via reference must not retry on CURLE_SEND_ERROR');
+        self::assertCount(1, $rejected);
+        self::assertInstanceOf(TransportException::class, $rejected[0]);
+        self::assertStringContainsString('curl error 55 while downloading https://example.org/ref-mutated', $rejected[0]->getMessage());
+        self::assertSame([], $this->readProperty($downloader, 'jobs'));
+        self::assertSame([], $this->readDelayedJobs($downloader));
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testReferenceMutationOfGetToPostOrBodyDoesNotMutateRetriedRequest(): void
+    {
+        $this->enableCurlMultiStub();
+
+        // 1. Mutating referenced method from GET -> POST and referenced content from null -> payload after download()
+        $downloader = $this->createDownloader();
+        $method = 'GET';
+        $content = null;
+        $options = ['http' => ['method' => &$method, 'content' => &$content]];
+        $downloader->download(
+            static function (): void {
+            },
+            static function (): void {
+            },
+            'example.org',
+            'https://example.org/ref-get-to-post',
+            $options
+        );
+
+        $method = 'POST';
+        $content = 'payload';
+
+        CurlMultiStubState::queueCompletion(CurlMultiStubState::$addedHandles[0], 55);
+        $downloader->tick();
+
+        self::assertCount(2, CurlMultiStubState::$addedHandles);
+        $jobs = $this->readProperty($downloader, 'jobs');
+        self::assertIsArray($jobs);
+        self::assertCount(1, $jobs);
+        $retryJob = reset($jobs);
+        self::assertIsArray($retryJob);
+        self::assertSame(1, $retryJob['attributes']['retries']);
+        self::assertSame('GET', $retryJob['options']['http']['method'], 'retried job must keep original GET method');
+        self::assertNull($retryJob['options']['http']['content'], 'retried job must keep original null content');
+        self::assertTrue($retryJob['isGetRequest']);
+        $downloader->abortRequest((int) $retryJob['curlHandle']);
+
+        // 2. Mutating outer referenced $options['http'] array after download()
+        $this->enableCurlMultiStub();
+        $downloader2 = $this->createDownloader();
+        $http = ['method' => 'GET'];
+        $outerOptions = ['http' => &$http];
+        $downloader2->download(
+            static function (): void {
+            },
+            static function (): void {
+            },
+            'example.org',
+            'https://example.org/ref-outer-http',
+            $outerOptions
+        );
+
+        $http = ['method' => 'POST', 'content' => 'payload'];
+
+        CurlMultiStubState::queueCompletion(CurlMultiStubState::$addedHandles[0], 55);
+        $downloader2->tick();
+
+        self::assertCount(2, CurlMultiStubState::$addedHandles);
+        $jobs2 = $this->readProperty($downloader2, 'jobs');
+        self::assertIsArray($jobs2);
+        self::assertCount(1, $jobs2);
+        $retryJob2 = reset($jobs2);
+        self::assertIsArray($retryJob2);
+        self::assertSame('GET', $retryJob2['options']['http']['method']);
+        self::assertArrayNotHasKey('content', $retryJob2['options']['http']);
+        self::assertTrue($retryJob2['isGetRequest']);
+        $downloader2->abortRequest((int) $retryJob2['curlHandle']);
+
+        // 3. Mutating null-valued outer referenced $options['http'] to POST + content after download() (errno 55 path)
+        $this->enableCurlMultiStub();
+        $downloader3 = $this->createDownloader();
+        $nullHttp = null;
+        $nullHttpOptions = ['http' => &$nullHttp];
+        $downloader3->download(
+            static function (): void {
+            },
+            static function (): void {
+            },
+            'example.org',
+            'https://example.org/ref-null-http-55',
+            $nullHttpOptions
+        );
+
+        $nullHttp = ['method' => 'POST', 'content' => 'payload'];
+
+        CurlMultiStubState::queueCompletion(CurlMultiStubState::$addedHandles[0], 55);
+        $downloader3->tick();
+
+        self::assertCount(2, CurlMultiStubState::$addedHandles);
+        $jobs3 = $this->readProperty($downloader3, 'jobs');
+        self::assertIsArray($jobs3);
+        self::assertCount(1, $jobs3);
+        $retryJob3 = reset($jobs3);
+        self::assertIsArray($retryJob3);
+        self::assertNull($retryJob3['options']['http'], 'errno 55 retry must not observe mutated POST/content on a detached null http reference');
+        self::assertTrue($retryJob3['isGetRequest']);
+        $downloader3->abortRequest((int) $retryJob3['curlHandle']);
+
+        // 4. Same null-valued outer referenced $options['http'] on HTTP 503 status-code retry path
+        $this->enableCurlMultiStub();
+        $downloader4 = $this->createDownloader();
+        $nullHttp503 = null;
+        $nullHttp503Options = ['http' => &$nullHttp503];
+        $downloader4->download(
+            static function (): void {
+            },
+            static function (): void {
+            },
+            'example.org',
+            'https://example.org/ref-null-http-503',
+            $nullHttp503Options
+        );
+
+        $nullHttp503 = ['method' => 'POST', 'content' => 'payload'];
+
+        $jobs4Before = $this->readProperty($downloader4, 'jobs');
+        self::assertIsArray($jobs4Before);
+        $job4 = reset($jobs4Before);
+        self::assertIsArray($job4);
+        self::assertNull($job4['options']['http']);
+        self::assertSame(['retry' => true, 'delay' => null], $this->decideRetry($job4, $this->createResponse(503, [])));
+        $downloader4->abortRequest((int) $job4['curlHandle']);
+
+        self::callPrivate($downloader4, 'restartJobWithDelay', $job4, $job4['url'], ['retries' => 1], null, 503);
+        $jobs4After = $this->readProperty($downloader4, 'jobs');
+        self::assertIsArray($jobs4After);
+        self::assertCount(1, $jobs4After);
+        $retryJob4 = reset($jobs4After);
+        self::assertIsArray($retryJob4);
+        self::assertNull($retryJob4['options']['http'], 'HTTP 503 retry must not observe mutated POST/content on a detached null http reference');
+        self::assertTrue($retryJob4['isGetRequest']);
+        $downloader4->abortRequest((int) $retryJob4['curlHandle']);
+    }
+
+    /**
+     * @dataProvider provideRetryableCurlErrors
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testCurlErrorRetryClosesHandlesBeforeImmediateAndDelayedRetries(int $errno): void
+    {
+        $this->enableCurlMultiStub();
+
+        $downloader = $this->createDownloader();
+        $targetFile = $this->createTempDir().'/retry-'.$errno.'.zip';
+
+        $downloader->download(
+            static function (): void {
+            },
+            static function (): void {
+            },
+            'example.org',
+            'https://example.org/retry-'.$errno.'.zip',
+            [],
+            $targetFile
+        );
+
+        $jobs = $this->readProperty($downloader, 'jobs');
+        self::assertIsArray($jobs);
+        self::assertCount(1, $jobs);
+        $firstJob = reset($jobs);
+        self::assertIsArray($firstJob);
+        $firstHeader = $firstJob['headerHandle'];
+        $firstBody = $firstJob['bodyHandle'];
+        self::assertTrue(is_resource($firstHeader));
+        self::assertTrue(is_resource($firstBody));
+
+        // 1st failure retries immediately (delay = 0.0)
+        CurlMultiStubState::queueCompletion(CurlMultiStubState::$addedHandles[0], $errno);
+        $downloader->tick();
+
+        self::assertFalse(is_resource($firstHeader), 'headerHandle must be closed before immediate retry');
+        self::assertFalse(is_resource($firstBody), 'bodyHandle must be closed before immediate retry');
+
+        $jobs = $this->readProperty($downloader, 'jobs');
+        self::assertIsArray($jobs);
+        self::assertCount(1, $jobs);
+        $secondJob = reset($jobs);
+        self::assertIsArray($secondJob);
+        self::assertSame(1, $secondJob['attributes']['retries']);
+        $secondHeader = $secondJob['headerHandle'];
+        $secondBody = $secondJob['bodyHandle'];
+        self::assertTrue(is_resource($secondHeader));
+        self::assertTrue(is_resource($secondBody));
+
+        // 2nd failure parks in delayedJobs (delay = 0.1s) with both handles already closed
+        CurlMultiStubState::queueCompletion(CurlMultiStubState::$addedHandles[1], $errno);
+        $downloader->tick();
+
+        self::assertSame([], $this->readProperty($downloader, 'jobs'));
+        $delayedJobs = $this->readDelayedJobs($downloader);
+        self::assertCount(1, $delayedJobs);
+        $parked = reset($delayedJobs);
+        self::assertIsArray($parked);
+        self::assertFalse(is_resource($secondHeader), 'headerHandle must be closed before parking in delayedJobs');
+        self::assertFalse(is_resource($secondBody), 'bodyHandle must be closed before parking in delayedJobs');
+        self::assertFalse(is_resource($parked['job']['headerHandle']));
+        self::assertFalse(is_resource($parked['job']['bodyHandle']));
+
+        $downloader->abortRequest((int) $parked['job']['curlHandle']);
+        self::assertSame([], $this->readDelayedJobs($downloader));
+        self::assertFileDoesNotExist($targetFile.'~');
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function provideRetryableCurlErrors(): iterable
+    {
+        yield 'CURLE_SEND_ERROR (55)' => [55];
+        yield 'CURLE_OPERATION_TIMEDOUT (28)' => [28];
+        yield 'CURLE_COULDNT_CONNECT (7)' => [7];
+    }
+
+    public function testRestartJobAndAbortRequestCloseHandlesBeforeUnlinkingPartialFile(): void
+    {
+        $wrapper = new class {
+            /** @var resource|null */
+            public $context;
+            /** @var callable|null */
+            public static $onUnlink;
+
+            public function unlink(string $path): bool
+            {
+                if (null !== self::$onUnlink) {
+                    (self::$onUnlink)($path);
+                }
+
+                return true;
+            }
+        };
+
+        $scheme = 'composer-test-unlink-'.bin2hex(random_bytes(4));
+        stream_wrapper_register($scheme, get_class($wrapper));
+
+        try {
+            // 1. restartJob() must close handles before unlinking filename~
+            $headerHandle = fopen('php://temp/maxmemory:32768', 'w+b');
+            $bodyHandle = fopen('php://temp/maxmemory:32768', 'w+b');
+            self::assertIsResource($headerHandle);
+            self::assertIsResource($bodyHandle);
+
+            /** @var \ArrayObject<string, mixed> $observed */
+            $observed = new \ArrayObject();
+            $wrapper::$onUnlink = static function (string $path) use ($headerHandle, $bodyHandle, $observed): void {
+                $observed['path'] = $path;
+                $observed['headerOpen'] = is_resource($headerHandle);
+                $observed['bodyOpen'] = is_resource($bodyHandle);
+            };
+
+            $downloader = $this->createDownloader();
+            $job = $this->createJob();
+            $job['filename'] = $scheme.'://restart.zip';
+            $job['headerHandle'] = $headerHandle;
+            $job['bodyHandle'] = $bodyHandle;
+            $job['options'] = ['prevent_url_access_callable' => static function (): bool {
+                return true;
+            }];
+
+            try {
+                self::callPrivate($downloader, 'restartJob', $job, $job['url'], ['retries' => 1]);
+                self::fail('Expected prevent_url_access_callable to stop initDownload after unlink');
+            } catch (TransportException $e) {
+                self::assertStringContainsString('is blocked', $e->getMessage());
+            }
+
+            self::assertSame($scheme.'://restart.zip~', $observed['path']);
+            self::assertFalse($observed['headerOpen'], 'headerHandle must be closed before restartJob() unlinks filename~');
+            self::assertFalse($observed['bodyOpen'], 'bodyHandle must be closed before restartJob() unlinks filename~');
+
+            // 2. abortRequest() on a delayed job must close any open handles before unlinking filename~
+            $delayedHeader = fopen('php://temp/maxmemory:32768', 'w+b');
+            $delayedBody = fopen('php://temp/maxmemory:32768', 'w+b');
+            self::assertIsResource($delayedHeader);
+            self::assertIsResource($delayedBody);
+
+            /** @var \ArrayObject<string, mixed> $observed2 */
+            $observed2 = new \ArrayObject();
+            $wrapper::$onUnlink = static function (string $path) use ($delayedHeader, $delayedBody, $observed2): void {
+                $observed2['path'] = $path;
+                $observed2['headerOpen'] = is_resource($delayedHeader);
+                $observed2['bodyOpen'] = is_resource($delayedBody);
+            };
+
+            $delayedJob = $this->createJob(1);
+            $delayedJob['filename'] = $scheme.'://aborted.zip';
+            $delayedJob['headerHandle'] = $delayedHeader;
+            $delayedJob['bodyHandle'] = $delayedBody;
+            $this->writeProperty($downloader, 'delayedJobs', [
+                ['job' => $delayedJob, 'url' => $delayedJob['url'], 'attributes' => ['retries' => 2], 'at' => microtime(true) + 30.0],
+            ]);
+
+            $downloader->abortRequest((int) $delayedJob['curlHandle']);
+
+            self::assertSame($scheme.'://aborted.zip~', $observed2['path']);
+            self::assertFalse($observed2['headerOpen'], 'headerHandle must be closed before abortRequest() unlinks filename~');
+            self::assertFalse($observed2['bodyOpen'], 'bodyHandle must be closed before abortRequest() unlinks filename~');
+            self::assertSame([], $this->readDelayedJobs($downloader));
+        } finally {
+            stream_wrapper_unregister($scheme);
+            $wrapper::$onUnlink = null;
+            if (isset($headerHandle) && is_resource($headerHandle)) {
+                fclose($headerHandle);
+            }
+            if (isset($bodyHandle) && is_resource($bodyHandle)) {
+                fclose($bodyHandle);
+            }
+            if (isset($delayedHeader) && is_resource($delayedHeader)) {
+                fclose($delayedHeader);
+            }
+            if (isset($delayedBody) && is_resource($delayedBody)) {
+                fclose($delayedBody);
+            }
+        }
+    }
+
+    public function testAbortRequestOnDelayedJobClosesHandlesEvenIfFirstCloseThrowsAndUnlinksFile(): void
+    {
+        $throwingWrapper = new class {
+            /** @var resource|null */
+            public $context;
+
+            public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
+            {
+                return true;
+            }
+
+            public function stream_close(): void
+            {
+                throw new \RuntimeException('header close failed');
+            }
+        };
+        $scheme = 'composer-test-close-fail-'.bin2hex(random_bytes(4));
+        stream_wrapper_register($scheme, get_class($throwingWrapper));
+
+        try {
+            $targetFile = $this->createTempDir().'/delayed-abort.zip';
+            $headerHandle = fopen($scheme.'://headers', 'rb');
+            $bodyHandle = fopen($targetFile.'~', 'w+b');
+            self::assertIsResource($headerHandle);
+            self::assertIsResource($bodyHandle);
+
+            $downloader = $this->createDownloader();
+            $job = $this->createJob(1);
+            $job['filename'] = $targetFile;
+            $job['headerHandle'] = $headerHandle;
+            $job['bodyHandle'] = $bodyHandle;
+            $this->writeProperty($downloader, 'delayedJobs', [
+                ['job' => $job, 'url' => $job['url'], 'attributes' => ['retries' => 2], 'at' => microtime(true) + 30.0],
+            ]);
+
+            $downloader->abortRequest((int) $job['curlHandle']);
+
+            self::assertFalse(is_resource($bodyHandle), 'bodyHandle must still be closed even when headerHandle::stream_close() throws');
+            self::assertFileDoesNotExist($targetFile.'~');
+            self::assertSame([], $this->readDelayedJobs($downloader));
+        } finally {
+            stream_wrapper_unregister($scheme);
+            if (isset($bodyHandle) && is_resource($bodyHandle)) {
+                fclose($bodyHandle);
+            }
+        }
+    }
+
+    public function testInitDownloadFopenFailureClosesHeaderRestoresErrorHandlerAndDoesNotUnlink(): void
+    {
+        $wrapper = new class {
+            /** @var resource|null */
+            public $context;
+            /** @var bool */
+            public static $throwOnOpen = false;
+            /** @var bool */
+            public static $unlinked = false;
+
+            public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
+            {
+                if (self::$throwOnOpen) {
+                    throw new \RuntimeException('fopen threw');
+                }
+                trigger_error('Permission denied', E_USER_WARNING);
+
+                return false;
+            }
+
+            public function unlink(string $path): bool
+            {
+                self::$unlinked = true;
+
+                return true;
+            }
+        };
+        $scheme = 'composer-test-fopen-fail-'.bin2hex(random_bytes(4));
+        stream_wrapper_register($scheme, get_class($wrapper));
+
+        /** @var \ArrayObject<int, string> $sentinelHits */
+        $sentinelHits = new \ArrayObject();
+        set_error_handler(static function (int $code, string $msg) use ($sentinelHits): bool {
+            $sentinelHits->append($msg);
+
+            return true;
+        });
+
+        try {
+            $downloader = $this->createDownloader();
+
+            // 1. fopen() returning false: must throw TransportException, close headerHandle, restore error handler, and NOT unlink target~
+            $wrapper::$throwOnOpen = false;
+            $wrapper::$unlinked = false;
+            $streamsBefore = count(get_resources('stream'));
+            try {
+                $downloader->download(
+                    static function (): void {
+                    },
+                    static function (): void {
+                    },
+                    'example.org',
+                    'https://example.org/unwritable.zip',
+                    [],
+                    $scheme.'://unwritable'
+                );
+                self::fail('Expected TransportException when fopen() returns false');
+            } catch (TransportException $e) {
+                self::assertStringContainsString('Permission denied', $e->getMessage());
+            }
+
+            trigger_error('sentinel-1', E_USER_NOTICE);
+            self::assertSame(['sentinel-1'], $sentinelHits->getArrayCopy());
+            self::assertSame($streamsBefore, count(get_resources('stream')), 'headerHandle must be closed when fopen() returns false');
+            self::assertFalse($wrapper::$unlinked, 'pre-existing unwritable filename~ must not be unlinked when fopen() failed');
+            self::assertSame([], $this->readProperty($downloader, 'jobs'));
+
+            // 2. fopen() throwing exception: must restore error handler, close headerHandle, and NOT unlink target~
+            $wrapper::$throwOnOpen = true;
+            $wrapper::$unlinked = false;
+            $streamsBefore2 = count(get_resources('stream'));
+            try {
+                $downloader->download(
+                    static function (): void {
+                    },
+                    static function (): void {
+                    },
+                    'example.org',
+                    'https://example.org/throwing-fopen.zip',
+                    [],
+                    $scheme.'://throwing'
+                );
+                self::fail('Expected RuntimeException when stream_open() throws');
+            } catch (\RuntimeException $e) {
+                self::assertSame('fopen threw', $e->getMessage());
+            }
+
+            trigger_error('sentinel-2', E_USER_NOTICE);
+            self::assertSame(['sentinel-1', 'sentinel-2'], $sentinelHits->getArrayCopy());
+            self::assertSame($streamsBefore2, count(get_resources('stream')), 'headerHandle must be closed when fopen() throws');
+            self::assertFalse($wrapper::$unlinked, 'filename~ must not be unlinked when fopen() threw before succeeding');
+            self::assertSame([], $this->readProperty($downloader, 'jobs'));
+        } finally {
+            restore_error_handler();
+            stream_wrapper_unregister($scheme);
+            $wrapper::$throwOnOpen = false;
+            $wrapper::$unlinked = false;
+        }
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testInitDownloadFailureAfterFopenClosesBothHandlesAndUnlinksPartialFile(): void
+    {
+        $this->enableCurlMultiStub();
+
+        $wrapper = new class {
+            /** @var resource|null */
+            public $context;
+            /** @var list<string> */
+            public static $events = [];
+            /** @var int|null */
+            private static $streamsAtUnlink = null;
+            /** @var bool */
+            public static $throwOnUnlink = false;
+            /** @var string */
+            private $path = '';
+            /** @var resource|null */
+            private $backing = null;
+
+            public static function reset(): void
+            {
+                self::$events = [];
+                self::$streamsAtUnlink = null;
+                self::$throwOnUnlink = false;
+            }
+
+            public static function getStreamsAtUnlink(): ?int
+            {
+                return self::$streamsAtUnlink;
+            }
+
+            public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
+            {
+                $backing = tmpfile();
+                if (false === $backing) {
+                    return false;
+                }
+                $this->backing = $backing;
+                $this->path = $path;
+                self::$events[] = 'open:'.$path;
+
+                return true;
+            }
+
+            /**
+             * Windows ext/curl requires stream_cast(STREAM_CAST_AS_STREAM) for CURLOPT_FILE
+             *
+             * @return resource|false
+             */
+            public function stream_cast(int $castAs)
+            {
+                return is_resource($this->backing) ? $this->backing : false;
+            }
+
+            public function stream_close(): void
+            {
+                if (is_resource($this->backing)) {
+                    fclose($this->backing);
+                    $this->backing = null;
+                }
+                self::$events[] = 'close:'.$this->path;
+            }
+
+            public function unlink(string $path): bool
+            {
+                self::$events[] = 'unlink:'.$path;
+                self::$streamsAtUnlink = count(get_resources('stream'));
+                if (self::$throwOnUnlink) {
+                    throw new \Error('unlink fatal');
+                }
+
+                return true;
+            }
+        };
+        $scheme = 'composer-test-post-fopen-'.bin2hex(random_bytes(4));
+        stream_wrapper_register($scheme, get_class($wrapper));
+
+        try {
+            // 1. Failure in curl_multi_add_handle() after fopen() succeeds
+            $wrapper::reset();
+            CurlMultiStubState::$addHandleResult = CURLM_INTERNAL_ERROR;
+            $downloader = $this->createDownloader();
+            $targetFile = $scheme.'://multi-add-fail.zip';
+            $streamsBefore = count(get_resources('stream'));
+
+            try {
+                $downloader->download(
+                    static function (): void {
+                    },
+                    static function (): void {
+                    },
+                    'example.org',
+                    'https://example.org/multi-add-fail.zip',
+                    [],
+                    $targetFile
+                );
+                self::fail('Expected RuntimeException when curl_multi_add_handle() fails');
+            } catch (\RuntimeException $e) {
+                self::assertStringContainsString('CURLM_INTERNAL_ERROR', $e->getMessage());
+            }
+
+            self::assertSame(
+                ['open:'.$targetFile.'~', 'close:'.$targetFile.'~', 'unlink:'.$targetFile.'~'],
+                $wrapper::$events,
+                'bodyHandle must be closed before unlinking filename~ on curl_multi_add_handle failure'
+            );
+            self::assertSame($streamsBefore, $wrapper::getStreamsAtUnlink(), 'both headerHandle and bodyHandle must be closed before unlink() runs');
+            self::assertSame($streamsBefore, count(get_resources('stream')));
+            self::assertSame([], $this->readProperty($downloader, 'jobs'));
+
+            // 2. Failure in IOInterface::writeError() after $this->jobs[$id] was registered
+            $wrapper::reset();
+            CurlMultiStubState::$addHandleResult = null;
+            $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+            $io->expects(self::once())
+                ->method('writeError')
+                ->willThrowException(new \RuntimeException('io write failed'));
+
+            $downloader2 = $this->createDownloader($io);
+            $targetFile2 = $scheme.'://io-fail.zip';
+            $streamsBefore2 = count(get_resources('stream'));
+
+            try {
+                $downloader2->download(
+                    static function (): void {
+                    },
+                    static function (): void {
+                    },
+                    'example.org',
+                    'https://example.org/io-fail.zip',
+                    [],
+                    $targetFile2
+                );
+                self::fail('Expected RuntimeException from IOInterface::writeError()');
+            } catch (\RuntimeException $e) {
+                self::assertSame('io write failed', $e->getMessage());
+            }
+
+            self::assertSame(
+                ['open:'.$targetFile2.'~', 'close:'.$targetFile2.'~', 'unlink:'.$targetFile2.'~'],
+                $wrapper::$events,
+                'bodyHandle must be closed before unlinking filename~ on IO failure'
+            );
+            self::assertSame($streamsBefore2, $wrapper::getStreamsAtUnlink(), 'both headerHandle and bodyHandle must be closed before unlink() runs');
+            self::assertSame($streamsBefore2, count(get_resources('stream')));
+            self::assertSame([], $this->readProperty($downloader2, 'jobs'));
+
+            // 3. Throwing unlink() during rollback must not mask the original setup exception
+            $wrapper::reset();
+            $wrapper::$throwOnUnlink = true;
+            CurlMultiStubState::$addHandleResult = CURLM_INTERNAL_ERROR;
+            $downloader3 = $this->createDownloader();
+            $targetFile3 = $scheme.'://unlink-throw.zip';
+            $streamsBefore3 = count(get_resources('stream'));
+
+            try {
+                $downloader3->download(
+                    static function (): void {
+                    },
+                    static function (): void {
+                    },
+                    'example.org',
+                    'https://example.org/unlink-throw.zip',
+                    [],
+                    $targetFile3
+                );
+                self::fail('Expected original RuntimeException when unlink() throws during rollback');
+            } catch (\RuntimeException $e) {
+                self::assertStringContainsString('CURLM_INTERNAL_ERROR', $e->getMessage());
+            }
+
+            self::assertSame(
+                ['open:'.$targetFile3.'~', 'close:'.$targetFile3.'~', 'unlink:'.$targetFile3.'~'],
+                $wrapper::$events
+            );
+            self::assertSame($streamsBefore3, $wrapper::getStreamsAtUnlink());
+            self::assertSame($streamsBefore3, count(get_resources('stream')));
+            self::assertSame([], $this->readProperty($downloader3, 'jobs'));
+        } finally {
+            stream_wrapper_unregister($scheme);
+            $wrapper::reset();
+        }
+    }
+
+    public function testRestartDueJobsSkipsLaterDelayedJobAbortedByEarlierCallback(): void
+    {
+        $downloader = $this->createDownloader();
+        /** @var \ArrayObject<int, \Throwable> $rejected */
+        $rejected = new \ArrayObject();
+
+        $job2 = $this->createJob(1, 'other.org');
+        $job1 = $this->createJob(1, 'example.org');
+        $job1['options'] = ['prevent_url_access_callable' => static function (): bool {
+            return true;
+        }];
+        $job1['reject'] = static function (\Throwable $e) use ($downloader, $job2, $rejected): void {
+            $rejected->append($e);
+            $downloader->abortRequest((int) $job2['curlHandle']);
+        };
+
+        $this->scheduleRetry($downloader, $job1, 1.0);
+        $this->scheduleRetry($downloader, $job2, 1.0);
+        $this->letWaitsRunOut($downloader);
+
+        self::callPrivate($downloader, 'restartDueJobs');
+
+        self::assertCount(1, $rejected);
+        self::assertSame([], $this->readProperty($downloader, 'jobs'), 'a due retry canceled by an earlier callback in the same loop must not be restarted');
+        self::assertSame([], $this->readDelayedJobs($downloader));
+    }
+
+    /**
      * @param list<string> $headers
      */
     private function createResponse(int $statusCode, array $headers): Response
@@ -803,6 +1728,21 @@ class CurlDownloaderTest extends TestCase
             $property->setAccessible(true);
         }
         $property->setValue($downloader, $value);
+    }
+
+    private function createTempDir(): string
+    {
+        $dir = self::getUniqueTmpDirectory();
+        $this->tempDirs[] = $dir;
+
+        return $dir;
+    }
+
+    private function enableCurlMultiStub(): void
+    {
+        require_once __DIR__.'/../../Fixtures/Util/Http/curl_multi_stub.php';
+        CurlMultiStubState::reset();
+        CurlMultiStubState::$enabled = true;
     }
 
     /**
