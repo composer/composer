@@ -1083,7 +1083,112 @@ class DefaultPolicyTest extends TestCase
         self::assertCount(4, $advancers);
     }
 
-    public function testTier2SweepDestructorReentrancyPreservesCircularListInvariants(): void
+    private static function createGcTriggerPolicy(callable $onDestruct, int $offset, bool $collectFirst): DefaultPolicy
+    {
+        return new class($onDestruct, $offset, $collectFirst) extends DefaultPolicy {
+            /** @var callable */
+            private $onDestruct;
+            /** @var int */
+            private $offset;
+            /** @var bool */
+            private $collectFirst;
+
+            public function __construct(callable $onDestruct, int $offset, bool $collectFirst)
+            {
+                parent::__construct();
+                $this->onDestruct = $onDestruct;
+                $this->offset = $offset;
+                $this->collectFirst = $collectFirst;
+            }
+
+            protected function pruneRemoteAliases(Pool $pool, array $literals): array
+            {
+                $res = parent::pruneRemoteAliases($pool, $literals);
+
+                if (!\function_exists('gc_status')) {
+                    return $res;
+                }
+
+                if ($this->collectFirst) {
+                    \gc_collect_cycles();
+                }
+                $c1 = new class($this->onDestruct) {
+                    /** @var \stdClass|null */
+                    public $other = null;
+                    /** @var callable */
+                    private $cb;
+
+                    public function __construct(callable $cb)
+                    {
+                        $this->cb = $cb;
+                    }
+
+                    public function __destruct()
+                    {
+                        ($this->cb)();
+                    }
+                };
+                $c2 = new \stdClass();
+                $c1->other = $c2;
+                $c2->other = $c1;
+                unset($c1, $c2);
+
+                $status = \gc_status();
+                $target = $status['threshold'] - $this->offset;
+                for ($k = 0; $k < 20000 && \gc_status()['roots'] < $target; $k++) {
+                    $x = new \stdClass();
+                    $y = new \stdClass();
+                    $x->y = $y;
+                    $y->x = $x;
+                    unset($x, $y);
+                }
+
+                return $res;
+            }
+        };
+    }
+
+    private static function assertWeakCacheRingIsConsistent(): void
+    {
+        $cacheProperty = new \ReflectionProperty(DefaultPolicy::class, 'weakRefCaches');
+        $cursorProperty = new \ReflectionProperty(DefaultPolicy::class, 'weakRefSweepCursor');
+        if (\PHP_VERSION_ID < 80100) {
+            $cacheProperty->setAccessible(true);
+            $cursorProperty->setAccessible(true);
+        }
+        /** @var array<int, array{owner: object, pool: object, prev: int, next: int}> $entries */
+        $entries = $cacheProperty->getValue();
+        $cursor = $cursorProperty->getValue();
+        self::assertIsInt($cursor);
+        $visited = [];
+        $id = $cursor;
+        do {
+            self::assertArrayHasKey($id, $entries);
+            self::assertArrayNotHasKey($id, $visited);
+            $visited[$id] = true;
+            $next = $entries[$id]['next'];
+            self::assertArrayHasKey($next, $entries);
+            self::assertSame($id, $entries[$next]['prev']);
+            $id = $next;
+        } while ($id !== $cursor);
+        self::assertCount(count($entries), $visited);
+    }
+
+    private static function assertUnusedPoolCacheIsReclaimed(Pool $pool): void
+    {
+        $idlePolicy = new DefaultPolicy();
+        $temporaryPool = clone $pool;
+        self::assertSame([2], $idlePolicy->selectPreferredPackages($temporaryPool, [1, 2], 'idle/payload'));
+        self::assertStringContainsString('idle/payload', serialize($idlePolicy));
+        unset($temporaryPool);
+
+        for ($i = 0; $i < 8; $i++) {
+            (new DefaultPolicy())->selectPreferredPackages($pool, [1, 2]);
+        }
+        self::assertStringNotContainsString('idle/payload', serialize($idlePolicy));
+    }
+
+    public function testReentrantCacheWritePreservesLiveEntriesAndReclaimsDeadPools(): void
     {
         if (!self::supportsWeakReferences() || self::supportsWeakMap() || !\function_exists('gc_status')) {
             $this->markTestSkipped('Tier 2 sweep reentrancy test runs when WeakReference and gc_status() are enabled and WeakMap is unavailable.');
@@ -1103,76 +1208,12 @@ class DefaultPolicyTest extends TestCase
             }
         };
 
-        $createTriggerPolicy = static function (int $offset) use ($onDestruct): DefaultPolicy {
-            return new class($onDestruct, $offset) extends DefaultPolicy {
-                /** @var callable */
-                private $onDestruct;
-                /** @var int */
-                private $offset;
-
-                public function __construct(callable $onDestruct, int $offset)
-                {
-                    parent::__construct();
-                    $this->onDestruct = $onDestruct;
-                    $this->offset = $offset;
-                }
-
-                protected function pruneRemoteAliases(Pool $pool, array $literals): array
-                {
-                    $res = parent::pruneRemoteAliases($pool, $literals);
-
-                    if (!\function_exists('gc_status')) {
-                        return $res;
-                    }
-
-                    $c1 = new class($this->onDestruct) {
-                        /** @var \stdClass|null */
-                        public $other = null;
-                        /** @var callable */
-                        private $cb;
-
-                        public function __construct(callable $cb)
-                        {
-                            $this->cb = $cb;
-                        }
-
-                        public function __destruct()
-                        {
-                            ($this->cb)();
-                        }
-                    };
-                    $c2 = new \stdClass();
-                    $c1->other = $c2;
-                    $c2->other = $c1;
-                    unset($c1, $c2);
-
-                    $status = \gc_status();
-                    $target = $status['threshold'] - $this->offset;
-                    for ($k = 0; $k < 20000 && \gc_status()['roots'] < $target; $k++) {
-                        $x = new \stdClass();
-                        $y = new \stdClass();
-                        $x->y = $y;
-                        $y->x = $x;
-                        unset($x, $y);
-                    }
-
-                    return $res;
-                }
-            };
-        };
-
-        $cachesProp = new \ReflectionProperty(DefaultPolicy::class, 'weakRefCaches');
-        $cursorProp = new \ReflectionProperty(DefaultPolicy::class, 'weakRefSweepCursor');
-        if (\PHP_VERSION_ID < 80100) {
-            $cachesProp->setAccessible(true);
-            $cursorProp->setAccessible(true);
-        }
-
         $gcWasEnabled = \gc_enabled();
         \gc_enable();
 
         try {
-            // Test offsets 1..4 so cyclic GC triggers directly during sweep unlink
+            $live = new NestedSelectionPolicy();
+            self::assertSame([2], $live->selectPreferredPackages($pool, [1, 2]));
             for ($offset = 1; $offset <= 4; $offset++) {
                 \gc_collect_cycles();
                 $dead1 = new DefaultPolicy();
@@ -1182,29 +1223,20 @@ class DefaultPolicyTest extends TestCase
                 unset($dead1, $dead2);
 
                 $state->reentrantPolicy = new DefaultPolicy();
-                $triggerPolicy = $createTriggerPolicy($offset);
+                $triggerPolicy = self::createGcTriggerPolicy($onDestruct, $offset, false);
 
                 self::assertSame([2], $triggerPolicy->selectPreferredPackages($pool, [1, 2]));
+                self::assertWeakCacheRingIsConsistent();
 
-                // Verify circular doubly-linked list invariants after GC reentrancy
-                /** @var array<int, array{owner: object, pool: object, prev: int, next: int}> $entries */
-                $entries = $cachesProp->getValue();
-                $cursor = $cursorProp->getValue();
-                self::assertNotEmpty($entries);
-                self::assertIsInt($cursor);
-                self::assertArrayHasKey($cursor, $entries);
-                foreach ($entries as $id => $record) {
-                    self::assertArrayHasKey($record['prev'], $entries);
-                    self::assertArrayHasKey($record['next'], $entries);
-                    self::assertSame($id, $entries[$record['prev']]['next']);
-                    self::assertSame($id, $entries[$record['next']]['prev']);
-                }
+                self::assertSame([2], $live->selectPreferredPackages($pool, [2, 1]));
+                self::assertCount(1, $live->groupedPools);
 
                 $state->reentrantPolicy = null;
                 unset($triggerPolicy);
             }
 
             self::assertGreaterThan(0, $state->reentered);
+            self::assertUnusedPoolCacheIsReclaimed($pool);
         } finally {
             if (!$gcWasEnabled) {
                 \gc_disable();
@@ -1212,7 +1244,7 @@ class DefaultPolicyTest extends TestCase
         }
     }
 
-    public function testTier2SweepGetReentrancyUnlinkingInspectedNodePreservesInvariants(): void
+    public function testReentrantPoolSwitchCanDiscardOrReplaceTheInspectedEntry(): void
     {
         if (!self::supportsWeakReferences() || self::supportsWeakMap() || !\function_exists('gc_status')) {
             $this->markTestSkipped('Tier 2 sweep ->get() reentrancy test runs when WeakReference and gc_status() are enabled and WeakMap is unavailable.');
@@ -1245,86 +1277,6 @@ class DefaultPolicyTest extends TestCase
             };
         };
 
-        $createTriggerPolicy = static function (callable $cb, int $offset): DefaultPolicy {
-            return new class($cb, $offset) extends DefaultPolicy {
-                /** @var callable */
-                private $cb;
-                /** @var int */
-                private $offset;
-
-                public function __construct(callable $cb, int $offset)
-                {
-                    parent::__construct();
-                    $this->cb = $cb;
-                    $this->offset = $offset;
-                }
-
-                protected function pruneRemoteAliases(Pool $pool, array $literals): array
-                {
-                    $res = parent::pruneRemoteAliases($pool, $literals);
-                    if (!\function_exists('gc_status')) {
-                        return $res;
-                    }
-
-                    \gc_collect_cycles();
-                    $c1 = new class($this->cb) {
-                        /** @var \stdClass|null */
-                        public $other = null;
-                        /** @var callable */
-                        private $cb;
-
-                        public function __construct(callable $cb)
-                        {
-                            $this->cb = $cb;
-                        }
-
-                        public function __destruct()
-                        {
-                            ($this->cb)();
-                        }
-                    };
-                    $c2 = new \stdClass();
-                    $c1->other = $c2;
-                    $c2->other = $c1;
-                    unset($c1, $c2);
-
-                    $status = \gc_status();
-                    $target = $status['threshold'] - $this->offset;
-                    for ($k = 0; $k < 20000 && \gc_status()['roots'] < $target; $k++) {
-                        $x = new \stdClass();
-                        $y = new \stdClass();
-                        $x->y = $y;
-                        $y->x = $x;
-                        unset($x, $y);
-                    }
-
-                    return $res;
-                }
-            };
-        };
-
-        $cachesProp = new \ReflectionProperty(DefaultPolicy::class, 'weakRefCaches');
-        $cursorProp = new \ReflectionProperty(DefaultPolicy::class, 'weakRefSweepCursor');
-        if (\PHP_VERSION_ID < 80100) {
-            $cachesProp->setAccessible(true);
-            $cursorProp->setAccessible(true);
-        }
-
-        $assertCircularInvariants = static function () use ($cachesProp, $cursorProp): void {
-            /** @var array<int, array{owner: object, pool: object, prev: int, next: int}> $entries */
-            $entries = $cachesProp->getValue();
-            $cursor = $cursorProp->getValue();
-            self::assertNotEmpty($entries);
-            self::assertIsInt($cursor);
-            self::assertArrayHasKey($cursor, $entries);
-            foreach ($entries as $id => $record) {
-                self::assertArrayHasKey($record['prev'], $entries);
-                self::assertArrayHasKey($record['next'], $entries);
-                self::assertSame($id, $entries[$record['prev']]['next']);
-                self::assertSame($id, $entries[$record['next']]['prev']);
-            }
-        };
-
         $gcWasEnabled = \gc_enabled();
         \gc_enable();
 
@@ -1332,10 +1284,9 @@ class DefaultPolicyTest extends TestCase
             $reenteredUnlink = 0;
             $reenteredReplace = 0;
 
-            // Offsets 5..10 sweep across usort cleanup, ->get() on owner/pool, and sweep unlink
             for ($offset = 5; $offset <= 10; $offset++) {
-                // Case A: destructor unlinks policyB (currently the next node in the sweep) without re-inserting
-                $policyLive = new DefaultPolicy();
+                // The failed nested selection discards the dead pool without publishing a replacement.
+                $policyLive = new NestedSelectionPolicy();
                 self::assertSame([2], $policyLive->selectPreferredPackages($poolForLive, [1, 2]));
 
                 $policyB = $createFailingPolicyB();
@@ -1352,13 +1303,15 @@ class DefaultPolicyTest extends TestCase
                     }
                 };
 
-                $tpA = $createTriggerPolicy($cbA, $offset);
+                $tpA = self::createGcTriggerPolicy($cbA, $offset, true);
                 self::assertSame([2], $tpA->selectPreferredPackages($poolTrigger, [1, 2]));
-                $assertCircularInvariants();
+                self::assertWeakCacheRingIsConsistent();
+                self::assertSame([2], $policyLive->selectPreferredPackages($poolForLive, [2, 1]));
+                self::assertCount(1, $policyLive->groupedPools);
                 unset($tpA, $policyB, $policyLive);
 
-                // Case B: destructor replaces policyB's dead entry with a fresh live pool entry during sweep
-                $policyLive2 = new DefaultPolicy();
+                // The successful nested selection publishes a new pool that the outer sweep must retain.
+                $policyLive2 = new NestedSelectionPolicy();
                 self::assertSame([2], $policyLive2->selectPreferredPackages($poolForLive, [1, 2]));
 
                 $policyB2 = new class() extends DefaultPolicy {
@@ -1381,12 +1334,14 @@ class DefaultPolicyTest extends TestCase
                     self::assertSame([1], $policyB2->selectPreferredPackages($nextPoolB, [1, 2]));
                 };
 
-                $tpB = $createTriggerPolicy($cbB, $offset);
+                $callsBeforeTrigger = $reenteredReplace;
+                $tpB = self::createGcTriggerPolicy($cbB, $offset, true);
                 self::assertSame([2], $tpB->selectPreferredPackages($poolTrigger, [1, 2]));
-                $assertCircularInvariants();
+                self::assertWeakCacheRingIsConsistent();
+                self::assertSame([2], $policyLive2->selectPreferredPackages($poolForLive, [2, 1]));
+                self::assertCount(1, $policyLive2->groupedPools);
 
-                if ($policyB2->groupCalls === 2) {
-                    // Outer sweep must not have wiped policyB2's brand-new nextPoolB cache
+                if ($reenteredReplace > $callsBeforeTrigger) {
                     self::assertSame([1], $policyB2->selectPreferredPackages($nextPoolB, [2, 1]));
                     self::assertSame(2, $policyB2->groupCalls);
                 }
@@ -1395,6 +1350,7 @@ class DefaultPolicyTest extends TestCase
 
             self::assertGreaterThan(0, $reenteredUnlink);
             self::assertGreaterThan(0, $reenteredReplace);
+            self::assertUnusedPoolCacheIsReclaimed($poolTrigger);
         } finally {
             if (!$gcWasEnabled) {
                 \gc_disable();
@@ -1956,190 +1912,32 @@ class DefaultPolicyTest extends TestCase
             $this->markTestSkipped('Current PHP runtime does not support disable_classes.');
         }
 
-        $autoload = \dirname(__DIR__, 4) . '/vendor/autoload.php';
-        $script = <<<'PHP'
-set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
-    throw new \ErrorException($message, 0, $severity, $file, $line);
-});
-
-require $argv[1];
-
-use Composer\DependencyResolver\DefaultPolicy;
-use Composer\DependencyResolver\Pool;
-use Composer\Package\Package;
-
-$disabledList = array_filter(array_map('trim', explode(',', $argv[2])));
-$expectCacheHit = \PHP_VERSION_ID >= 70400 && !in_array('WeakReference', $disabledList, true);
-
-$policy = new class() extends DefaultPolicy {
-    public $groupCalls = 0;
-    protected function groupLiteralsByName(Pool $pool, array $literals): array
-    {
-        $this->groupCalls++;
-        return parent::groupLiteralsByName($pool, $literals);
-    }
-};
-
-$destroyed = false;
-$pool1 = new class([new Package('a/pkg', '1.0.0.0', '1.0.0'), new Package('a/pkg', '2.0.0.0', '2.0.0')], $destroyed) extends Pool {
-    private $flag;
-    public function __construct(array $pkgs, bool &$destroyed)
-    {
-        parent::__construct($pkgs);
-        $this->flag = &$destroyed;
-    }
-    public function __destruct()
-    {
-        $this->flag = true;
-    }
-};
-
-if ($policy->selectPreferredPackages($pool1, [1, 2]) !== [2]) {
-    fwrite(STDERR, "pool1 initial selection failed\n");
-    exit(1);
-}
-if ($policy->selectPreferredPackages($pool1, [2, 1]) !== [2]) {
-    fwrite(STDERR, "pool1 repeated selection failed\n");
-    exit(2);
-}
-$expectedCalls = $expectCacheHit ? 1 : 2;
-if ($policy->groupCalls !== $expectedCalls) {
-    fwrite(STDERR, "unexpected groupCalls: {$policy->groupCalls} vs {$expectedCalls}\n");
-    exit(3);
-}
-
-unset($pool1);
-if (!$destroyed) {
-    fwrite(STDERR, "pool1 was not released immediately\n");
-    exit(4);
-}
-
-$pool2 = new Pool([new Package('a/pkg', '2.0.0.0', '2.0.0'), new Package('a/pkg', '1.0.0.0', '1.0.0')]);
-if ($policy->selectPreferredPackages($pool2, [1, 2]) !== [1]) {
-    fwrite(STDERR, "pool2 selection failed\n");
-    exit(5);
-}
-
-$plain = new DefaultPolicy(false, true);
-if ($plain->selectPreferredPackages($pool2, [1, 2]) !== [2]) {
-    fwrite(STDERR, "plain policy failed\n");
-    exit(6);
-}
-$restored = unserialize(serialize($plain), ['allowed_classes' => [DefaultPolicy::class]]);
-if (!$restored instanceof DefaultPolicy || $restored->selectPreferredPackages($pool2, [1, 2]) !== [2]) {
-    fwrite(STDERR, "serialized plain policy failed\n");
-    exit(7);
-}
-
-echo "OK\n";
-PHP;
-
-        $process = new Process([PHP_BINARY, '-ddisable_classes=' . $disabledClasses, '-r', $script, '--', $autoload, $disabledClasses]);
-        $process->run();
-
-        self::assertSame(0, $process->getExitCode(), 'Subprocess failed: ' . $process->getErrorOutput() . $process->getOutput());
-        self::assertSame('', trim($process->getErrorOutput()));
-        self::assertSame('OK', trim($process->getOutput()));
+        $this->assertPolicyWorksWithDisabled('disable_classes', $disabledClasses);
     }
 
     public function testDisableFunctionsGetClassMethodsSubprocess(): void
     {
-        $autoload = \dirname(__DIR__, 4) . '/vendor/autoload.php';
-        $script = <<<'PHP'
-set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
-    throw new \ErrorException($message, 0, $severity, $file, $line);
-});
-
-require $argv[1];
-
-use Composer\DependencyResolver\DefaultPolicy;
-use Composer\DependencyResolver\Pool;
-use Composer\Package\Package;
-
-$policy = new class() extends DefaultPolicy {
-    public $groupCalls = 0;
-    protected function groupLiteralsByName(Pool $pool, array $literals): array
-    {
-        $this->groupCalls++;
-        return parent::groupLiteralsByName($pool, $literals);
-    }
-};
-
-$pool = new Pool([new Package('a/pkg', '1.0.0.0', '1.0.0'), new Package('a/pkg', '2.0.0.0', '2.0.0')]);
-if ($policy->selectPreferredPackages($pool, [1, 2]) !== [2]) {
-    fwrite(STDERR, "selection 1 failed\n");
-    exit(1);
-}
-if ($policy->selectPreferredPackages($pool, [2, 1]) !== [2]) {
-    fwrite(STDERR, "selection 2 failed\n");
-    exit(2);
-}
-if (\PHP_VERSION_ID >= 70400 && $policy->groupCalls !== 1) {
-    fwrite(STDERR, "expected cache hit, got {$policy->groupCalls}\n");
-    exit(3);
-}
-echo "OK\n";
-PHP;
-
-        $cmd = [PHP_BINARY, '-ddisable_functions=get_class_methods'];
-        if (\ini_get('disable_classes') !== false) {
-            $cmd[] = '-ddisable_classes=';
-        }
-        $cmd[] = '-r';
-        $cmd[] = $script;
-        $cmd[] = '--';
-        $cmd[] = $autoload;
-
-        $process = new Process($cmd);
-        $process->run();
-
-        self::assertSame(0, $process->getExitCode(), 'Subprocess failed: ' . $process->getErrorOutput() . $process->getOutput());
-        self::assertSame('', trim($process->getErrorOutput()));
-        self::assertSame('OK', trim($process->getOutput()));
+        $this->assertPolicyWorksWithDisabled('disable_functions', 'get_class_methods');
     }
 
     public function testDisableFunctionsMethodExistsSubprocess(): void
     {
-        $autoload = \dirname(__DIR__, 4) . '/vendor/autoload.php';
-        $script = <<<'PHP'
-set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
-    throw new \ErrorException($message, 0, $severity, $file, $line);
-});
+        $this->assertPolicyWorksWithDisabled('disable_functions', 'method_exists');
+    }
 
-require $argv[1];
-
-use Composer\DependencyResolver\DefaultPolicy;
-use Composer\DependencyResolver\Pool;
-use Composer\Package\Package;
-
-$policy = new DefaultPolicy();
-$pool1 = new Pool([new Package('a/pkg', '1.0.0.0', '1.0.0'), new Package('a/pkg', '2.0.0.0', '2.0.0')]);
-$pool2 = new Pool([new Package('a/pkg', '2.0.0.0', '2.0.0'), new Package('a/pkg', '1.0.0.0', '1.0.0')]);
-
-if ($policy->selectPreferredPackages($pool1, [1, 2]) !== [2]) {
-    fwrite(STDERR, "pool1 failed\n");
-    exit(1);
-}
-if ($policy->selectPreferredPackages($pool2, [1, 2]) !== [1]) {
-    fwrite(STDERR, "pool2 failed\n");
-    exit(2);
-}
-echo "OK\n";
-PHP;
-
-        $cmd = [PHP_BINARY, '-ddisable_functions=method_exists'];
-        if (\ini_get('disable_classes') !== false) {
-            $cmd[] = '-ddisable_classes=';
+    private function assertPolicyWorksWithDisabled(string $setting, string $disabled): void
+    {
+        $command = [PHP_BINARY, '-d'.$setting.'='.$disabled];
+        if ($setting === 'disable_functions' && \ini_get('disable_classes') !== false) {
+            $command[] = '-ddisable_classes=';
         }
-        $cmd[] = '-r';
-        $cmd[] = $script;
-        $cmd[] = '--';
-        $cmd[] = $autoload;
+        $command[] = __DIR__.'/../Fixtures/DependencyResolver/default-policy-compat.php';
+        $command[] = $setting;
+        $command[] = $disabled;
 
-        $process = new Process($cmd);
+        $process = new Process($command);
         $process->run();
-
-        self::assertSame(0, $process->getExitCode(), 'Subprocess failed: ' . $process->getErrorOutput() . $process->getOutput());
+        self::assertSame(0, $process->getExitCode(), $process->getErrorOutput().$process->getOutput());
         self::assertSame('', trim($process->getErrorOutput()));
         self::assertSame('OK', trim($process->getOutput()));
     }

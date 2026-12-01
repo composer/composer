@@ -161,47 +161,36 @@ class DefaultPolicy implements PolicyInterface
                     }
                 } elseif (self::$supportsWeakReference && \class_exists(\WeakReference::class, false)) {
                     $tier2Active = true;
-                    $unlinkStale = false;
-                    $cachedOwnerRef = null;
-                    $cachedPoolRef = null;
                     if (isset(self::$weakRefCaches[$policyId])) {
-                        $cachedOwnerRef = self::$weakRefCaches[$policyId]['owner'];
-                        $cachedPoolRef = self::$weakRefCaches[$policyId]['pool'];
+                        $ownerRef = self::$weakRefCaches[$policyId]['owner'];
+                        $poolRef = self::$weakRefCaches[$policyId]['pool'];
+                        $sameOwner = $ownerRef instanceof \WeakReference && $ownerRef->get() === $this;
+                        $tier2Matched = $sameOwner && $poolRef instanceof \WeakReference && $poolRef->get() === $pool;
                         if (
-                            $cachedOwnerRef instanceof \WeakReference
-                            && $cachedPoolRef instanceof \WeakReference
-                            && $cachedOwnerRef->get() === $this
+                            !$tier2Matched && (!$sameOwner || !$poolRef instanceof \WeakReference || $poolRef->get() === null)
+                            && isset(self::$weakRefCaches[$policyId])
+                            && self::$weakRefCaches[$policyId]['owner'] === $ownerRef
+                            && self::$weakRefCaches[$policyId]['pool'] === $poolRef
                         ) {
-                            if ($cachedPoolRef->get() === $pool) {
-                                $tier2Matched = true;
-                            } elseif ($cachedPoolRef->get() === null) {
-                                $unlinkStale = true;
+                            $next = self::$weakRefCaches[$policyId]['next'];
+                            if ($next === $policyId) {
+                                self::$weakRefSweepCursor = null;
+                            } else {
+                                $prev = self::$weakRefCaches[$policyId]['prev'];
+                                self::$weakRefCaches[$prev]['next'] = $next;
+                                self::$weakRefCaches[$next]['prev'] = $prev;
+                                if (self::$weakRefSweepCursor === $policyId) {
+                                    self::$weakRefSweepCursor = $next;
+                                }
                             }
-                        } else {
-                            $unlinkStale = true;
+                            unset(self::$weakRefCaches[$policyId]);
                         }
-                    }
-
-                    if (
-                        $unlinkStale
-                        && isset(self::$weakRefCaches[$policyId])
-                        && self::$weakRefCaches[$policyId]['owner'] === $cachedOwnerRef
-                        && self::$weakRefCaches[$policyId]['pool'] === $cachedPoolRef
-                    ) {
-                        $stalePrev = self::$weakRefCaches[$policyId]['prev'];
-                        $staleNext = self::$weakRefCaches[$policyId]['next'];
-                        self::$weakRefCaches[$stalePrev]['next'] = $staleNext;
-                        self::$weakRefCaches[$staleNext]['prev'] = $stalePrev;
-                        if (self::$weakRefSweepCursor === $policyId) {
-                            self::$weakRefSweepCursor = $staleNext === $policyId ? null : $staleNext;
-                        }
-                        unset(self::$weakRefCaches[$policyId]);
+                        unset($ownerRef, $poolRef);
                     }
                     if (!isset(self::$weakRefCaches[$policyId])) {
                         $this->preferredPackageResultCachePerPool = [];
                         $this->sortingCachePerPool = [];
                     }
-                    unset($cachedOwnerRef, $cachedPoolRef);
 
                     if ($tier2Matched && $this->preferredPackageResultCachePerPool !== null && isset($this->preferredPackageResultCachePerPool[$resultCacheKey])) {
                         return $this->preferredPackageResultCachePerPool[$resultCacheKey];
@@ -340,25 +329,21 @@ class DefaultPolicy implements PolicyInterface
                     if (isset(self::$weakRefCaches[$policyId])) {
                         self::$weakRefCaches[$policyId]['owner'] = $newOwnerRef;
                         self::$weakRefCaches[$policyId]['pool'] = $newPoolRef;
-                    } elseif (self::$weakRefSweepCursor === null) {
-                        self::$weakRefCaches[$policyId] = [
-                            'owner' => $newOwnerRef,
-                            'pool' => $newPoolRef,
-                            'prev' => $policyId,
-                            'next' => $policyId,
-                        ];
-                        self::$weakRefSweepCursor = $policyId;
                     } else {
-                        $cursorId = self::$weakRefSweepCursor;
-                        $tailId = self::$weakRefCaches[$cursorId]['prev'];
+                        $next = self::$weakRefSweepCursor ?? $policyId;
+                        $prev = self::$weakRefCaches[$next]['prev'] ?? $policyId;
                         self::$weakRefCaches[$policyId] = [
                             'owner' => $newOwnerRef,
                             'pool' => $newPoolRef,
-                            'prev' => $tailId,
-                            'next' => $cursorId,
+                            'prev' => $prev,
+                            'next' => $next,
                         ];
-                        self::$weakRefCaches[$tailId]['next'] = $policyId;
-                        self::$weakRefCaches[$cursorId]['prev'] = $policyId;
+                        if ($next === $policyId) {
+                            self::$weakRefSweepCursor = $policyId;
+                        } else {
+                            self::$weakRefCaches[$prev]['next'] = $policyId;
+                            self::$weakRefCaches[$next]['prev'] = $policyId;
+                        }
                     }
                 }
             }
