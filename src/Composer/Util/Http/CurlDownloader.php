@@ -184,38 +184,17 @@ class CurlDownloader
      */
     public function download(callable $resolve, callable $reject, string $origin, string $url, array $options, ?string $copyTo = null): int
     {
-        $attributes = [];
-        if (isset($options['retry-auth-failure'])) {
-            $attributes['retryAuthFailure'] = $options['retry-auth-failure'];
-            unset($options['retry-auth-failure']);
-        }
-
-        return $this->initDownload($resolve, $reject, $origin, $url, $options, $copyTo, $attributes);
-    }
-
-    /**
-     * @param mixed[]  $options
-     *
-     * @param array{retryAuthFailure?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null} $attributes
-     * @param non-empty-string $url
-     *
-     * @return int internal job id
-     */
-    private function initDownload(callable $resolve, callable $reject, string $origin, string $url, array $options, ?string $copyTo = null, array $attributes = []): int
-    {
-        $attributes = array_merge([
+        $attributes = [
             'retryAuthFailure' => true,
             'redirects' => 0,
             'retries' => 0,
             'authRetries' => 0,
             'storeAuth' => false,
             'ipResolve' => null,
-        ], $attributes);
-
-        if ($attributes['ipResolve'] === null && Platform::getEnv('COMPOSER_IPRESOLVE') === '4') {
-            $attributes['ipResolve'] = 4;
-        } elseif ($attributes['ipResolve'] === null && Platform::getEnv('COMPOSER_IPRESOLVE') === '6') {
-            $attributes['ipResolve'] = 6;
+        ];
+        if (isset($options['retry-auth-failure'])) {
+            $attributes['retryAuthFailure'] = $options['retry-auth-failure'];
+            unset($options['retry-auth-failure']);
         }
 
         // A retry must keep the original method and body even if the caller passed HTTP options by reference.
@@ -231,7 +210,23 @@ class CurlDownloader
                 $options['http'] = $http;
             }
         }
-        $originalOptions = $options;
+
+        return $this->initDownload($resolve, $reject, $origin, $url, $options, $copyTo, $attributes);
+    }
+
+    /**
+     * @param mixed[] $options
+     * @param Attributes $attributes
+     * @param non-empty-string $url
+     *
+     * @return int internal job id
+     */
+    private function initDownload(callable $resolve, callable $reject, string $origin, string $url, array $options, ?string $copyTo, array $attributes): int
+    {
+        if (null === $attributes['ipResolve']) {
+            $ipResolve = Platform::getEnv('COMPOSER_IPRESOLVE');
+            $attributes['ipResolve'] = $ipResolve === '4' || $ipResolve === '6' ? (int) $ipResolve : null;
+        }
 
         foreach (['prevent_url_access_callable', 'prevent_ip_access_callable'] as $callableOption) {
             if (isset($options[$callableOption]) && !$options[$callableOption] instanceof \Closure) {
@@ -257,6 +252,7 @@ class CurlDownloader
             throw TlsChainDenylist::createException($url, $this->distrustedHosts[$hostKey], false);
         }
 
+        $originalOptions = $options;
         $curlHandle = curl_init();
         $headerHandle = null;
         $bodyHandle = false;
@@ -1089,7 +1085,7 @@ class CurlDownloader
     private function closeJobHandles(array $job): void
     {
         foreach (['headerHandle', 'bodyHandle'] as $key) {
-            if (isset($job[$key]) && is_resource($job[$key])) {
+            if (is_resource($job[$key] ?? null)) {
                 try {
                     fclose($job[$key]);
                 } catch (\Throwable $e) {
