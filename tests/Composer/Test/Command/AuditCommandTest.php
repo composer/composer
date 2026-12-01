@@ -283,7 +283,7 @@ class AuditCommandTest extends TestCase
 
     public function testAbandonedReplacementIsPrintedLiterally(): void
     {
-        $this->initTempComposer();
+        $this->initTempComposer(['repositories' => ['packagist.org' => false]]);
         $package = self::getPackage('vendor/pkg');
         $package->setAbandoned('<fg=foo>new/pkg</>');
         $this->createInstalledJson([$package]);
