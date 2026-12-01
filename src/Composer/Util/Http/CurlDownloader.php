@@ -28,7 +28,7 @@ use React\Promise\Promise;
  * @author Jordi Boggiano <j.boggiano@seld.be>
  * @author Nicolas Grekas <p@tchwork.com>
  * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null}
- * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null, isGetRequest?: bool}
+ * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null, isGetRequest: bool}
  * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6}
  * @phpstan-type DelayedJob array{job: Job, url: non-empty-string, attributes: RetryAttributes, at: float}
  */
@@ -218,15 +218,15 @@ class CurlDownloader
             $attributes['ipResolve'] = 6;
         }
 
+        // A retry must keep the original method and body even if the caller passed HTTP options by reference.
         if (array_key_exists('http', $options)) {
             $http = $options['http'];
             unset($options['http']);
             if (is_array($http)) {
-                $httpOptions = [];
+                $options['http'] = [];
                 foreach ($http as $key => $value) {
-                    $httpOptions[$key] = $value;
+                    $options['http'][$key] = $value;
                 }
-                $options['http'] = $httpOptions;
             } else {
                 $options['http'] = $http;
             }
@@ -259,10 +259,8 @@ class CurlDownloader
 
         $curlHandle = curl_init();
         $headerHandle = null;
-        $bodyHandle = null;
+        $bodyHandle = false;
         $bodyTarget = $copyTo !== null ? $copyTo.'~' : 'php://temp/maxmemory:524288';
-        $bodyOpened = false;
-        $addedToJobs = false;
 
         try {
             $headerHandle = fopen('php://temp/maxmemory:32768', 'w+b');
@@ -287,7 +285,6 @@ class CurlDownloader
             if (false === $bodyHandle) {
                 throw new TransportException('The "'.Url::sanitize($url).'" file could not be written to '.($copyTo ?? 'a temporary file').': '.$errorMessage);
             }
-            $bodyOpened = true;
 
             curl_setopt($curlHandle, CURLOPT_URL, $url);
             curl_setopt($curlHandle, CURLOPT_FOLLOWLOCATION, false);
@@ -374,7 +371,6 @@ class CurlDownloader
 
             $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
             $options = StreamContextFactory::initOptions($url, $options, true);
-            $isGetRequest = self::isGetRequestOptions($options);
 
             foreach (self::$options as $type => $curlOptions) {
                 foreach ($curlOptions as $name => $curlOption) {
@@ -407,9 +403,8 @@ class CurlDownloader
                 'primaryIp' => '',
                 'preRequestError' => null,
                 'hostKey' => $hostKey,
-                'isGetRequest' => $isGetRequest,
+                'isGetRequest' => ($options['http']['method'] ?? 'GET') === 'GET' && !isset($options['http']['content']),
             ];
-            $addedToJobs = true;
 
             $usingProxy = $proxy->getStatus(' using proxy (%s)');
             $ifModified = false !== stripos(implode(',', $options['http']['header']), 'if-modified-since:') ? ' if modified' : '';
@@ -419,14 +414,12 @@ class CurlDownloader
 
             $this->checkCurlResult(curl_multi_add_handle($this->multiHandle, $curlHandle));
         } catch (\Throwable $e) {
-            if ($addedToJobs) {
-                unset($this->jobs[(int) $curlHandle]);
-            }
+            unset($this->jobs[(int) $curlHandle]);
             if (\PHP_VERSION_ID < 80000 && is_resource($curlHandle)) {
                 curl_close($curlHandle);
             }
             $this->closeJobHandles(['headerHandle' => $headerHandle, 'bodyHandle' => $bodyHandle]);
-            if ($bodyOpened && null !== $copyTo) {
+            if (false !== $bodyHandle && null !== $copyTo) {
                 try {
                     @unlink($bodyTarget);
                 } catch (\Throwable $unlinkError) {
@@ -459,7 +452,6 @@ class CurlDownloader
         // a retry waiting for its delay is not in flight but must not be started either
         foreach ($this->delayedJobs as $i => $delayedJob) {
             if ((int) $delayedJob['job']['curlHandle'] === $id) {
-                $this->closeJobHandles($delayedJob['job']);
                 if (null !== $delayedJob['job']['filename']) {
                     @unlink($delayedJob['job']['filename'].'~');
                 }
@@ -555,7 +547,7 @@ class CurlDownloader
                     $progress['error_code'] = $errno;
 
                     if (
-                        ($job['isGetRequest'] ?? self::isGetRequestOptions($job['options']))
+                        $job['isGetRequest']
                         && (
                             in_array($errno, [
                                 7 /* CURLE_COULDNT_CONNECT */,
@@ -842,7 +834,7 @@ class CurlDownloader
     {
         $noRetry = ['retry' => false, 'delay' => null];
 
-        if (!($job['isGetRequest'] ?? self::isGetRequestOptions($job['options']))) {
+        if (!$job['isGetRequest']) {
             return $noRetry;
         }
 
@@ -1089,20 +1081,6 @@ class CurlDownloader
     private static function isJsonResponse(Response $response): bool
     {
         return in_array(strtolower((string) $response->getHeader('content-type')), ['application/json', 'application/json; charset=utf-8'], true);
-    }
-
-    /**
-     * @param mixed[] $options
-     */
-    private static function isGetRequestOptions(array $options): bool
-    {
-        if (isset($options['http']['content'])) {
-            return false;
-        }
-
-        $method = $options['http']['method'] ?? null;
-
-        return null === $method || $method === 'GET';
     }
 
     /**

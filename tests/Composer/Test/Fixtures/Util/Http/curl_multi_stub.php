@@ -20,14 +20,12 @@ use Composer\Test\Util\Http\CurlMultiStubState;
  */
 function curl_multi_add_handle($mh, $ch): int
 {
-    if (CurlMultiStubState::$enabled) {
-        if (null !== CurlMultiStubState::$addHandleResult) {
-            return CurlMultiStubState::$addHandleResult;
-        }
-        CurlMultiStubState::$addedHandles[] = $ch;
-        if (null !== CurlMultiStubState::$autoResult) {
-            CurlMultiStubState::queueCompletion($ch, CurlMultiStubState::$autoResult);
-        }
+    if (null !== CurlMultiStubState::$addHandleResult) {
+        return CurlMultiStubState::$addHandleResult;
+    }
+    CurlMultiStubState::$addedHandles[] = $ch;
+    if (null !== CurlMultiStubState::$autoResult) {
+        CurlMultiStubState::queueCompletion($ch, CurlMultiStubState::$autoResult);
     }
 
     return \curl_multi_add_handle($mh, $ch);
@@ -39,13 +37,9 @@ function curl_multi_add_handle($mh, $ch): int
  */
 function curl_multi_exec($mh, &$stillRunning): int
 {
-    if (CurlMultiStubState::$enabled) {
-        $stillRunning = 0;
+    $stillRunning = 0;
 
-        return CURLM_OK;
-    }
-
-    return \curl_multi_exec($mh, $stillRunning);
+    return CURLM_OK;
 }
 
 /**
@@ -53,11 +47,7 @@ function curl_multi_exec($mh, &$stillRunning): int
  */
 function curl_multi_select($mh, float $timeout = 1.0): int
 {
-    if (CurlMultiStubState::$enabled) {
-        return 0;
-    }
-
-    return \curl_multi_select($mh, $timeout);
+    return 0;
 }
 
 /**
@@ -67,17 +57,8 @@ function curl_multi_select($mh, float $timeout = 1.0): int
  */
 function curl_multi_info_read($mh, &$msgsInQueue = null)
 {
-    if (CurlMultiStubState::$enabled) {
-        if (count(CurlMultiStubState::$queuedCompletions) > 0) {
-            $completion = array_shift(CurlMultiStubState::$queuedCompletions);
-            $msgsInQueue = count(CurlMultiStubState::$queuedCompletions);
+    $completion = array_shift(CurlMultiStubState::$queuedCompletions);
+    $msgsInQueue = count(CurlMultiStubState::$queuedCompletions);
 
-            return $completion;
-        }
-        $msgsInQueue = 0;
-
-        return false;
-    }
-
-    return \curl_multi_info_read($mh, $msgsInQueue);
+    return $completion ?? false;
 }

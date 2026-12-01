@@ -17,8 +17,6 @@ namespace Composer\Test\Util\Http;
  */
 final class CurlMultiStubState
 {
-    /** @var bool */
-    public static $enabled = false;
     /** @var list<mixed> */
     public static $addedHandles = [];
     /** @var list<array{msg: int, result: int, handle: mixed}> */
@@ -27,15 +25,6 @@ final class CurlMultiStubState
     public static $autoResult = null;
     /** @var int|null */
     public static $addHandleResult = null;
-
-    public static function reset(): void
-    {
-        self::$enabled = false;
-        self::$addedHandles = [];
-        self::$queuedCompletions = [];
-        self::$autoResult = null;
-        self::$addHandleResult = null;
-    }
 
     /**
      * @param mixed $handle
