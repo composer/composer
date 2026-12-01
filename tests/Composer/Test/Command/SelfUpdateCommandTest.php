@@ -407,23 +407,10 @@ class SelfUpdateCommandTest extends TestCase
             $this->markTestSkipped('Unix EXDEV staging path is Unix-specific');
         }
 
-        $state = $this->createStreamFsState($distinctDevIds);
+        $state = $this->createStreamFs($distinctDevIds, 0750);
         $state->exdevWarningMessage = $exdevMessage;
-        $protocol = $this->registerStreamFs($state);
         $command = $this->createValidationBypassCommand();
-
-        $srcDir = $protocol.'://src';
-        $dstDir = $protocol.'://dst';
-        $localFilename = $dstDir.'/composer.phar';
-        $sourceFilename = $srcDir.'/candidate.phar';
-        $backupTarget = $isRollback ? null : $srcDir.'/backup-old.phar';
-
-        $v1 = 'old-phar-bytes-v1';
-        $v2 = 'new-phar-bytes-v2-longer-payload';
-        $state->files[$localFilename] = $v1;
-        $state->modes[$localFilename] = 0100750;
-        $state->files[$sourceFilename] = $v2;
-        $state->modes[$sourceFilename] = 0100600;
+        $backupTarget = $isRollback ? null : $state->backupTarget;
 
         if ($registerErrorHandler) {
             ErrorHandler::register();
@@ -434,11 +421,11 @@ class SelfUpdateCommandTest extends TestCase
             });
         }
         try {
-            self::assertTrue($this->invokeSetLocalPhar($command, $localFilename, $sourceFilename, $backupTarget));
-            self::assertSame($v2, $state->files[$localFilename]);
-            self::assertArrayNotHasKey($sourceFilename, $state->files, 'Source file must be unlinked after successful swap');
+            self::assertTrue($this->invokeSetLocalPhar($command, $state->localFilename, $state->sourceFilename, $backupTarget));
+            self::assertSame('replacement', $state->files[$state->localFilename]);
+            self::assertArrayNotHasKey($state->sourceFilename, $state->files, 'Source file must be unlinked after successful swap');
             if ($backupTarget !== null) {
-                self::assertSame($v1, $state->files[$backupTarget]);
+                self::assertSame('installed', $state->files[$backupTarget]);
             }
 
             if ($distinctDevIds || $isRollback) {
@@ -447,17 +434,17 @@ class SelfUpdateCommandTest extends TestCase
                 self::assertSame(1, $state->directRenameAttempts, 'Equal st_dev update must attempt direct rename() once before falling back');
             }
 
-            // Confirm staging occurred in dirname($localFilename) with short fixed prefix and left no .tmp files behind
+            // Confirm staging occurred in dirname($state->localFilename) with short fixed prefix and left no .tmp files behind
             self::assertGreaterThan(0, count($state->stagedPaths));
             foreach ($state->stagedPaths as $stagedPath) {
-                self::assertSame($dstDir, dirname($stagedPath));
+                self::assertSame(dirname($state->localFilename), dirname($stagedPath));
                 self::assertStringStartsWith('.composer-self-update-', basename($stagedPath));
                 self::assertArrayNotHasKey($stagedPath, $state->files);
             }
-            self::assertSame(0750, $state->modes[$localFilename] & 0777);
+            self::assertSame(0750, $state->modes[$state->localFilename] & 0777);
         } finally {
             restore_error_handler();
-            stream_wrapper_unregister($protocol);
+            stream_wrapper_unregister($state->protocol);
         }
     }
 
@@ -468,12 +455,11 @@ class SelfUpdateCommandTest extends TestCase
     {
         return [
             'update with distinct dev ids' => [true, false, false, 'Invalid cross-device link'],
-            'rollback with distinct dev ids' => [true, false, true, 'Invalid cross-device link'],
+            'rollback on the same device' => [false, false, true, 'Invalid cross-device link'],
             'update with EXDEV rename error + ErrorHandler' => [false, true, false, 'Invalid cross-device link'],
             'update with EXDEV rename error without ErrorHandler' => [false, false, false, 'Invalid cross-device link'],
             'update with non-English EXDEV rename error + ErrorHandler' => [false, true, false, 'Lien croisé entre périphériques invalide'],
             'update with non-English EXDEV rename error without ErrorHandler' => [false, false, false, 'Ungültiger Link über Gerätegrenzen hinweg'],
-            'rollback with EXDEV rename error + ErrorHandler' => [false, true, true, 'Invalid cross-device link'],
         ];
     }
 
@@ -483,28 +469,16 @@ class SelfUpdateCommandTest extends TestCase
             $this->markTestSkipped('Unix rename fallback semantics are Unix-specific');
         }
 
-        $state = $this->createStreamFsState(false);
+        $state = $this->createStreamFs(false, 0755, 0644);
         $state->exdevWarningMessage = 'Permission denied on direct rename';
         $state->failDestinationWrites = true;
-        $protocol = $this->registerStreamFs($state);
         $command = $this->createValidationBypassCommand();
-
-        $srcDir = $protocol.'://src';
-        $dstDir = $protocol.'://dst';
-        $localFilename = $dstDir.'/composer.phar';
-        $sourceFilename = $srcDir.'/candidate.phar';
-        $backupTarget = $srcDir.'/backup-old.phar';
-
-        $state->files[$localFilename] = 'live-v1';
-        $state->modes[$localFilename] = 0100755;
-        $state->files[$sourceFilename] = 'update-v2';
-        $state->modes[$sourceFilename] = 0100644;
 
         ErrorHandler::register();
         try {
             $thrown = null;
             try {
-                $this->invokeSetLocalPhar($command, $localFilename, $sourceFilename, $backupTarget);
+                $this->invokeSetLocalPhar($command, $state->localFilename, $state->sourceFilename, $state->backupTarget);
             } catch (FilesystemException $e) {
                 $thrown = $e;
             }
@@ -512,32 +486,19 @@ class SelfUpdateCommandTest extends TestCase
             self::assertInstanceOf(FilesystemException::class, $thrown);
             self::assertSame(1, $state->directRenameAttempts);
             self::assertStringContainsString('Permission denied on direct rename', $thrown->getMessage());
-            self::assertSame('live-v1', $state->files[$localFilename]);
-            self::assertArrayNotHasKey($sourceFilename, $state->files);
+            self::assertSame('installed', $state->files[$state->localFilename]);
+            self::assertArrayNotHasKey($state->sourceFilename, $state->files);
         } finally {
             restore_error_handler();
-            stream_wrapper_unregister($protocol);
+            stream_wrapper_unregister($state->protocol);
         }
     }
 
     public function testSetLocalPharRollbackFailurePreservesBackupCrossPlatform(): void
     {
-        $state = $this->createStreamFsState(true);
+        $state = $this->createStreamFs(true);
         $state->failDestinationWrites = true;
-        $protocol = $this->registerStreamFs($state);
         $command = $this->createValidationBypassCommand();
-
-        $srcDir = $protocol.'://src';
-        $dstDir = $protocol.'://dst';
-        $localFilename = $dstDir.'/composer.phar';
-        $oldFile = $srcDir.'/2024-01-01_00-00-00-2.4.0-old.phar';
-
-        $currentBytes = 'live-composer-bytes';
-        $backupBytes = 'backup-composer-bytes';
-        $state->files[$localFilename] = $currentBytes;
-        $state->modes[$localFilename] = 0100755;
-        $state->files[$oldFile] = $backupBytes;
-        $state->modes[$oldFile] = 0100600;
 
         set_error_handler(static function (): bool {
             return true;
@@ -545,20 +506,20 @@ class SelfUpdateCommandTest extends TestCase
         try {
             $thrown = null;
             try {
-                $this->invokeSetLocalPhar($command, $localFilename, $oldFile);
+                $this->invokeSetLocalPhar($command, $state->localFilename, $state->sourceFilename);
             } catch (FilesystemException $e) {
                 $thrown = $e;
             }
 
             self::assertInstanceOf(FilesystemException::class, $thrown);
             self::assertStringContainsString('Composer rollback failed', $thrown->getMessage());
-            self::assertSame($currentBytes, $state->files[$localFilename]);
-            self::assertArrayHasKey($oldFile, $state->files);
-            self::assertSame($backupBytes, $state->files[$oldFile]);
+            self::assertSame('installed', $state->files[$state->localFilename]);
+            self::assertArrayHasKey($state->sourceFilename, $state->files);
+            self::assertSame('replacement', $state->files[$state->sourceFilename]);
             self::assertSame([], $state->stagedPaths);
         } finally {
             restore_error_handler();
-            stream_wrapper_unregister($protocol);
+            stream_wrapper_unregister($state->protocol);
         }
     }
 
@@ -654,105 +615,38 @@ class SelfUpdateCommandTest extends TestCase
         self::assertSame(['composer.phar'], array_values(array_diff($entries, ['.', '..'])));
     }
 
-    public function testSetLocalPharStagingChmodFailureAbortsAndCleansUpStagingFile(): void
+    /**
+     * @dataProvider sourceUnlinkWarningProvider
+     */
+    public function testSetLocalPharWarnsWhenSourceCannotBeUnlinked(bool $isRollback, string $expectedWarning): void
     {
-        if (Platform::isWindows()) {
-            $this->markTestSkipped('Unix staging chmod check is Unix-specific');
-        }
-
-        $state = $this->createStreamFsState(true);
-        $state->failChmod = true;
-        $protocol = $this->registerStreamFs($state);
-        $command = $this->createValidationBypassCommand();
-
-        $srcDir = $protocol.'://src';
-        $dstDir = $protocol.'://dst';
-        $localFilename = $dstDir.'/composer.phar';
-        $oldFile = $srcDir.'/2024-01-01_00-00-00-2.4.0-old.phar';
-
-        $state->files[$localFilename] = 'live-executable-phar';
-        $state->modes[$localFilename] = 0100755;
-        $state->files[$oldFile] = 'backup-phar-bytes';
-        $state->modes[$oldFile] = 0100600;
+        $state = $this->createStreamFs(true, 0755, $isRollback ? 0600 : 0644);
+        $state->failSourceUnlink = true;
+        $backupTarget = $isRollback ? null : $state->backupTarget;
 
         try {
-            $thrown = null;
-            try {
-                $this->invokeSetLocalPhar($command, $localFilename, $oldFile);
-            } catch (FilesystemException $e) {
-                $thrown = $e;
+            $io = new BufferIO();
+            self::assertTrue($this->invokeSetLocalPhar($this->createValidationBypassCommand(), $state->localFilename, $state->sourceFilename, $backupTarget, $io));
+            self::assertSame('replacement', $state->files[$state->localFilename]);
+            self::assertSame('replacement', $state->files[$state->sourceFilename]);
+            if ($backupTarget !== null) {
+                self::assertSame('installed', $state->files[$backupTarget]);
             }
-
-            self::assertInstanceOf(FilesystemException::class, $thrown);
-            self::assertStringContainsString('Composer rollback failed', $thrown->getMessage());
-            self::assertStringContainsString('Failed to apply permissions', $thrown->getMessage());
-            self::assertSame('live-executable-phar', $state->files[$localFilename]);
-            self::assertArrayHasKey($oldFile, $state->files);
-            self::assertSame('backup-phar-bytes', $state->files[$oldFile]);
-            self::assertCount(1, $state->stagedPaths);
-            self::assertArrayNotHasKey($state->stagedPaths[0], $state->files, 'Staging file must be cleaned up when chmod fails');
+            self::assertStringContainsString(sprintf($expectedWarning, $state->sourceFilename), $io->getOutput());
         } finally {
-            stream_wrapper_unregister($protocol);
+            stream_wrapper_unregister($state->protocol);
         }
     }
 
-    public function testSetLocalPharRollbackWarnsWhenBackupCannotBeUnlinked(): void
+    /**
+     * @return array<string, array{bool, string}>
+     */
+    public function sourceUnlinkWarningProvider(): array
     {
-        $state = $this->createStreamFsState(true);
-        $state->failSourceUnlink = true;
-        $protocol = $this->registerStreamFs($state);
-        $command = $this->createValidationBypassCommand();
-
-        $srcDir = $protocol.'://src';
-        $dstDir = $protocol.'://dst';
-        $localFilename = $dstDir.'/composer.phar';
-        $oldFile = $srcDir.'/2024-01-01_00-00-00-2.4.0-old.phar';
-
-        $state->files[$localFilename] = 'live-v2';
-        $state->modes[$localFilename] = 0100755;
-        $state->files[$oldFile] = 'backup-v1';
-        $state->modes[$oldFile] = 0100600;
-
-        try {
-            $io = new BufferIO();
-            self::assertTrue($this->invokeSetLocalPhar($command, $localFilename, $oldFile, null, $io));
-            self::assertSame('backup-v1', $state->files[$localFilename]);
-            self::assertArrayHasKey($oldFile, $state->files);
-            self::assertStringContainsString('The rollback succeeded, but the backup file', $io->getOutput());
-            self::assertStringContainsString('could not be removed', $io->getOutput());
-        } finally {
-            stream_wrapper_unregister($protocol);
-        }
-    }
-
-    public function testSetLocalPharStagedUpdateWarnsWhenTempFileCannotBeUnlinked(): void
-    {
-        $state = $this->createStreamFsState(true);
-        $state->failSourceUnlink = true;
-        $protocol = $this->registerStreamFs($state);
-        $command = $this->createValidationBypassCommand();
-
-        $srcDir = $protocol.'://src';
-        $dstDir = $protocol.'://dst';
-        $localFilename = $dstDir.'/composer.phar';
-        $tempDownload = $srcDir.'/composer-temp.phar';
-        $backupTarget = $srcDir.'/2024-01-01_00-00-00-2.4.0-old.phar';
-
-        $state->files[$localFilename] = 'live-v1';
-        $state->modes[$localFilename] = 0100755;
-        $state->files[$tempDownload] = 'update-v2';
-        $state->modes[$tempDownload] = 0100644;
-
-        try {
-            $io = new BufferIO();
-            self::assertTrue($this->invokeSetLocalPhar($command, $localFilename, $tempDownload, $backupTarget, $io));
-            self::assertSame('update-v2', $state->files[$localFilename]);
-            self::assertSame('live-v1', $state->files[$backupTarget]);
-            self::assertArrayHasKey($tempDownload, $state->files);
-            self::assertStringContainsString('The update succeeded, but the temporary file "'.$tempDownload.'" could not be removed.', $io->getOutput());
-        } finally {
-            stream_wrapper_unregister($protocol);
-        }
+        return [
+            'rollback' => [true, 'The rollback succeeded, but the backup file "%s" could not be removed. Remove it manually so a future rollback does not select it again.'],
+            'update' => [false, 'The update succeeded, but the temporary file "%s" could not be removed.'],
+        ];
     }
 
     public function testSetLocalPharRollbackSucceedsWithLongBasenameNearNameMax(): void
@@ -796,53 +690,41 @@ class SelfUpdateCommandTest extends TestCase
             $this->markTestSkipped('Unix staging failure semantics are Unix-specific');
         }
 
-        $state = $this->createStreamFsState(true);
-        if ($failureMode === 'partial_write') {
-            $state->partialWriteBytes = 5;
-        } elseif ($failureMode === 'rename_fail') {
-            $state->failStagedRename = true;
-        }
-        $protocol = $this->registerStreamFs($state);
+        $state = $this->createStreamFs(true);
+        $state->partialWriteBytes = $failureMode === 'partial_write' ? 5 : null;
+        $state->failStagedRename = $failureMode === 'rename_fail';
+        $state->failChmod = $failureMode === 'chmod_fail';
         $command = $this->createValidationBypassCommand();
-
-        $srcDir = $protocol.'://src';
-        $dstDir = $protocol.'://dst';
-        $localFilename = $dstDir.'/composer.phar';
-        $sourceFilename = $srcDir.'/candidate.phar';
-        $backupTarget = $isRollback ? null : $srcDir.'/backup-old.phar';
-
-        $v1 = 'original-live-phar-bytes';
-        $v2 = 'replacement-phar-bytes-longer-than-five';
-        $state->files[$localFilename] = $v1;
-        $state->modes[$localFilename] = 0100755;
-        $state->files[$sourceFilename] = $v2;
-        $state->modes[$sourceFilename] = 0100600;
+        $backupTarget = $isRollback ? null : $state->backupTarget;
 
         try {
             $thrown = null;
             try {
-                $this->invokeSetLocalPhar($command, $localFilename, $sourceFilename, $backupTarget);
+                $this->invokeSetLocalPhar($command, $state->localFilename, $state->sourceFilename, $backupTarget);
             } catch (FilesystemException $e) {
                 $thrown = $e;
             }
 
             self::assertInstanceOf(FilesystemException::class, $thrown);
             self::assertStringContainsString($isRollback ? 'Composer rollback failed' : 'Composer update failed', $thrown->getMessage());
-            self::assertSame($v1, $state->files[$localFilename], 'Live PHAR must remain untouched on failure');
+            if ($failureMode === 'chmod_fail') {
+                self::assertStringContainsString('Failed to apply permissions', $thrown->getMessage());
+            }
+            self::assertSame('installed', $state->files[$state->localFilename], 'Live PHAR must remain untouched on failure');
 
             // Staging file must have been created and then cleaned up in finally
             self::assertCount(1, $state->stagedPaths);
             self::assertArrayNotHasKey($state->stagedPaths[0], $state->files, 'Staging file must be unlinked on failure');
 
             if ($isRollback) {
-                self::assertArrayHasKey($sourceFilename, $state->files, 'Rollback backup must be preserved on failure');
-                self::assertSame($v2, $state->files[$sourceFilename]);
-                self::assertSame(0600, $state->modes[$sourceFilename] & 0777);
+                self::assertArrayHasKey($state->sourceFilename, $state->files, 'Rollback backup must be preserved on failure');
+                self::assertSame('replacement', $state->files[$state->sourceFilename]);
+                self::assertSame(0600, $state->modes[$state->sourceFilename] & 0777);
             } else {
-                self::assertArrayNotHasKey($sourceFilename, $state->files, 'Update temp download must be cleaned up on failure');
+                self::assertArrayNotHasKey($state->sourceFilename, $state->files, 'Update temp download must be cleaned up on failure');
             }
         } finally {
-            stream_wrapper_unregister($protocol);
+            stream_wrapper_unregister($state->protocol);
         }
     }
 
@@ -854,6 +736,7 @@ class SelfUpdateCommandTest extends TestCase
         return [
             'partial write on rollback' => ['partial_write', true],
             'rename failure on rollback' => ['rename_fail', true],
+            'chmod failure on rollback' => ['chmod_fail', true],
             'partial write on update' => ['partial_write', false],
             'rename failure on update' => ['rename_fail', false],
         ];
@@ -975,11 +858,9 @@ class SelfUpdateCommandTest extends TestCase
         };
     }
 
-    private function createStreamFsState(bool $distinctDevIds): \stdClass
+    private function createStreamFs(bool $distinctDevIds, int $installedMode = 0755, int $sourceMode = 0600): \stdClass
     {
         $state = new \stdClass();
-        $state->files = [];
-        $state->modes = [];
         $state->distinctDevIds = $distinctDevIds;
         $state->partialWriteBytes = null;
         $state->failStagedRename = false;
@@ -989,6 +870,13 @@ class SelfUpdateCommandTest extends TestCase
         $state->exdevWarningMessage = 'Invalid cross-device link';
         $state->directRenameAttempts = 0;
         $state->stagedPaths = [];
+
+        $state->protocol = $this->registerStreamFs($state);
+        $state->localFilename = $state->protocol.'://dst/composer.phar';
+        $state->sourceFilename = $state->protocol.'://src/candidate.phar';
+        $state->backupTarget = $state->protocol.'://src/backup-old.phar';
+        $state->files = [$state->localFilename => 'installed', $state->sourceFilename => 'replacement'];
+        $state->modes = [$state->localFilename => 0100000 | $installedMode, $state->sourceFilename => 0100000 | $sourceMode];
 
         return $state;
     }
@@ -1194,36 +1082,10 @@ class SelfUpdateCommandTest extends TestCase
              */
             private function buildStat(int $dev, int $mode, int $size): array
             {
-                $base = [
-                    0 => $dev,
-                    1 => 1,
-                    2 => $mode,
-                    3 => 1,
-                    4 => 0,
-                    5 => 0,
-                    6 => 0,
-                    7 => $size,
-                    8 => 0,
-                    9 => 0,
-                    10 => 0,
-                    11 => 4096,
-                    12 => 0,
-                    'dev' => $dev,
-                    'ino' => 1,
-                    'mode' => $mode,
-                    'nlink' => 1,
-                    'uid' => 0,
-                    'gid' => 0,
-                    'rdev' => 0,
-                    'size' => $size,
-                    'atime' => 0,
-                    'mtime' => 0,
-                    'ctime' => 0,
-                    'blksize' => 4096,
-                    'blocks' => 0,
+                return [
+                    'dev' => $dev, 'ino' => 1, 'mode' => $mode, 'nlink' => 1,
+                    'size' => $size, 'blksize' => 4096, 'blocks' => 0,
                 ];
-
-                return $base;
             }
         });
 

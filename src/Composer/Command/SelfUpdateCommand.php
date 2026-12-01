@@ -476,7 +476,7 @@ EOT
         $isRollback = $backupTarget === null;
         $realLocal = @realpath($localFilename);
         $realNew = @realpath($newFilename);
-        $isSamePath = ($localFilename === $newFilename) || (is_string($realLocal) && is_string($realNew) && $realLocal === $realNew);
+        $isSamePath = $localFilename === $newFilename || ($realLocal !== false && $realLocal === $realNew);
         $perms = @fileperms($localFilename);
 
         if (!$isRollback && $perms !== false) {
@@ -499,19 +499,6 @@ EOT
             @copy($localFilename, $backupTarget);
         }
 
-        $unlinkSource = static function () use ($newFilename, $isRollback, $io): void {
-            if (!@unlink($newFilename)) {
-                clearstatcache(true, $newFilename);
-                if (file_exists($newFilename)) {
-                    if ($isRollback) {
-                        $io->writeError('<warning>The rollback succeeded, but the backup file "'.$newFilename.'" could not be removed. Remove it manually so a future rollback does not select it again.</warning>');
-                    } else {
-                        $io->writeError('<warning>The update succeeded, but the temporary file "'.$newFilename.'" could not be removed.</warning>');
-                    }
-                }
-            }
-        };
-
         try {
             if ($isSamePath) {
                 return true;
@@ -525,138 +512,37 @@ EOT
                     $err = error_get_last();
                     throw new \RuntimeException('Failed to copy "'.$newFilename.'" to "'.$localFilename.'"'.($err !== null ? ': '.$err['message'] : ''));
                 }
-                $unlinkSource();
-
-                return true;
-            }
-
-            /**
-             * @param int|false $mode
-             */
-            $stageAndRename = static function (string $source, string $destination, $mode): void {
-                $targetDir = dirname($destination);
-                $stagedPath = null;
-                $destHandle = false;
-                $srcHandle = false;
-                $renamed = false;
-
-                try {
-                    if (!function_exists('umask')) {
-                        throw new \RuntimeException('Cannot create a private staging file because umask() is disabled.');
-                    }
-
-                    $previousUmask = umask(0077);
+            } else {
+                $renameError = null;
+                if (!$isRollback && !self::isCrossDeviceMove($newFilename, $localFilename)) {
                     try {
-                        for ($attempt = 0; $attempt < 16; $attempt++) {
-                            $candidate = $targetDir.'/.composer-self-update-'.bin2hex(random_bytes(8)).'.tmp';
-                            error_clear_last();
-                            $handle = @fopen($candidate, 'xb');
-                            if ($handle !== false) {
-                                $stagedPath = $candidate;
-                                $destHandle = $handle;
-                                break;
-                            }
-                            if (!file_exists($candidate)) {
-                                $err = error_get_last();
-                                throw new \RuntimeException('Failed to create staging file "'.$candidate.'"'.($err !== null ? ': '.$err['message'] : ''));
-                            }
-                        }
-                    } finally {
-                        umask($previousUmask);
-                    }
-
-                    if ($destHandle === false || $stagedPath === null) {
-                        throw new \RuntimeException('Failed to create a unique staging file in "'.$targetDir.'"');
-                    }
-
-                    error_clear_last();
-                    $srcHandle = @fopen($source, 'rb');
-                    if ($srcHandle === false) {
-                        $err = error_get_last();
-                        throw new \RuntimeException('Failed to open "'.$source.'" for reading'.($err !== null ? ': '.$err['message'] : ''));
-                    }
-
-                    $srcStat = fstat($srcHandle);
-                    $expectedSize = is_array($srcStat) ? $srcStat['size'] : null;
-                    $copied = stream_copy_to_stream($srcHandle, $destHandle);
-                    if ($copied === false || ($expectedSize !== null && $copied !== $expectedSize)) {
-                        throw new \RuntimeException('Failed to copy "'.$source.'" to "'.$stagedPath.'"');
-                    }
-
-                    if (!fflush($destHandle)) {
-                        throw new \RuntimeException('Failed to flush staging file "'.$stagedPath.'"');
-                    }
-
-                    $closedDest = fclose($destHandle);
-                    $destHandle = false;
-                    if (!$closedDest) {
-                        throw new \RuntimeException('Failed to close staging file "'.$stagedPath.'"');
-                    }
-
-                    fclose($srcHandle);
-                    $srcHandle = false;
-
-                    if (is_int($mode)) {
                         error_clear_last();
-                        if (!@chmod($stagedPath, $mode & 0777)) {
-                            $err = error_get_last();
-                            throw new \RuntimeException('Failed to apply permissions to "'.$stagedPath.'".'.($err !== null ? ' '.$err['message'] : ''));
+                        if (rename($newFilename, $localFilename)) {
+                            return true;
                         }
-                    }
-
-                    error_clear_last();
-                    if (!rename($stagedPath, $destination)) {
                         $err = error_get_last();
-                        throw new \RuntimeException('Failed to rename "'.$stagedPath.'" to "'.$destination.'"'.($err !== null ? ': '.$err['message'] : ''));
-                    }
-                    $renamed = true;
-                } finally {
-                    if ($srcHandle !== false) {
-                        @fclose($srcHandle);
-                    }
-                    if ($destHandle !== false) {
-                        @fclose($destHandle);
-                    }
-                    if (!$renamed && $stagedPath !== null) {
-                        @unlink($stagedPath);
+                        $renameError = new \RuntimeException($err['message'] ?? 'Failed to rename "'.$newFilename.'" to "'.$localFilename.'"');
+                    } catch (\Exception $e) {
+                        $renameError = $e;
                     }
                 }
-            };
 
-            if ($isRollback) {
-                $stageAndRename($newFilename, $localFilename, $perms);
-                $unlinkSource();
-
-                return true;
-            }
-
-            $srcDirStat = @stat(dirname($newFilename));
-            $dstDirStat = @stat(dirname($localFilename));
-            if (is_array($srcDirStat) && is_array($dstDirStat) && $srcDirStat['dev'] !== $dstDirStat['dev']) {
-                $stageAndRename($newFilename, $localFilename, $perms);
-                $unlinkSource();
-
-                return true;
-            }
-
-            $renameError = null;
-            try {
-                error_clear_last();
-                if (!rename($newFilename, $localFilename)) {
-                    $err = error_get_last();
-                    $renameError = new \RuntimeException($err !== null ? $err['message'] : 'Failed to rename "'.$newFilename.'" to "'.$localFilename.'"');
-                }
-            } catch (\Exception $e) {
-                $renameError = $e;
-            }
-
-            if ($renameError !== null) {
                 try {
-                    $stageAndRename($newFilename, $localFilename, $perms);
+                    self::stageAndRename($newFilename, $localFilename, $perms);
                 } catch (\Exception $stageError) {
-                    throw $renameError;
+                    throw ($renameError ?? $stageError);
                 }
-                $unlinkSource();
+            }
+
+            if (!@unlink($newFilename)) {
+                clearstatcache(true, $newFilename);
+                if (file_exists($newFilename)) {
+                    if ($isRollback) {
+                        $io->writeError('<warning>The rollback succeeded, but the backup file "'.$newFilename.'" could not be removed. Remove it manually so a future rollback does not select it again.</warning>');
+                    } else {
+                        $io->writeError('<warning>The update succeeded, but the temporary file "'.$newFilename.'" could not be removed.</warning>');
+                    }
+                }
             }
 
             return true;
@@ -673,6 +559,105 @@ EOT
             }
             $action = 'Composer '.($isRollback ? 'rollback' : 'update');
             throw new FilesystemException($action.' failed: "'.$localFilename.'" could not be written.'.PHP_EOL.$e->getMessage());
+        }
+    }
+
+    private static function isCrossDeviceMove(string $source, string $destination): bool
+    {
+        $srcDirStat = @stat(dirname($source));
+        $dstDirStat = @stat(dirname($destination));
+
+        return is_array($srcDirStat) && is_array($dstDirStat) && $srcDirStat['dev'] !== $dstDirStat['dev'];
+    }
+
+    /**
+     * @param int|false $mode
+     */
+    private static function stageAndRename(string $source, string $destination, $mode): void
+    {
+        $targetDir = dirname($destination);
+        $stagedPath = null;
+        $destHandle = false;
+        $srcHandle = false;
+
+        try {
+            if (!function_exists('umask')) {
+                throw new \RuntimeException('Cannot create a private staging file because umask() is disabled.');
+            }
+
+            $previousUmask = umask(0077);
+            try {
+                for ($attempt = 0; $attempt < 16; $attempt++) {
+                    $candidate = $targetDir.'/.composer-self-update-'.bin2hex(random_bytes(8)).'.tmp';
+                    error_clear_last();
+                    $destHandle = @fopen($candidate, 'xb');
+                    if ($destHandle !== false) {
+                        $stagedPath = $candidate;
+                        break;
+                    }
+                    if (!file_exists($candidate)) {
+                        $err = error_get_last();
+                        throw new \RuntimeException('Failed to create staging file "'.$candidate.'"'.($err !== null ? ': '.$err['message'] : ''));
+                    }
+                }
+            } finally {
+                umask($previousUmask);
+            }
+
+            if ($destHandle === false || $stagedPath === null) {
+                throw new \RuntimeException('Failed to create a unique staging file in "'.$targetDir.'"');
+            }
+
+            error_clear_last();
+            $srcHandle = @fopen($source, 'rb');
+            if ($srcHandle === false) {
+                $err = error_get_last();
+                throw new \RuntimeException('Failed to open "'.$source.'" for reading'.($err !== null ? ': '.$err['message'] : ''));
+            }
+
+            $srcStat = fstat($srcHandle);
+            $copied = stream_copy_to_stream($srcHandle, $destHandle);
+            if ($copied === false || (is_array($srcStat) && $copied !== $srcStat['size'])) {
+                throw new \RuntimeException('Failed to copy "'.$source.'" to "'.$stagedPath.'"');
+            }
+
+            if (!fflush($destHandle)) {
+                throw new \RuntimeException('Failed to flush staging file "'.$stagedPath.'"');
+            }
+
+            $closedDest = fclose($destHandle);
+            $destHandle = false;
+            if (!$closedDest) {
+                throw new \RuntimeException('Failed to close staging file "'.$stagedPath.'"');
+            }
+
+            fclose($srcHandle);
+            $srcHandle = false;
+
+            if (is_int($mode)) {
+                error_clear_last();
+                if (!@chmod($stagedPath, $mode & 0777)) {
+                    $err = error_get_last();
+                    throw new \RuntimeException('Failed to apply permissions to "'.$stagedPath.'".'.($err !== null ? ' '.$err['message'] : ''));
+                }
+            }
+
+            error_clear_last();
+            if (!rename($stagedPath, $destination)) {
+                $err = error_get_last();
+                throw new \RuntimeException('Failed to rename "'.$stagedPath.'" to "'.$destination.'"'.($err !== null ? ': '.$err['message'] : ''));
+            }
+            $stagedPath = null;
+        } finally {
+            if ($srcHandle !== false) {
+                @fclose($srcHandle);
+            }
+            if ($destHandle !== false) {
+                @fclose($destHandle);
+            }
+            if ($stagedPath !== null) {
+                @unlink($stagedPath);
+            }
         }
     }
 
