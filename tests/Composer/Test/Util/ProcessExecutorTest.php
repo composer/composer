@@ -13,6 +13,7 @@
 namespace Composer\Test\Util;
 
 use Composer\IO\ConsoleIO;
+use Composer\Util\LoopWaitCoordinator;
 use Composer\Util\ProcessExecutor;
 use Composer\Test\TestCase;
 use Composer\IO\BufferIO;
@@ -149,14 +150,61 @@ class ProcessExecutorTest extends TestCase
     {
         $process = new ProcessExecutor($buffer = new BufferIO('', StreamOutput::VERBOSITY_DEBUG));
         $process->enableAsync();
+        self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($process));
         $start = microtime(true);
         $promise = $process->executeAsync('sleep 2');
+        self::assertTrue(LoopWaitCoordinator::hasActiveProcessJobs($process));
         self::assertEquals(1, $process->countActiveJobs());
         $promise->cancel();
+        self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($process));
         self::assertEquals(0, $process->countActiveJobs());
         $process->wait();
         $end = microtime(true);
         self::assertTrue($end - $start < 2, 'Canceling took longer than it should, lasted '.($end - $start));
+    }
+
+    public function testHasActiveJobsRemainsTrueForQueuedOnlyWork(): void
+    {
+        $markerFile = tempnam(sys_get_temp_dir(), 'composer-proc-queued-');
+        if (false === $markerFile) {
+            self::fail('Could not create temporary marker file path');
+        }
+        @unlink($markerFile);
+
+        try {
+            $process = new ProcessExecutor(new BufferIO('', StreamOutput::VERBOSITY_DEBUG));
+            $process->enableAsync();
+            $process->setMaxJobs(1);
+
+            $first = $process->executeAsync([\PHP_BINARY, '-r', 'usleep(500000);']);
+            $secondProcess = null;
+            $second = $process->executeAsync([\PHP_BINARY, '-r', 'file_put_contents($argv[1], "started");', $markerFile])->then(static function ($proc) use (&$secondProcess): void {
+                $secondProcess = $proc;
+            });
+            $first->then(static function (): void {
+            }, static function (): void {
+            });
+
+            // canceling the only running process leaves the queued second job unstarted until the next poll
+            $first->cancel();
+            self::assertTrue(LoopWaitCoordinator::hasActiveProcessJobs($process));
+            self::assertFalse(file_exists($markerFile));
+            $runningJobsProperty = new \ReflectionProperty(ProcessExecutor::class, 'runningJobs');
+            if (\PHP_VERSION_ID < 80100) {
+                $runningJobsProperty->setAccessible(true);
+            }
+            self::assertSame(0, $runningJobsProperty->getValue($process));
+
+            $process->wait();
+            self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($process));
+            self::assertNotNull($secondProcess);
+            self::assertSame(0, $secondProcess->getExitCode());
+            self::assertTrue(file_exists($markerFile));
+        } finally {
+            if (file_exists($markerFile)) {
+                @unlink($markerFile);
+            }
+        }
     }
 
     /**
