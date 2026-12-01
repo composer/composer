@@ -13,6 +13,7 @@
 namespace Composer\Test\Util;
 
 use Composer\IO\BufferIO;
+use Composer\IO\IOInterface;
 use Composer\Util\Http\CurlDownloader;
 use Composer\Util\HttpDownloader;
 use PHPUnit\Framework\TestCase;
@@ -60,19 +61,17 @@ class HttpDownloaderTest extends TestCase
             self::markTestSkipped('curl extension is required');
         }
 
-        $this->withNetworkEnabled(function (): void {
-            $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
-            $downloader = new HttpDownloader($io, $this->getConfigMock());
+        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $downloader = $this->createDownloader($io);
 
-            $this->expectException(\Composer\Downloader\TransportException::class);
-            $this->expectExceptionMessage('Access to "https://example.org/blocked" is blocked.');
+        $this->expectException(\Composer\Downloader\TransportException::class);
+        $this->expectExceptionMessage('Access to "https://example.org/blocked" is blocked.');
 
-            $downloader->get('https://example.org/blocked', [
-                'prevent_url_access_callable' => static function (string $url): bool {
-                    return true;
-                },
-            ]);
-        });
+        $downloader->get('https://example.org/blocked', [
+            'prevent_url_access_callable' => static function (string $url): bool {
+                return true;
+            },
+        ]);
     }
 
     public function testParkedRetriesDoNotHoldUpQueuedRequests(): void
@@ -81,25 +80,23 @@ class HttpDownloaderTest extends TestCase
             self::markTestSkipped('curl extension is required');
         }
 
-        $this->withNetworkEnabled(function (): void {
-            $downloader = new HttpDownloader(new BufferIO(), $this->getConfigMock());
-            $downloader->enableAsync();
-            $this->setProperty($downloader, 'maxJobs', 1);
+        $downloader = $this->createDownloader(new BufferIO());
+        $downloader->enableAsync();
+        $this->setProperty($downloader, 'maxJobs', 1);
 
-            // only one request fits in the slot
-            $curl = $this->createCurlMock(0);
-            $curl->expects(self::once())->method('download');
-            $this->setProperty($downloader, 'curl', $curl);
-            $downloader->add('https://example.org/a');
-            $downloader->add('https://example.org/b');
-            $downloader->countActiveJobs();
+        // only one request fits in the slot
+        $curl = $this->createCurlMock(0);
+        $curl->expects(self::once())->method('download');
+        $this->setProperty($downloader, 'curl', $curl);
+        $downloader->add('https://example.org/a');
+        $downloader->add('https://example.org/b');
+        $downloader->countActiveJobs();
 
-            // the first request is parked on a Retry-After, which frees its slot for the second one
-            $curl = $this->createCurlMock(1);
-            $curl->expects(self::once())->method('download');
-            $this->setProperty($downloader, 'curl', $curl);
-            $downloader->countActiveJobs();
-        });
+        // the first request is parked on a Retry-After, which frees its slot for the second one
+        $curl = $this->createCurlMock(1);
+        $curl->expects(self::once())->method('download');
+        $this->setProperty($downloader, 'curl', $curl);
+        $downloader->countActiveJobs();
     }
 
     public function testNoRequestIsStartedToAnOriginWhichAskedToBeLeftAlone(): void
@@ -108,25 +105,24 @@ class HttpDownloaderTest extends TestCase
             self::markTestSkipped('curl extension is required');
         }
 
-        $this->withNetworkEnabled(function (): void {
-            $downloader = new HttpDownloader(new BufferIO(), $this->getConfigMock());
-            $downloader->enableAsync();
-            $this->setProperty($downloader, 'maxJobs', 2);
+        $downloader = $this->createDownloader(new BufferIO());
+        $downloader->enableAsync();
 
-            // the origin asked to be left alone, so only the request to the other one is sent
-            $curl = $this->createCurlMock(0, 'example.org');
-            $curl->expects(self::once())->method('download')->with(self::anything(), self::anything(), 'other.org', 'https://other.org/b');
-            $this->setProperty($downloader, 'curl', $curl);
-            $downloader->add('https://example.org/a');
-            $downloader->add('https://other.org/b');
-            $downloader->countActiveJobs();
+        $this->setProperty($downloader, 'maxJobs', 2);
 
-            // once the hold has run out the queued request is sent
-            $curl = $this->createCurlMock(0);
-            $curl->expects(self::once())->method('download')->with(self::anything(), self::anything(), 'example.org', 'https://example.org/a');
-            $this->setProperty($downloader, 'curl', $curl);
-            $downloader->countActiveJobs();
-        });
+        // the origin asked to be left alone, so only the request to the other one is sent
+        $curl = $this->createCurlMock(0, 'example.org');
+        $curl->expects(self::once())->method('download')->with(self::anything(), self::anything(), 'other.org', 'https://other.org/b');
+        $this->setProperty($downloader, 'curl', $curl);
+        $downloader->add('https://example.org/a');
+        $downloader->add('https://other.org/b');
+        $downloader->countActiveJobs();
+
+        // once the hold has run out the queued request is sent
+        $curl = $this->createCurlMock(0);
+        $curl->expects(self::once())->method('download')->with(self::anything(), self::anything(), 'example.org', 'https://example.org/a');
+        $this->setProperty($downloader, 'curl', $curl);
+        $downloader->countActiveJobs();
     }
 
     /**
@@ -155,22 +151,15 @@ class HttpDownloaderTest extends TestCase
         $property->setValue($downloader, $value);
     }
 
-    /**
-     * @param callable(): void $callback
-     */
-    private function withNetworkEnabled(callable $callback): void
+    private function createDownloader(IOInterface $io): HttpDownloader
     {
-        $hadServer = array_key_exists('COMPOSER_DISABLE_NETWORK', $_SERVER);
-        $previousServer = $_SERVER['COMPOSER_DISABLE_NETWORK'] ?? null;
+        $config = $this->getConfigMock();
+        $server = $_SERVER;
         $_SERVER['COMPOSER_DISABLE_NETWORK'] = '0';
         try {
-            $callback();
+            return new HttpDownloader($io, $config);
         } finally {
-            if ($hadServer) {
-                $_SERVER['COMPOSER_DISABLE_NETWORK'] = $previousServer;
-            } else {
-                unset($_SERVER['COMPOSER_DISABLE_NETWORK']);
-            }
+            $_SERVER = $server;
         }
     }
 }

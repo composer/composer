@@ -18,8 +18,8 @@ use Composer\Downloader\TransportException;
 use Composer\IO\BufferIO;
 use Composer\IO\ConsoleIO;
 use Composer\Test\TestCase;
+use Composer\Test\Util\Http\LoopbackHttpServer;
 use Composer\Util\Http\CurlDownloader;
-use Composer\Util\Http\ProxyManager;
 use Composer\Util\HttpDownloader;
 use Composer\Util\Loop;
 use Composer\Util\LoopWaitCoordinator;
@@ -165,104 +165,28 @@ class LoopTest extends TestCase
      */
     public function testWaitDoesNotStallProcessesDuringSlowHttpRequest(bool $withProgress): void
     {
-        if (!extension_loaded('curl')) {
-            self::markTestSkipped('curl extension is required');
-        }
+        LoopbackHttpServer::withEnvironment(function () use ($withProgress): void {
+            [$loop, $http, $process] = $this->createHttpLoop();
+            $server = new LoopbackHttpServer();
+            $pending = true;
+            $request = $http->add($server->url('/slow'), ['http' => ['method' => 'HEAD', 'timeout' => 8]]);
+            $settled = static function () use (&$pending): void {
+                $pending = false;
+            };
+            $handledRequest = $request->then($settled, $settled);
+            $this->awaitRequest($http, $server, 'HEAD /slow');
 
-        $server = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
-        if (false === $server) {
-            self::markTestSkipped('Could not open a local socket: '.$errstr);
-        }
-
-        $this->withLoopbackProxyBypass(function () use ($server, $withProgress): void {
-            $this->withServerEnv(['COMPOSER_HTTP_STALL_TIMEOUT' => '0'], static function () use ($server, $withProgress): void {
-                $client = null;
-                try {
-                    $io = new BufferIO();
-                    $config = new Config(false);
-                    $config->merge(['config' => ['secure-http' => false]]);
-                    $httpDownloader = new HttpDownloader($io, $config);
-                    $processExecutor = new ProcessExecutor($io);
-                    $loop = new Loop($httpDownloader, $processExecutor);
-
-                    $state = new \stdClass();
-                    $state->httpSettled = false;
-                    $url = 'http://'.stream_socket_get_name($server, false).'/slow';
-                    // HEAD is never retried and the 8s timeout prevents a 20-minute hang if a callback fails
-                    $httpPromise = $httpDownloader->add($url, ['http' => ['method' => 'HEAD', 'timeout' => 8]]);
-                    $httpHandled = $httpPromise->then(static function () use ($state): void {
-                        $state->httpSettled = true;
-                    }, static function () use ($state): void {
-                        $state->httpSettled = true;
-                    });
-
-                    // advance curl until complete HTTP request headers are received and curl is waiting for TTFB
-                    $curlProperty = new \ReflectionProperty(HttpDownloader::class, 'curl');
-                    if (\PHP_VERSION_ID < 80100) {
-                        $curlProperty->setAccessible(true);
-                    }
-                    $curl = $curlProperty->getValue($httpDownloader);
-                    self::assertInstanceOf(CurlDownloader::class, $curl);
-                    $selectTimeoutProp = new \ReflectionProperty(CurlDownloader::class, 'selectTimeout');
-                    if (\PHP_VERSION_ID < 80100) {
-                        $selectTimeoutProp->setAccessible(true);
-                    }
-                    $selectTimeoutProp->setValue($curl, 0.01);
-
-                    $requestData = '';
-                    $handshakeDeadline = microtime(true) + 5.0;
-                    while (false === strpos($requestData, "\r\n\r\n") && microtime(true) < $handshakeDeadline) {
-                        $httpDownloader->countActiveJobs();
-                        if (null === $client) {
-                            $accepted = @stream_socket_accept($server, 0);
-                            if (false !== $accepted) {
-                                stream_set_blocking($accepted, false);
-                                $client = $accepted;
-                            }
-                        }
-                        if (null !== $client) {
-                            $chunk = stream_get_contents($client, 4096);
-                            if (false !== $chunk && $chunk !== '') {
-                                $requestData .= $chunk;
-                            }
-                        }
-                    }
-                    self::assertStringContainsString('HEAD /slow', $requestData);
-                    self::assertStringContainsString("\r\n\r\n", $requestData);
-                    self::assertFalse($state->httpSettled);
-
-                    // restore the production 5s select timeout before exercising Loop::wait()
-                    $selectTimeoutProp->setValue($curl, 5.0);
-
-                    $processFinishedAt = null;
-                    $httpWasPendingAtCompletion = null;
-                    $processSucceeded = false;
-                    $start = microtime(true);
-                    $processPromise = $processExecutor->executeAsync([\PHP_BINARY, '-r', 'echo "ok";'])->then(static function ($process) use ($httpPromise, $state, &$processFinishedAt, &$httpWasPendingAtCompletion, &$processSucceeded): void {
-                        $processFinishedAt = microtime(true);
-                        $httpWasPendingAtCompletion = !(bool) $state->httpSettled;
-                        $processSucceeded = $process->isSuccessful();
-                        $httpPromise->cancel();
-                    });
-
-                    $progress = $withProgress ? new ProgressBar(new BufferedOutput()) : null;
-                    $loop->wait([$httpHandled, $processPromise], $progress);
-
-                    self::assertNotNull($processFinishedAt);
-                    self::assertTrue($processSucceeded);
-                    self::assertTrue($httpWasPendingAtCompletion);
-                    self::assertLessThan(
-                        2.5,
-                        $processFinishedAt - $start,
-                        sprintf('Async process was stalled for %.3fs behind slow HTTP select timeout', $processFinishedAt - $start)
-                    );
-                } finally {
-                    if (is_resource($client)) {
-                        fclose($client);
-                    }
-                    fclose($server);
-                }
+            $elapsed = null;
+            $start = microtime(true);
+            $child = $process->executeAsync([\PHP_BINARY, '-r', 'echo "ok";'])->then(static function ($child) use ($request, &$pending, &$elapsed, $start): void {
+                self::assertTrue($child->isSuccessful());
+                self::assertTrue($pending);
+                $elapsed = microtime(true) - $start;
+                $request->cancel();
             });
+            $loop->wait([$handledRequest, $child], $withProgress ? new ProgressBar(new BufferedOutput()) : null);
+            self::assertNotNull($elapsed);
+            self::assertLessThan(2.5, $elapsed);
         });
     }
 
@@ -306,11 +230,12 @@ class LoopTest extends TestCase
         $poll = 0;
         $timeouts = [];
         $failure = new \RuntimeException('Nested poll failed');
-        $curl->method('tick')->willReturnCallback(static function () use (&$poll, &$timeouts, $getTimeout, $curl, $http, $inner, $failure): void {
+        $waitState = LoopWaitCoordinator::forDownloader($http);
+        $curl->method('tick')->willReturnCallback(static function () use (&$poll, &$timeouts, $getTimeout, $curl, $http, $inner, $failure, $waitState): void {
             $timeouts[] = $getTimeout->invoke($curl);
             if (++$poll === 1) {
                 try {
-                    LoopWaitCoordinator::countHttpJobs($http, $inner, 0);
+                    $waitState->countHttpJobs($http, $inner, 0);
                     self::fail('Expected nested poll to throw');
                 } catch (\RuntimeException $e) {
                     self::assertSame($failure, $e);
@@ -322,7 +247,7 @@ class LoopTest extends TestCase
             }
         });
 
-        LoopWaitCoordinator::countHttpJobs($http, $outer, 0);
+        $waitState->countHttpJobs($http, $outer, 0);
         $http->countActiveJobs();
         self::assertSame($expectedTimeouts, $timeouts);
         self::assertSame(5.0, $getTimeout->invoke($curl));
@@ -343,184 +268,70 @@ class LoopTest extends TestCase
      */
     public function testWaitPassesFiftyMsSelectTimeoutToCurlMultiSelectWhenProcessActive(): void
     {
-        if (!extension_loaded('curl')) {
-            self::markTestSkipped('curl extension is required');
-        }
-
         require_once __DIR__.'/../Fixtures/Util/Http/CurlDownloaderProbe.php';
 
-        $server = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
-        if (false === $server) {
-            self::markTestSkipped('Could not open a local socket: '.$errstr);
-        }
-
-        $this->withLoopbackProxyBypass(function () use ($server): void {
-            $io = new BufferIO();
-            $config = new Config(false);
-            $config->merge(['config' => ['secure-http' => false]]);
-            $httpDownloader = new HttpDownloader($io, $config);
-            $processExecutor = new ProcessExecutor($io);
-            $loop = new Loop($httpDownloader, $processExecutor);
-
-            try {
-                // with 0 active processes, Loop must keep the default 5.0s select timeout (no unconditional 0.05s cap)
-                $idleHttpPromise = $httpDownloader->add('http://'.stream_socket_get_name($server, false).'/idle', ['http' => ['method' => 'HEAD', 'timeout' => 8]]);
-                $idleHttpHandled = $idleHttpPromise->then(static function (): void {
-                }, static function (): void {
-                });
-                $this->resetCurlProbe(static function () use ($idleHttpPromise): int {
-                    $idleHttpPromise->cancel();
-
-                    return 0;
-                });
-                self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($processExecutor));
-                $loop->wait([$idleHttpHandled]);
-                self::assertSame([5.0], $this->getCurlProbeSelectTimeouts());
-
-                // with an active process, Loop must cap curl_multi_select() to 0.05s
-                $httpPromise = $httpDownloader->add('http://'.stream_socket_get_name($server, false).'/slow', ['http' => ['method' => 'HEAD', 'timeout' => 8]]);
-                $httpHandled = $httpPromise->then(static function (): void {
-                }, static function (): void {
-                });
-                $procPromise = $processExecutor->executeAsync([\PHP_BINARY, '-r', 'usleep(200000);']);
-                $procHandled = $procPromise->then(static function (): void {
-                }, static function (): void {
-                });
-
-                $this->resetCurlProbe(static function () use ($httpPromise, $procPromise): int {
-                    $httpPromise->cancel();
-                    $procPromise->cancel();
+        LoopbackHttpServer::withEnvironment(function (): void {
+            [$loop, $http, $process] = $this->createHttpLoop();
+            $server = new LoopbackHttpServer();
+            foreach ([false, true] as $withProcess) {
+                $promises = [$http->add($server->url('/slow'), ['http' => ['method' => 'HEAD', 'timeout' => 8]])];
+                if ($withProcess) {
+                    $promises[] = $process->executeAsync([\PHP_BINARY, '-r', 'usleep(200000);']);
+                }
+                $handled = [];
+                foreach ($promises as $promise) {
+                    $handled[] = $promise->then(null, static function (): void {
+                    });
+                }
+                $this->resetCurlProbe(static function () use ($promises): int {
+                    foreach ($promises as $promise) {
+                        $promise->cancel();
+                    }
 
                     return 0;
                 });
 
-                $loop->wait([$httpHandled, $procHandled]);
-                self::assertSame([0.05], $this->getCurlProbeSelectTimeouts());
-            } finally {
-                fclose($server);
+                $loop->wait($handled);
+                self::assertSame([$withProcess ? 0.05 : 5.0], $this->getCurlProbeSelectTimeouts());
             }
         });
     }
 
     public function testCompletedTransferDrainsBeforeSelectAndAppliesProcessCapToNextSelect(): void
     {
-        if (!extension_loaded('curl')) {
-            self::markTestSkipped('curl extension is required');
-        }
+        LoopbackHttpServer::withEnvironment(function (): void {
+            [$loop, $http, $process] = $this->createHttpLoop();
+            $slow = new LoopbackHttpServer();
+            $fast = new LoopbackHttpServer();
+            $slowPending = true;
+            $request = $http->add($slow->url('/slow'), ['http' => ['method' => 'HEAD', 'timeout' => 8]]);
+            $settled = static function () use (&$slowPending): void {
+                $slowPending = false;
+            };
+            $slowDone = $request->then($settled, $settled);
+            $fastRequest = $http->add($fast->url('/fast'));
+            $this->awaitRequest($http, $slow, 'HEAD /slow');
+            $this->awaitRequest($http, $fast, 'GET /fast');
 
-        $slowServer = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
-        if (false === $slowServer) {
-            self::markTestSkipped('Could not open slow local socket: '.$errstr);
-        }
-        $fastServer = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
-        if (false === $fastServer) {
-            fclose($slowServer);
-            self::markTestSkipped('Could not open fast local socket: '.$errstr);
-        }
+            $start = microtime(true);
+            $completed = [];
+            $work = $fastRequest->then(static function () use (&$completed, &$slowPending, $start, $process) {
+                self::assertTrue($slowPending);
+                $completed['http'] = microtime(true) - $start;
 
-        $this->withLoopbackProxyBypass(function () use ($slowServer, $fastServer): void {
-            $this->withServerEnv(['COMPOSER_HTTP_STALL_TIMEOUT' => '0', 'COMPOSER_MAX_PARALLEL_HTTP' => '2'], static function () use ($slowServer, $fastServer): void {
-                $slowClient = null;
-                $fastClient = null;
-                try {
-                    $io = new BufferIO();
-                    $config = new Config(false);
-                    $config->merge(['config' => ['secure-http' => false]]);
-                    $httpDownloader = new HttpDownloader($io, $config);
-                    $processExecutor = new ProcessExecutor($io);
-                    $loop = new Loop($httpDownloader, $processExecutor);
-
-                    $slowSettled = false;
-                    // HEAD is never retried and the 8s timeout bounds any unexpected failure
-                    $slowPromise = $httpDownloader->add('http://'.stream_socket_get_name($slowServer, false).'/slow', ['http' => ['method' => 'HEAD', 'timeout' => 8]]);
-                    $slowHandled = $slowPromise->then(static function () use (&$slowSettled): void {
-                        $slowSettled = true;
-                    }, static function () use (&$slowSettled): void {
-                        $slowSettled = true;
-                    });
-
-                    $fastCompletedAt = null;
-                    $processFinishedAt = null;
-                    $processSucceeded = false;
-                    $slowPendingOnFastComplete = null;
-                    $slowPendingOnProcessComplete = null;
-                    $fastPromise = $httpDownloader->add('http://'.stream_socket_get_name($fastServer, false).'/fast');
-                    $fastHandled = $fastPromise->then(static function () use ($processExecutor, $slowPromise, &$slowSettled, &$fastCompletedAt, &$processFinishedAt, &$processSucceeded, &$slowPendingOnFastComplete, &$slowPendingOnProcessComplete): void {
-                        $fastCompletedAt = microtime(true);
-                        $slowPendingOnFastComplete = !$slowSettled;
-                        $processExecutor->executeAsync([\PHP_BINARY, '-r', 'echo "ok";'])->then(static function ($process) use ($slowPromise, &$slowSettled, &$processFinishedAt, &$processSucceeded, &$slowPendingOnProcessComplete): void {
-                            $processFinishedAt = microtime(true);
-                            $processSucceeded = $process->isSuccessful();
-                            $slowPendingOnProcessComplete = !$slowSettled;
-                            $slowPromise->cancel();
-                        });
-                    });
-
-                    $curlProperty = new \ReflectionProperty(HttpDownloader::class, 'curl');
-                    if (\PHP_VERSION_ID < 80100) {
-                        $curlProperty->setAccessible(true);
-                    }
-                    $curl = $curlProperty->getValue($httpDownloader);
-                    self::assertInstanceOf(CurlDownloader::class, $curl);
-                    $selectTimeoutProp = new \ReflectionProperty(CurlDownloader::class, 'selectTimeout');
-                    if (\PHP_VERSION_ID < 80100) {
-                        $selectTimeoutProp->setAccessible(true);
-                    }
-                    $selectTimeoutProp->setValue($curl, 0.01);
-
-                    // advance both requests until complete HTTP headers have been sent to both servers
-                    $slowRequest = '';
-                    $fastRequest = '';
-                    $deadline = microtime(true) + 5.0;
-                    while ((false === strpos($slowRequest, "\r\n\r\n") || false === strpos($fastRequest, "\r\n\r\n")) && microtime(true) < $deadline) {
-                        $httpDownloader->countActiveJobs();
-                        if (null === $slowClient && false !== ($accepted = @stream_socket_accept($slowServer, 0))) {
-                            stream_set_blocking($accepted, false);
-                            $slowClient = $accepted;
-                        }
-                        if (null === $fastClient && false !== ($accepted = @stream_socket_accept($fastServer, 0))) {
-                            stream_set_blocking($accepted, false);
-                            $fastClient = $accepted;
-                        }
-                        if (null !== $slowClient && false !== ($chunk = stream_get_contents($slowClient, 4096)) && $chunk !== '') {
-                            $slowRequest .= $chunk;
-                        }
-                        if (null !== $fastClient && false !== ($chunk = stream_get_contents($fastClient, 4096)) && $chunk !== '') {
-                            $fastRequest .= $chunk;
-                        }
-                    }
-                    self::assertStringContainsString('HEAD /slow', $slowRequest);
-                    self::assertStringContainsString("\r\n\r\n", $slowRequest);
-                    self::assertStringContainsString("\r\n\r\n", $fastRequest);
-                    self::assertNotNull($fastClient);
-
-                    // restore 5s timeout, then deliver the fast response so curl_multi_exec() completes it immediately on the next tick
-                    $selectTimeoutProp->setValue($curl, 5.0);
-                    fwrite($fastClient, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
-                    fclose($fastClient);
-                    $fastClient = null;
-
-                    $start = microtime(true);
-                    $loop->wait([$slowHandled, $fastHandled]);
-
-                    self::assertNotNull($fastCompletedAt);
-                    self::assertNotNull($processFinishedAt);
-                    self::assertTrue($slowPendingOnFastComplete);
-                    self::assertTrue($slowPendingOnProcessComplete);
-                    self::assertTrue($processSucceeded);
-                    self::assertLessThan(2.5, $fastCompletedAt - $start);
-                    self::assertLessThan(2.5, $processFinishedAt - $start);
-                } finally {
-                    if (is_resource($slowClient)) {
-                        fclose($slowClient);
-                    }
-                    if (is_resource($fastClient)) {
-                        fclose($fastClient);
-                    }
-                    fclose($slowServer);
-                    fclose($fastServer);
-                }
+                return $process->executeAsync([\PHP_BINARY, '-r', 'echo "ok";']);
+            })->then(static function ($child) use (&$completed, &$slowPending, $start, $request): void {
+                self::assertTrue($slowPending);
+                self::assertTrue($child->isSuccessful());
+                $completed['process'] = microtime(true) - $start;
+                $request->cancel();
             });
+
+            $fast->reply("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+            $loop->wait([$slowDone, $work]);
+            self::assertSame(['http', 'process'], array_keys($completed));
+            self::assertLessThan(2.5, $completed['http']);
+            self::assertLessThan(2.5, $completed['process']);
         });
     }
 
@@ -530,55 +341,33 @@ class LoopTest extends TestCase
      */
     public function testProcessStartedInsideHttpCallbackReceivesSelectTimeoutCapBeforeSelect(): void
     {
-        if (!extension_loaded('curl')) {
-            self::markTestSkipped('curl extension is required');
-        }
-
         require_once __DIR__.'/../Fixtures/Util/Http/CurlDownloaderProbe.php';
 
-        $server = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
-        if (false === $server) {
-            self::markTestSkipped('Could not open a local socket: '.$errstr);
-        }
-
-        $this->withLoopbackProxyBypass(function () use ($server): void {
-            $io = new BufferIO();
-            $config = new Config(false);
-            $config->merge(['config' => ['secure-http' => false]]);
-            $httpDownloader = new HttpDownloader($io, $config);
-            $processExecutor = new ProcessExecutor($io);
-            $loop = new Loop($httpDownloader, $processExecutor);
-
-            $httpPromise = $httpDownloader->add('http://'.stream_socket_get_name($server, false).'/slow', ['http' => ['method' => 'HEAD', 'timeout' => 8]]);
-            $httpHandled = $httpPromise->then(static function (): void {
-            }, static function (): void {
+        LoopbackHttpServer::withEnvironment(function (): void {
+            [$loop, $http, $process] = $this->createHttpLoop();
+            $server = new LoopbackHttpServer();
+            $request = $http->add($server->url('/slow'), ['http' => ['method' => 'HEAD', 'timeout' => 8]]);
+            $handled = $request->then(null, static function (): void {
             });
-
             $state = new \stdClass();
-            $state->spawnedPromise = null;
+            $state->child = null;
             $state->execCalls = 0;
-            $state->execCallsAtFirstSelect = null;
+            $state->firstSelectAfter = null;
             $this->resetCurlProbe(
-                static function () use ($httpPromise, $state): int {
-                    if (null === $state->execCallsAtFirstSelect) {
-                        $state->execCallsAtFirstSelect = $state->execCalls;
-                    }
-                    $httpPromise->cancel();
-                    if (null !== $state->spawnedPromise) {
-                        $state->spawnedPromise->cancel();
+                static function () use ($request, $state): int {
+                    $state->firstSelectAfter = $state->firstSelectAfter ?? $state->execCalls;
+                    $request->cancel();
+                    if (null !== $state->child) {
+                        $state->child->cancel();
                     }
 
                     return 0;
                 },
-                static function ($mh, &$stillRunning) use ($processExecutor, $state): int {
-                    $result = \curl_multi_exec($mh, $stillRunning);
-                    $state->execCalls++;
-                    if ($state->execCalls === 1) {
-                        // spawn a real async process during curl_multi_exec() while the transfer remains active
-                        $stillRunning = 1;
-                        $state->spawnedPromise = $processExecutor->executeAsync([\PHP_BINARY, '-r', 'usleep(200000);']);
-                        $state->spawnedPromise->then(static function (): void {
-                        }, static function (): void {
+                static function ($mh, &$running) use ($process, $state): int {
+                    $result = \curl_multi_exec($mh, $running);
+                    if (++$state->execCalls === 1) {
+                        $state->child = $process->executeAsync([\PHP_BINARY, '-r', 'usleep(200000);']);
+                        $state->child->then(null, static function (): void {
                         });
                     }
 
@@ -586,20 +375,17 @@ class LoopTest extends TestCase
                 }
             );
 
-            self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($processExecutor));
+            self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($process));
             try {
-                $loop->wait([$httpHandled]);
-                self::assertNotNull($state->spawnedPromise);
-                // real CurlDownloader::tick() must see the process started during the first curl_multi_exec()
-                // and pass the 0.05s cap to curl_multi_select() on that very same first tick
-                self::assertSame(1, $state->execCallsAtFirstSelect);
+                $loop->wait([$handled]);
+                self::assertNotNull($state->child);
+                self::assertSame(1, $state->firstSelectAfter);
                 self::assertSame([0.05], $this->getCurlProbeSelectTimeouts());
             } finally {
-                if (null !== $state->spawnedPromise) {
-                    $state->spawnedPromise->cancel();
-                    $processExecutor->countActiveJobs();
+                if (null !== $state->child) {
+                    $state->child->cancel();
+                    $process->countActiveJobs();
                 }
-                fclose($server);
             }
         });
     }
@@ -611,104 +397,75 @@ class LoopTest extends TestCase
      */
     public function testWaitDoesNotBusySpinWhenQueuedRequestWaitsForAbortedOriginHold(bool $waitWithLoop): void
     {
-        if (!extension_loaded('curl')) {
-            self::markTestSkipped('curl extension is required');
-        }
-
         require_once __DIR__.'/../Fixtures/Util/UsleepProbe.php';
+        require_once __DIR__.'/../Fixtures/Util/Http/CurlDownloaderProbe.php';
 
-        $this->withNetworkEnabled(function () use ($waitWithLoop): void {
-            $io = new BufferIO();
-            $config = new Config(false);
-            $httpDownloader = new class($io, $config) extends HttpDownloader {
-                /** @var int */
-                public $pollCount = 0;
-                /** @var ?callable */
-                public $onPoll = null;
+        LoopbackHttpServer::withEnvironment(function () use ($waitWithLoop): void {
+            $server = new LoopbackHttpServer();
+            $http = new class(new BufferIO(), $this->getConfig(['secure-http' => false])) extends HttpDownloader {
+                /** @var ?int */
+                public $polls;
 
                 public function countActiveJobs(?int $index = null): int
                 {
-                    $this->pollCount++;
+                    if (null !== $this->polls) {
+                        ++$this->polls;
+                    }
                     $active = parent::countActiveJobs($index);
-                    if (null !== $this->onPoll) {
-                        ($this->onPoll)($this->pollCount);
+                    if (15 === $this->polls) {
+                        $GLOBALS['__composer_curl_probe']['now'] = 1030.0;
+                    } elseif (17 === $this->polls) {
+                        throw new \RuntimeException('Queued request never started');
                     }
 
                     return $active;
                 }
             };
+            $loop = new Loop($http);
+            $this->resetCurlProbe();
+            $GLOBALS['__composer_curl_probe']['now'] = 1000.0;
+            $first = $http->add($server->url('/first'));
+            $first->then(null, static function (): void {
+            });
+            $this->awaitRequest($http, $server, 'GET /first');
+            $server->reply("HTTP/1.1 429 Too Many Requests\r\nRetry-After: 30\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
 
-            $httpDownloader->enableAsync();
+            $curl = $this->getCurlDownloader($http);
+            $deadline = microtime(true) + 5.0;
+            do {
+                $http->countActiveJobs();
+            } while (0 === $curl->countDelayedJobs() && microtime(true) < $deadline);
+            self::assertSame(1, $curl->countDelayedJobs());
+            $first->cancel();
+            self::assertSame(0, $curl->countDelayedJobs());
 
-            $curlProperty = new \ReflectionProperty(HttpDownloader::class, 'curl');
-            if (\PHP_VERSION_ID < 80100) {
-                $curlProperty->setAccessible(true);
-            }
-            $curl = $curlProperty->getValue($httpDownloader);
-            self::assertInstanceOf(CurlDownloader::class, $curl);
-
-            $curlHandle = curl_init();
-            $job = [
-                'url' => 'https://example.org/first',
-                'origin' => 'example.org',
-                'attributes' => ['retryAuthFailure' => false, 'redirects' => 0, 'retries' => 1, 'authRetries' => 0, 'storeAuth' => false, 'ipResolve' => null],
-                'options' => [],
-                'filename' => null,
-                'curlHandle' => $curlHandle,
-                'resolve' => static function (): void {
-                },
-                'reject' => static function (): void {
-                },
-            ];
-
-            $restartMethod = new \ReflectionMethod(CurlDownloader::class, 'restartJobWithDelay');
-            if (\PHP_VERSION_ID < 80100) {
-                $restartMethod->setAccessible(true);
-            }
-            $restartMethod->invoke($curl, $job, $job['url'], $job['attributes'], 30.0, 429);
-            $curl->abortRequest((int) $curlHandle);
-
-            $originsProperty = new \ReflectionProperty(CurlDownloader::class, 'retryAfterOrigins');
-            if (\PHP_VERSION_ID < 80100) {
-                $originsProperty->setAccessible(true);
-            }
-            $httpDownloader->onPoll = static function (int $pollCount) use ($curl, $originsProperty): void {
-                if ($pollCount === 15) {
-                    $origins = $originsProperty->getValue($curl);
-                    if (is_array($origins) && isset($origins['example.org'])) {
-                        $origins['example.org']['until'] = 0.0;
-                        $originsProperty->setValue($curl, $origins);
-                    }
-                }
-            };
-
-            $blockedAtPoll = null;
-            $promise = $httpDownloader->add('https://example.org/queued', [
-                'prevent_url_access_callable' => static function () use ($httpDownloader, &$blockedAtPoll): bool {
-                    $blockedAtPoll = $httpDownloader->pollCount;
+            $blockedAfterPolls = null;
+            $queued = $http->add($server->url('/queued'), [
+                'prevent_url_access_callable' => static function () use ($http, &$blockedAfterPolls): bool {
+                    $blockedAfterPolls = $http->polls;
 
                     return true;
                 },
             ]);
-
+            $http->polls = 0;
             $this->resetUtilUsleepProbe();
             $caught = null;
             if ($waitWithLoop) {
                 try {
-                    (new Loop($httpDownloader))->wait([$promise]);
+                    $loop->wait([$queued]);
                 } catch (TransportException $e) {
                     $caught = $e;
                 }
             } else {
-                $promise->then(null, static function (\Throwable $e) use (&$caught): void {
+                $queued->then(null, static function (\Throwable $e) use (&$caught): void {
                     $caught = $e;
                 });
-                $httpDownloader->wait();
+                $http->wait();
             }
 
             self::assertInstanceOf(TransportException::class, $caught);
-            self::assertSame(16, $httpDownloader->pollCount);
-            self::assertSame(16, $blockedAtPoll);
+            self::assertSame(16, $http->polls);
+            self::assertSame(16, $blockedAfterPolls);
             self::assertSame(array_fill(0, 15, 1000), $this->getUtilUsleepProbeCalls());
         });
     }
@@ -721,125 +478,48 @@ class LoopTest extends TestCase
 
     public function testWaitContinuesWhenProcessCallbackEnqueuesHttpRequest(): void
     {
-        if (!extension_loaded('curl')) {
-            self::markTestSkipped('curl extension is required');
-        }
+        LoopbackHttpServer::withEnvironment(function (): void {
+            $io = new BufferIO();
+            $server = new LoopbackHttpServer();
+            $http = new class($io, $this->getConfig(['secure-http' => false])) extends HttpDownloader {
+                /** @var LoopbackHttpServer */
+                public $server;
 
-        $server = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
-        if (false === $server) {
-            self::markTestSkipped('Could not open a local socket: '.$errstr);
-        }
-        stream_set_blocking($server, false);
-
-        $this->withLoopbackProxyBypass(function () use ($server): void {
-            $this->withServerEnv(['COMPOSER_HTTP_STALL_TIMEOUT' => '0'], static function () use ($server): void {
-                $io = new BufferIO();
-                $config = new Config(false);
-                $config->merge(['config' => ['secure-http' => false]]);
-                $httpDownloader = new class($io, $config, $server) extends HttpDownloader {
-                    /** @var resource */
-                    private $server;
-                    /** @var resource|null */
-                    private $client = null;
-                    /** @var string */
-                    private $requestData = '';
-                    /** @var bool */
-                    private $responded = false;
-
-                    /**
-                     * @param resource $server
-                     */
-                    public function __construct(BufferIO $io, Config $config, $server)
-                    {
-                        parent::__construct($io, $config);
-                        $this->server = $server;
+                public function countActiveJobs(?int $index = null): int
+                {
+                    $active = parent::countActiveJobs($index);
+                    if (null !== $this->server->readRequest()) {
+                        $this->server->reply("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
                     }
 
-                    public function countActiveJobs(?int $index = null): int
-                    {
-                        $active = parent::countActiveJobs($index);
-                        if (!$this->responded) {
-                            if (null === $this->client) {
-                                $accepted = @stream_socket_accept($this->server, 0);
-                                if (false !== $accepted) {
-                                    stream_set_blocking($accepted, false);
-                                    $this->client = $accepted;
-                                }
-                            }
-                            if (null !== $this->client) {
-                                $chunk = stream_get_contents($this->client, 4096);
-                                if (false !== $chunk && $chunk !== '') {
-                                    $this->requestData .= $chunk;
-                                }
-                                if (false !== strpos($this->requestData, "\r\n\r\n")) {
-                                    fwrite($this->client, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
-                                    fclose($this->client);
-                                    $this->client = null;
-                                    $this->responded = true;
-                                }
-                            }
-                        }
-
-                        return $active;
-                    }
-
-                    public function closeClient(): void
-                    {
-                        if (is_resource($this->client)) {
-                            fclose($this->client);
-                            $this->client = null;
-                        }
-                    }
-                };
-                $processExecutor = new ProcessExecutor($io);
-                $loop = new Loop($httpDownloader, $processExecutor);
-
-                $curlProperty = new \ReflectionProperty(HttpDownloader::class, 'curl');
-                if (\PHP_VERSION_ID < 80100) {
-                    $curlProperty->setAccessible(true);
+                    return $active;
                 }
-                $curl = $curlProperty->getValue($httpDownloader);
-                self::assertInstanceOf(CurlDownloader::class, $curl);
-                $selectTimeoutProp = new \ReflectionProperty(CurlDownloader::class, 'selectTimeout');
-                if (\PHP_VERSION_ID < 80100) {
-                    $selectTimeoutProp->setAccessible(true);
-                }
-                $selectTimeoutProp->setValue($curl, 0.02);
+            };
+            $http->server = $server;
+            $process = new ProcessExecutor($io);
+            $loop = new Loop($http, $process);
+            $this->setSelectTimeout($http, 0.02);
 
-                $url = 'http://'.stream_socket_get_name($server, false).'/chained';
-                $state = new \stdClass();
-                $state->step1Output = null;
-                $state->httpBody = null;
-                $state->step2Output = null;
+            $results = [];
+            $work = $process->executeAsync([\PHP_BINARY, '-r', 'echo "step1";'])
+                ->then(static function ($child) use ($http, $server, &$results) {
+                    $results[] = $child->getOutput();
 
-                $promise = $processExecutor->executeAsync([\PHP_BINARY, '-r', 'echo "step1";'])
-                    ->then(static function (\Symfony\Component\Process\Process $process) use ($httpDownloader, $url, $state) {
-                        $state->step1Output = $process->getOutput();
+                    return $http->add($server->url('/chained'), ['http' => ['timeout' => 8]]);
+                })
+                ->then(static function ($response) use ($process, &$results) {
+                    $results[] = $response->getBody();
 
-                        return $httpDownloader->add($url, ['http' => ['timeout' => 8]]);
-                    })
-                    ->then(static function (\Composer\Util\Http\Response $response) use ($processExecutor, $state) {
-                        $state->httpBody = $response->getBody();
+                    return $process->executeAsync([\PHP_BINARY, '-r', 'echo "step2";']);
+                })
+                ->then(static function ($child) use (&$results): void {
+                    $results[] = $child->getOutput();
+                });
 
-                        return $processExecutor->executeAsync([\PHP_BINARY, '-r', 'echo "step2";']);
-                    })
-                    ->then(static function (\Symfony\Component\Process\Process $process) use ($state): void {
-                        $state->step2Output = $process->getOutput();
-                    });
-
-                try {
-                    $loop->wait([$promise]);
-                } finally {
-                    $httpDownloader->closeClient();
-                    fclose($server);
-                }
-
-                self::assertSame('step1', $state->step1Output);
-                self::assertSame('ok', $state->httpBody);
-                self::assertSame('step2', $state->step2Output);
-                self::assertSame(0, $httpDownloader->countActiveJobs());
-                self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($processExecutor));
-            });
+            $loop->wait([$work]);
+            self::assertSame(['step1', 'ok', 'step2'], $results);
+            self::assertSame(0, $http->countActiveJobs());
+            self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($process));
         });
     }
 
@@ -849,52 +529,31 @@ class LoopTest extends TestCase
      */
     public function testWaitSleepsWhenCurlMultiSelectReturnsMinusOne(): void
     {
-        if (!extension_loaded('curl')) {
-            self::markTestSkipped('curl extension is required');
-        }
-
         require_once __DIR__.'/../Fixtures/Util/Http/CurlDownloaderProbe.php';
         require_once __DIR__.'/../Fixtures/Util/UsleepProbe.php';
 
-        $server = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
-        if (false === $server) {
-            self::markTestSkipped('Could not open a local socket: '.$errstr);
-        }
-
-        $this->withLoopbackProxyBypass(function () use ($server): void {
-            $io = new BufferIO();
-            $config = new Config(false);
-            $config->merge(['config' => ['secure-http' => false]]);
-            $httpDownloader = new HttpDownloader($io, $config);
-            $loop = new Loop($httpDownloader);
-
-            $httpPromise = $httpDownloader->add('http://'.stream_socket_get_name($server, false).'/slow', ['http' => ['method' => 'HEAD', 'timeout' => 8]]);
-            $httpHandled = $httpPromise->then(static function (): void {
-            }, static function (): void {
+        LoopbackHttpServer::withEnvironment(function (): void {
+            $server = new LoopbackHttpServer();
+            $http = new HttpDownloader(new BufferIO(), $this->getConfig(['secure-http' => false]));
+            $loop = new Loop($http);
+            $request = $http->add($server->url('/slow'), ['http' => ['method' => 'HEAD', 'timeout' => 8]]);
+            $handled = $request->then(null, static function (): void {
             });
 
-            $state = new \stdClass();
-            $state->selectCalls = 0;
-            $this->resetCurlProbe(static function () use ($httpPromise, $state): int {
-                $state->selectCalls++;
-                if ($state->selectCalls >= 5) {
-                    $httpPromise->cancel();
+            $selectCalls = 0;
+            $this->resetCurlProbe(static function () use ($request, &$selectCalls): int {
+                if (++$selectCalls === 5) {
+                    $request->cancel();
                 }
 
                 return -1;
             });
             $this->resetUtilUsleepProbe();
+            $loop->wait([$handled]);
 
-            try {
-                $loop->wait([$httpHandled]);
-            } finally {
-                fclose($server);
-            }
-
-            self::assertSame(5, $state->selectCalls);
-            self::assertSame([5.0, 5.0, 5.0, 5.0, 5.0], $this->getCurlProbeSelectTimeouts());
-            self::assertSame([150, 150, 150, 150, 150], $this->getCurlProbeUsleepCalls());
-            self::assertSame([1000, 1000, 1000, 1000], $this->getUtilUsleepProbeCalls());
+            self::assertSame(array_fill(0, 5, 5.0), $this->getCurlProbeSelectTimeouts());
+            self::assertSame(array_fill(0, 5, 150), $this->getCurlProbeUsleepCalls());
+            self::assertSame(array_fill(0, 4, 1000), $this->getUtilUsleepProbeCalls());
         });
     }
 
@@ -962,91 +621,55 @@ class LoopTest extends TestCase
         return $GLOBALS['__composer_curl_probe']['usleepCalls'];
     }
 
-    /**
-     * @param callable(): void $callback
-     */
-    private function withNetworkEnabled(callable $callback): void
+    /** @return array{Loop, HttpDownloader, ProcessExecutor} */
+    private function createHttpLoop(): array
     {
-        $this->withServerEnv(['COMPOSER_DISABLE_NETWORK' => '0'], $callback);
+        $io = new BufferIO();
+        $http = new HttpDownloader($io, $this->getConfig(['secure-http' => false]));
+        $process = new ProcessExecutor($io);
+
+        return [new Loop($http, $process), $http, $process];
     }
 
-    /**
-     * Overrides only $_SERVER keys (highest precedence in Platform::getEnv()) and restores exact presence/values
-     * without copying between putenv(), $_ENV, and $_SERVER.
-     *
-     * @param array<string, string> $overrides
-     * @param callable(): void      $callback
-     */
-    private function withServerEnv(array $overrides, callable $callback): void
+    private function getCurlDownloader(HttpDownloader $http): CurlDownloader
     {
-        $saved = [];
-        foreach ($overrides as $var => $value) {
-            $saved[$var] = [
-                'hasServer' => array_key_exists($var, $_SERVER),
-                'server' => $_SERVER[$var] ?? null,
-            ];
-            $_SERVER[$var] = $value;
+        $property = new \ReflectionProperty(HttpDownloader::class, 'curl');
+        if (\PHP_VERSION_ID < 80100) {
+            $property->setAccessible(true);
         }
+        $curl = $property->getValue($http);
+        self::assertInstanceOf(CurlDownloader::class, $curl);
 
+        return $curl;
+    }
+
+    private function setSelectTimeout(HttpDownloader $http, float $timeout): float
+    {
+        $curl = $this->getCurlDownloader($http);
+        $property = new \ReflectionProperty(CurlDownloader::class, 'selectTimeout');
+        if (\PHP_VERSION_ID < 80100) {
+            $property->setAccessible(true);
+        }
+        $previous = (float) $property->getValue($curl);
+        $property->setValue($curl, $timeout);
+
+        return $previous;
+    }
+
+    private function awaitRequest(HttpDownloader $http, LoopbackHttpServer $server, string $requestLine): void
+    {
+        $previous = $this->setSelectTimeout($http, 0.01);
         try {
-            $callback();
+            $deadline = microtime(true) + 5.0;
+            do {
+                $http->countActiveJobs();
+                $headers = $server->readRequest();
+            } while (null === $headers && microtime(true) < $deadline);
+
+            self::assertNotNull($headers, 'Timed out waiting for '.$requestLine);
+            self::assertStringContainsString($requestLine, $headers);
         } finally {
-            foreach ($saved as $var => $store) {
-                if ($store['hasServer']) {
-                    $_SERVER[$var] = $store['server'];
-                } else {
-                    unset($_SERVER[$var]);
-                }
-            }
+            $this->setSelectTimeout($http, $previous);
         }
-    }
-
-    /**
-     * Isolates $_SERVER proxy variables for ProxyManager (which reads $_SERVER only, and RequestProxy sets
-     * CURLOPT_PROXY => '' so libcurl ignores process env proxy vars). Avoiding putenv() also prevents
-     * case-insensitive env aliasing on Windows.
-     *
-     * @param callable(): void $callback
-     */
-    private function withLoopbackProxyBypass(callable $callback): void
-    {
-        $this->withNetworkEnabled(static function () use ($callback): void {
-            $proxyVars = [
-                'http_proxy',
-                'HTTP_PROXY',
-                'https_proxy',
-                'HTTPS_PROXY',
-                'cgi_http_proxy',
-                'CGI_HTTP_PROXY',
-                'no_proxy',
-                'NO_PROXY',
-            ];
-            $saved = [];
-            foreach ($proxyVars as $var) {
-                $saved[$var] = [
-                    'exists' => array_key_exists($var, $_SERVER),
-                    'value' => $_SERVER[$var] ?? null,
-                ];
-            }
-            foreach ($proxyVars as $var) {
-                unset($_SERVER[$var]);
-            }
-            $_SERVER['no_proxy'] = '127.0.0.1,localhost';
-            $_SERVER['NO_PROXY'] = '127.0.0.1,localhost';
-            ProxyManager::reset();
-
-            try {
-                $callback();
-            } finally {
-                foreach ($saved as $var => $entry) {
-                    if ($entry['exists']) {
-                        $_SERVER[$var] = $entry['value'];
-                    } else {
-                        unset($_SERVER[$var]);
-                    }
-                }
-                ProxyManager::reset();
-            }
-        });
     }
 }

@@ -34,66 +34,60 @@ final class LoopWaitCoordinator
     /** @var (callable(): bool)|null */
     public $hasPendingProcesses = null;
 
-    /** @var array<string, \ReflectionProperty> */
-    private static $properties = [];
-    /** @var int|null */
-    private static $processCompletedStatus = null;
-
     /**
      * @param HttpDownloader|CurlDownloader $downloader
      */
     public static function forDownloader($downloader): self
     {
+        static $readers = [];
+        // A subclass may declare its own private waitState.
         $class = $downloader instanceof CurlDownloader ? CurlDownloader::class : HttpDownloader::class;
-        $property = self::property($class, 'waitState');
-        $state = $property->getValue($downloader);
-        if (!$state instanceof self) {
-            $state = new self();
-            $property->setValue($downloader, $state);
+        if (!isset($readers[$class])) {
+            $readers[$class] = \Closure::bind(static function ($owner): LoopWaitCoordinator {
+                if (null === $owner->waitState) {
+                    $owner->waitState = new LoopWaitCoordinator();
+                }
+
+                return $owner->waitState;
+            }, null, $class);
         }
 
-        return $state;
+        return $readers[$class]($downloader);
     }
 
     public static function hasActiveProcessJobs(ProcessExecutor $processExecutor): bool
     {
-        if (null === self::$processCompletedStatus) {
-            $constant = new \ReflectionClassConstant(ProcessExecutor::class, 'STATUS_COMPLETED');
-            $value = $constant->getValue();
-            assert(is_int($value));
-            self::$processCompletedStatus = $value;
+        static $hasActiveJobs;
+        if (null === $hasActiveJobs) {
+            $hasActiveJobs = \Closure::bind(static function (ProcessExecutor $executor): bool {
+                foreach ($executor->jobs as $job) {
+                    if ($job['status'] < ProcessExecutor::STATUS_COMPLETED) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }, null, ProcessExecutor::class);
         }
 
-        $jobs = self::property(ProcessExecutor::class, 'jobs')->getValue($processExecutor);
-        if (!is_array($jobs)) {
-            return false;
-        }
-
-        foreach ($jobs as $job) {
-            if (is_array($job) && isset($job['status']) && $job['status'] < self::$processCompletedStatus) {
-                return true;
-            }
-        }
-
-        return false;
+        return $hasActiveJobs($processExecutor);
     }
 
-    public static function countHttpJobs(HttpDownloader $httpDownloader, ?ProcessExecutor $processExecutor, int $lastProcessJobs): int
+    public function countHttpJobs(HttpDownloader $httpDownloader, ?ProcessExecutor $processExecutor, int $lastProcessJobs): int
     {
         if (null === $processExecutor) {
             return $httpDownloader->countActiveJobs();
         }
 
-        $state = self::forDownloader($httpDownloader);
-        $previous = $state->hasPendingProcesses;
-        $state->hasPendingProcesses = static function () use ($processExecutor, $lastProcessJobs, $previous): bool {
+        $previous = $this->hasPendingProcesses;
+        $this->hasPendingProcesses = static function () use ($processExecutor, $lastProcessJobs, $previous): bool {
             return $lastProcessJobs > 0 || self::hasActiveProcessJobs($processExecutor) || (null !== $previous && $previous());
         };
 
         try {
             return $httpDownloader->countActiveJobs();
         } finally {
-            $state->hasPendingProcesses = $previous;
+            $this->hasPendingProcesses = $previous;
         }
     }
 
@@ -111,22 +105,5 @@ final class LoopWaitCoordinator
         }
 
         return $elapsed >= 0.001;
-    }
-
-    /**
-     * @param class-string $class
-     */
-    private static function property(string $class, string $name): \ReflectionProperty
-    {
-        $key = $class.'::'.$name;
-        if (!isset(self::$properties[$key])) {
-            $property = new \ReflectionProperty($class, $name);
-            if (\PHP_VERSION_ID < 80100) {
-                $property->setAccessible(true);
-            }
-            self::$properties[$key] = $property;
-        }
-
-        return self::$properties[$key];
     }
 }

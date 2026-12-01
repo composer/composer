@@ -90,7 +90,7 @@ class Loop
         $httpWaitState = LoopWaitCoordinator::forDownloader($this->httpDownloader);
         $lastProcessJobs = 0;
         if ($progress) {
-            $totalJobs = LoopWaitCoordinator::countHttpJobs($this->httpDownloader, $this->processExecutor, $lastProcessJobs);
+            $totalJobs = $httpWaitState->countHttpJobs($this->httpDownloader, $this->processExecutor, $lastProcessJobs);
             if ($this->processExecutor) {
                 $lastProcessJobs = $this->processExecutor->countActiveJobs();
                 $totalJobs += $lastProcessJobs;
@@ -100,7 +100,7 @@ class Loop
 
         $lastUpdate = 0;
         while (true) {
-            $activeJobs = LoopWaitCoordinator::countHttpJobs($this->httpDownloader, $this->processExecutor, $lastProcessJobs);
+            $activeJobs = $httpWaitState->countHttpJobs($this->httpDownloader, $this->processExecutor, $lastProcessJobs);
             $httpWaited = $httpWaitState->lastTickWaited;
 
             if ($this->processExecutor) {
@@ -109,7 +109,7 @@ class Loop
 
                 if (0 === $activeJobs) {
                     // A process completion callback may have enqueued HTTP work after the HTTP check returned 0.
-                    $activeJobs = LoopWaitCoordinator::countHttpJobs($this->httpDownloader, $this->processExecutor, 0);
+                    $activeJobs = $httpWaitState->countHttpJobs($this->httpDownloader, $this->processExecutor, 0);
                     if ($activeJobs > 0 || LoopWaitCoordinator::hasActiveProcessJobs($this->processExecutor)) {
                         continue;
                     }

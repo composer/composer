@@ -19,7 +19,6 @@ use Composer\IO\BufferIO;
 use Composer\IO\IOInterface;
 use Composer\Test\TestCase;
 use Composer\Util\Http\CurlDownloader;
-use Composer\Util\Http\ProxyManager;
 use Composer\Util\Http\Response;
 use Composer\Util\HttpDownloader;
 use Composer\Util\LoopWaitCoordinator;
@@ -237,7 +236,7 @@ class CurlDownloaderTest extends TestCase
 
     public function testAbortedOriginHoldRemainsBoundedAlongsideActiveTransfer(): void
     {
-        $this->withLoopbackProxyBypass(function (): void {
+        LoopbackHttpServer::withEnvironment(function (): void {
             $server = $this->createLocalServer();
             $downloader = $this->createDownloader();
             $activeId = $downloader->download(
@@ -350,7 +349,7 @@ class CurlDownloaderTest extends TestCase
     {
         require_once __DIR__.'/../../Fixtures/Util/Http/CurlDownloaderProbe.php';
 
-        $this->withLoopbackProxyBypass(function () use ($result, $elapsed, $remainingHold, $expectedTimeout, $waited): void {
+        LoopbackHttpServer::withEnvironment(function () use ($result, $elapsed, $remainingHold, $expectedTimeout, $waited): void {
             $this->resetCurlProbe(function () use ($result, $elapsed): int {
                 $this->advanceCurlProbeClock($elapsed);
 
@@ -388,10 +387,11 @@ class CurlDownloaderTest extends TestCase
                     $downloader->abortRequest((int) $job['curlHandle']);
                     $this->advanceCurlProbeClock(2.0 - $remainingHold);
                 }
-                LoopWaitCoordinator::countHttpJobs($http, $process, 0);
+                $waitState = LoopWaitCoordinator::forDownloader($http);
+                $waitState->countHttpJobs($http, $process, 0);
                 self::assertSame([$expectedTimeout], $this->getCurlProbe()['selectTimeouts']);
                 self::assertSame($result === -1 ? [150] : [], $this->getCurlProbe()['usleepCalls']);
-                self::assertSame($waited, LoopWaitCoordinator::forDownloader($http)->lastTickWaited);
+                self::assertSame($waited, $waitState->lastTickWaited);
             } finally {
                 $downloader->abortRequest($id);
                 fclose($server);
@@ -429,53 +429,6 @@ class CurlDownloaderTest extends TestCase
     private function advanceCurlProbeClock(float $seconds): void
     {
         $GLOBALS['__composer_curl_probe']['now'] = (float) ($GLOBALS['__composer_curl_probe']['now'] ?? 0.0) + $seconds;
-    }
-
-    /**
-     * Isolates $_SERVER proxy variables for ProxyManager (which reads $_SERVER only, and RequestProxy sets
-     * CURLOPT_PROXY => '' so libcurl ignores process env proxy vars). Avoiding putenv() also prevents
-     * case-insensitive env aliasing on Windows.
-     *
-     * @param callable(): void $callback
-     */
-    private function withLoopbackProxyBypass(callable $callback): void
-    {
-        $proxyVars = [
-            'http_proxy',
-            'HTTP_PROXY',
-            'https_proxy',
-            'HTTPS_PROXY',
-            'cgi_http_proxy',
-            'CGI_HTTP_PROXY',
-            'no_proxy',
-            'NO_PROXY',
-        ];
-        $saved = [];
-        foreach ($proxyVars as $var) {
-            $saved[$var] = [
-                'exists' => array_key_exists($var, $_SERVER),
-                'value' => $_SERVER[$var] ?? null,
-            ];
-        }
-        foreach ($proxyVars as $var) {
-            unset($_SERVER[$var]);
-        }
-        $_SERVER['no_proxy'] = '127.0.0.1,localhost';
-        $_SERVER['NO_PROXY'] = '127.0.0.1,localhost';
-        ProxyManager::reset();
-
-        try {
-            $callback();
-        } finally {
-            foreach ($saved as $var => $entry) {
-                if ($entry['exists']) {
-                    $_SERVER[$var] = $entry['value'];
-                } else {
-                    unset($_SERVER[$var]);
-                }
-            }
-            ProxyManager::reset();
-        }
     }
 
     /**
