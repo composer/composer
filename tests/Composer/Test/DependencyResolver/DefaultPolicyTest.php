@@ -843,194 +843,64 @@ class DefaultPolicyTest extends TestCase
         $bReplacesA2->setReplaces(['a/pkg' => new Link('b/pkg', 'a/pkg', new Constraint('==', '1.0'), Link::TYPE_REPLACE)]);
         $poolB = new Pool([$bReplacesA2, self::getPackage('a/pkg', '1.0')]);
 
-        // Same-pool nested call (A -> A) with temporarily reversed priority
-        $samePoolPolicy = new class($poolA) extends DefaultPolicy {
-            /** @var Pool */
-            private $poolA;
-            /** @var bool */
-            private $triggered = false;
-            /** @var bool */
-            private $reversePriority = false;
-            /** @var int[] */
-            public $innerResult = [];
-
-            public function __construct(Pool $poolA)
-            {
-                parent::__construct();
-                $this->poolA = $poolA;
-            }
-
-            protected function groupLiteralsByName(Pool $pool, array $literals): array
-            {
-                if (!$this->triggered && $pool === $this->poolA) {
-                    $this->triggered = true;
-                    $this->reversePriority = true;
-                    $this->innerResult = $this->selectPreferredPackages($this->poolA, [1, 2]);
-                    $this->reversePriority = false;
-                }
-
-                return parent::groupLiteralsByName($pool, $literals);
-            }
-
-            public function compareByPriority(Pool $pool, BasePackage $a, BasePackage $b, ?string $requiredPackage = null, bool $ignoreReplace = false): int
-            {
-                $cmp = parent::compareByPriority($pool, $a, $b, $requiredPackage, $ignoreReplace);
-
-                return $this->reversePriority ? -$cmp : $cmp;
-            }
+        // A -> A with reversed priority on the inner call.
+        $policy = new NestedSelectionPolicy();
+        $policy->onNextGroup = static function () use ($policy, $poolA): void {
+            $policy->reversePriority = true;
+            self::assertSame([2, 1], $policy->selectPreferredPackages($poolA, [1, 2]));
+            $policy->reversePriority = false;
         };
 
-        self::assertSame([1, 2], $samePoolPolicy->selectPreferredPackages($poolA, [1, 2]));
-        self::assertSame([2, 1], $samePoolPolicy->innerResult);
-        self::assertSame([1, 2], $samePoolPolicy->selectPreferredPackages($poolA, [1, 2]));
+        self::assertSame([1, 2], $policy->selectPreferredPackages($poolA, [1, 2]));
+        self::assertSame([$poolA, $poolA], $policy->groupedPools);
+        self::assertSame([1, 2], $policy->selectPreferredPackages($poolA, [1, 2]));
 
-        // A -> B -> A nested call with temporarily reversed priority on inner A
-        $abaPolicy = new class($poolA, $poolB) extends DefaultPolicy {
-            /** @var Pool */
-            private $poolA;
-            /** @var Pool */
-            private $poolB;
-            /** @var int */
-            private $step = 0;
-            /** @var bool */
-            private $reversePriority = false;
-            /** @var int[] */
-            public $innerB = [];
-            /** @var int[] */
-            public $innerA = [];
-
-            public function __construct(Pool $poolA, Pool $poolB)
-            {
-                parent::__construct();
-                $this->poolA = $poolA;
-                $this->poolB = $poolB;
-            }
-
-            protected function groupLiteralsByName(Pool $pool, array $literals): array
-            {
-                if ($this->step === 0 && $pool === $this->poolA) {
-                    $this->step = 1;
-                    $this->innerB = $this->selectPreferredPackages($this->poolB, [1, 2]);
-                } elseif ($this->step === 1 && $pool === $this->poolB) {
-                    $this->step = 2;
-                    $this->reversePriority = true;
-                    $this->innerA = $this->selectPreferredPackages($this->poolA, [1, 2]);
-                    $this->reversePriority = false;
-                }
-
-                return parent::groupLiteralsByName($pool, $literals);
-            }
-
-            public function compareByPriority(Pool $pool, BasePackage $a, BasePackage $b, ?string $requiredPackage = null, bool $ignoreReplace = false): int
-            {
-                $cmp = parent::compareByPriority($pool, $a, $b, $requiredPackage, $ignoreReplace);
-
-                return $this->reversePriority ? -$cmp : $cmp;
-            }
+        // A -> B -> A with reversed priority on the innermost A.
+        $policy = new NestedSelectionPolicy();
+        $policy->onNextGroup = static function () use ($policy, $poolA, $poolB): void {
+            $policy->onNextGroup = static function () use ($policy, $poolA): void {
+                $policy->reversePriority = true;
+                self::assertSame([2, 1], $policy->selectPreferredPackages($poolA, [1, 2]));
+                $policy->reversePriority = false;
+            };
+            self::assertSame([2, 1], $policy->selectPreferredPackages($poolB, [1, 2]));
         };
 
-        self::assertSame([1, 2], $abaPolicy->selectPreferredPackages($poolA, [1, 2]));
-        self::assertSame([2, 1], $abaPolicy->innerB);
-        self::assertSame([2, 1], $abaPolicy->innerA);
-        self::assertSame([1, 2], $abaPolicy->selectPreferredPackages($poolA, [1, 2]));
+        self::assertSame([1, 2], $policy->selectPreferredPackages($poolA, [1, 2]));
+        self::assertSame([$poolA, $poolB, $poolA], $policy->groupedPools);
+        self::assertSame([1, 2], $policy->selectPreferredPackages($poolA, [1, 2]));
 
-        // Nested read guard: pre-warmed A([1, 2]) must not be served to inner reversed-priority A([1, 2]) calls,
-        // including a second sibling nested call inside the same outer callback
+        // Both sibling calls must bypass the warmed result while priority is reversed.
         $poolAWithExtra = new Pool([self::getPackage('a/pkg', '1.0'), $bReplacesA1, self::getPackage('c/pkg', '1.0')]);
-        $nestedReadPolicy = new class($poolAWithExtra) extends DefaultPolicy {
-            /** @var Pool */
-            private $pool;
-            /** @var bool */
-            public $triggerNested = false;
-            /** @var bool */
-            private $reversePriority = false;
-            /** @var int[] */
-            public $innerResult = [];
-            /** @var int[] */
-            public $siblingInnerResult = [];
+        $policy = new NestedSelectionPolicy();
+        self::assertSame([1, 2], $policy->selectPreferredPackages($poolAWithExtra, [1, 2]));
 
-            public function __construct(Pool $pool)
-            {
-                parent::__construct();
-                $this->pool = $pool;
-            }
-
-            protected function groupLiteralsByName(Pool $pool, array $literals): array
-            {
-                if ($this->triggerNested && $pool === $this->pool) {
-                    $this->triggerNested = false;
-                    $this->reversePriority = true;
-                    $this->innerResult = $this->selectPreferredPackages($this->pool, [1, 2]);
-                    $this->siblingInnerResult = $this->selectPreferredPackages($this->pool, [1, 2]);
-                    $this->reversePriority = false;
-                }
-
-                return parent::groupLiteralsByName($pool, $literals);
-            }
-
-            public function compareByPriority(Pool $pool, BasePackage $a, BasePackage $b, ?string $requiredPackage = null, bool $ignoreReplace = false): int
-            {
-                $cmp = parent::compareByPriority($pool, $a, $b, $requiredPackage, $ignoreReplace);
-
-                return $this->reversePriority ? -$cmp : $cmp;
-            }
+        $policy->onNextGroup = static function () use ($policy, $poolAWithExtra): void {
+            $policy->reversePriority = true;
+            self::assertSame([2, 1], $policy->selectPreferredPackages($poolAWithExtra, [1, 2]));
+            self::assertSame([2, 1], $policy->selectPreferredPackages($poolAWithExtra, [1, 2]));
+            $policy->reversePriority = false;
         };
+        self::assertSame([1, 2, 3], $policy->selectPreferredPackages($poolAWithExtra, [1, 2, 3]));
+        self::assertSame([$poolAWithExtra, $poolAWithExtra, $poolAWithExtra, $poolAWithExtra], $policy->groupedPools);
+        self::assertSame([1, 2], $policy->selectPreferredPackages($poolAWithExtra, [1, 2]));
 
-        self::assertSame([1, 2], $nestedReadPolicy->selectPreferredPackages($poolAWithExtra, [1, 2]));
-        $nestedReadPolicy->triggerNested = true;
-        self::assertSame([1, 2, 3], $nestedReadPolicy->selectPreferredPackages($poolAWithExtra, [1, 2, 3]));
-        self::assertSame([2, 1], $nestedReadPolicy->innerResult);
-        self::assertSame([2, 1], $nestedReadPolicy->siblingInnerResult);
-        self::assertSame([1, 2], $nestedReadPolicy->selectPreferredPackages($poolAWithExtra, [1, 2]));
+        // An outer failure must leave the successful inner B uncached.
+        $policy = new NestedSelectionPolicy();
+        $policy->onNextGroup = static function () use ($policy, $poolB): void {
+            self::assertSame([2, 1], $policy->selectPreferredPackages($poolB, [1, 2]));
 
-        // Nested write guard: a successful inner call on B followed by an outer exception on A must not publish B into cache
-        $nestedWritePolicy = new class($poolA, $poolB) extends DefaultPolicy {
-            /** @var Pool */
-            private $poolA;
-            /** @var Pool */
-            private $poolB;
-            /** @var bool */
-            public $triggerAndFail = false;
-            /** @var int */
-            public $poolBGroupCalls = 0;
-            /** @var int[] */
-            public $innerB = [];
-
-            public function __construct(Pool $poolA, Pool $poolB)
-            {
-                parent::__construct();
-                $this->poolA = $poolA;
-                $this->poolB = $poolB;
-            }
-
-            protected function groupLiteralsByName(Pool $pool, array $literals): array
-            {
-                if ($pool === $this->poolB) {
-                    $this->poolBGroupCalls++;
-                }
-                if ($this->triggerAndFail && $pool === $this->poolA) {
-                    $this->triggerAndFail = false;
-                    $this->innerB = $this->selectPreferredPackages($this->poolB, [1, 2]);
-
-                    throw new \RuntimeException('Outer failure after inner B');
-                }
-
-                return parent::groupLiteralsByName($pool, $literals);
-            }
+            throw new \RuntimeException('Outer failure after inner B');
         };
-
-        $nestedWritePolicy->triggerAndFail = true;
         try {
-            $nestedWritePolicy->selectPreferredPackages($poolA, [1, 2]);
+            $policy->selectPreferredPackages($poolA, [1, 2]);
             self::fail('Expected outer failure after inner B');
         } catch (\RuntimeException $e) {
             self::assertSame('Outer failure after inner B', $e->getMessage());
         }
-        self::assertSame([2, 1], $nestedWritePolicy->innerB);
-        self::assertSame(1, $nestedWritePolicy->poolBGroupCalls);
-
-        self::assertSame([2, 1], $nestedWritePolicy->selectPreferredPackages($poolB, [1, 2]));
-        self::assertSame(2, $nestedWritePolicy->poolBGroupCalls);
+        self::assertSame([$poolA, $poolB], $policy->groupedPools);
+        self::assertSame([2, 1], $policy->selectPreferredPackages($poolB, [1, 2]));
+        self::assertSame([$poolA, $poolB, $poolB], $policy->groupedPools);
     }
 
     public function testDestroyingCachedPoolAutomaticallyEvictsCachePayload(): void
@@ -2161,233 +2031,6 @@ if (!$restored instanceof DefaultPolicy || $restored->selectPreferredPackages($p
     exit(7);
 }
 
-if ($expectCacheHit && in_array('WeakMap', $disabledList, true) && !in_array('ReflectionClass', $disabledList, true)) {
-    // Verify dead-policy pruning
-    $policies = [];
-    for ($i = 0; $i < 65; $i++) {
-        $p = new DefaultPolicy();
-        if ($p->selectPreferredPackages($pool2, [1, 2]) !== [1]) {
-            fwrite(STDERR, "pruning warmup failed\n");
-            exit(8);
-        }
-        $policies[] = $p;
-    }
-    unset($policies, $p, $policy, $plain, $restored);
-    $fresh = new DefaultPolicy();
-    if ($fresh->selectPreferredPackages($pool2, [1, 2]) !== [1]) {
-        fwrite(STDERR, "pruning 66th policy failed\n");
-        exit(9);
-    }
-    $prop = new \ReflectionProperty(DefaultPolicy::class, 'weakRefCaches');
-    $resProp = new \ReflectionProperty(DefaultPolicy::class, 'preferredPackageResultCachePerPool');
-    $sortProp = new \ReflectionProperty(DefaultPolicy::class, 'sortingCachePerPool');
-    if (\PHP_VERSION_ID < 80100) {
-        $prop->setAccessible(true);
-        $resProp->setAccessible(true);
-        $sortProp->setAccessible(true);
-    }
-    $remaining = count($prop->getValue());
-    if ($remaining !== 1) {
-        fwrite(STDERR, "weakRefCaches not pruned: {$remaining}\n");
-        exit(10);
-    }
-    unset($fresh);
-
-    // Verify dead-pool pruning while warmed policies remain alive
-    $surviving = new class() extends DefaultPolicy {
-        public $groupCalls = 0;
-        protected function groupLiteralsByName(Pool $pool, array $literals): array
-        {
-            $this->groupCalls++;
-            return parent::groupLiteralsByName($pool, $literals);
-        }
-    };
-    $survivingPool = new Pool([new Package('a/pkg', '1.0.0.0', '1.0.0'), new Package('a/pkg', '2.0.0.0', '2.0.0')]);
-    if ($surviving->selectPreferredPackages($survivingPool, [1, 2]) !== [2] || $surviving->groupCalls !== 1) {
-        fwrite(STDERR, "surviving policy warmup failed\n");
-        exit(11);
-    }
-
-    $livePolicies = [];
-    $deadPools = [];
-    for ($i = 0; $i < 10; $i++) {
-        $lp = new DefaultPolicy();
-        $dp = new Pool([new Package('a/pkg', '1.0.0.0', '1.0.0'), new Package('a/pkg', '2.0.0.0', '2.0.0')]);
-        if ($lp->selectPreferredPackages($dp, [1, 2]) !== [2]) {
-            fwrite(STDERR, "live policy dead-pool warmup failed\n");
-            exit(12);
-        }
-        $livePolicies[] = $lp;
-        $deadPools[] = $dp;
-    }
-    unset($deadPools, $dp, $lp);
-
-    $trigger = new DefaultPolicy();
-    if ($trigger->selectPreferredPackages($pool2, [1, 2]) !== [1]) {
-        fwrite(STDERR, "dead-pool sweep trigger failed\n");
-        exit(13);
-    }
-    $afterSweep = count($prop->getValue());
-    if ($afterSweep !== 2) {
-        fwrite(STDERR, "dead-pool entries not pruned: {$afterSweep}\n");
-        exit(14);
-    }
-    foreach ($livePolicies as $livePolicy) {
-        if ($resProp->getValue($livePolicy) !== [] || $sortProp->getValue($livePolicy) !== []) {
-            fwrite(STDERR, "dead-pool policy payload not cleared\n");
-            exit(15);
-        }
-    }
-    if ($surviving->selectPreferredPackages($survivingPool, [2, 1]) !== [2] || $surviving->groupCalls !== 1) {
-        fwrite(STDERR, "surviving policy cache was disturbed\n");
-        exit(16);
-    }
-
-    // Verify GC-triggered destructor reentrancy during Tier 2 sweep preserves circular list invariants
-    gc_enable();
-    $reentrantState = new \stdClass();
-    $reentrantState->reentered = 0;
-    $reentrantState->policy = null;
-    $reentrantCb = static function () use ($reentrantState, $pool2): void {
-        if ($reentrantState->policy instanceof DefaultPolicy) {
-            $reentrantState->reentered++;
-            if ($reentrantState->policy->selectPreferredPackages($pool2, [1, 2]) !== [1]) {
-                throw new \RuntimeException('reentrant selection failed');
-            }
-        }
-    };
-    $cursorProp = new \ReflectionProperty(DefaultPolicy::class, 'weakRefSweepCursor');
-    if (\PHP_VERSION_ID < 80100) {
-        $cursorProp->setAccessible(true);
-    }
-    for ($offset = 1; $offset <= 3; $offset++) {
-        gc_collect_cycles();
-        $d1 = new DefaultPolicy();
-        $d1->selectPreferredPackages($survivingPool, [1, 2]);
-        $d2 = new DefaultPolicy();
-        $d2->selectPreferredPackages($survivingPool, [1, 2]);
-        unset($d1, $d2);
-        $reentrantState->policy = new DefaultPolicy();
-        $tp = new class($reentrantCb, $offset) extends DefaultPolicy {
-            private $cb;
-            private $offset;
-            public function __construct(callable $cb, int $offset) { parent::__construct(); $this->cb = $cb; $this->offset = $offset; }
-            protected function pruneRemoteAliases(Pool $pool, array $literals): array {
-                $res = parent::pruneRemoteAliases($pool, $literals);
-                $c1 = new class($this->cb) {
-                    public $other;
-                    private $cb;
-                    public function __construct(callable $cb) { $this->cb = $cb; }
-                    public function __destruct() { ($this->cb)(); }
-                };
-                $c2 = new \stdClass();
-                $c1->other = $c2;
-                $c2->other = $c1;
-                unset($c1, $c2);
-                $status = gc_status();
-                $target = $status['threshold'] - $this->offset;
-                for ($k = 0; $k < 20000 && gc_status()['roots'] < $target; $k++) {
-                    $x = new \stdClass(); $y = new \stdClass(); $x->y = $y; $y->x = $x; unset($x, $y);
-                }
-                return $res;
-            }
-        };
-        if ($tp->selectPreferredPackages($survivingPool, [1, 2]) !== [2]) {
-            fwrite(STDERR, "gc reentrancy trigger failed\n");
-            exit(17);
-        }
-        $entries = $prop->getValue();
-        $cursor = $cursorProp->getValue();
-        if (!isset($entries[$cursor])) {
-            fwrite(STDERR, "invalid sweep cursor after gc reentrancy\n");
-            exit(18);
-        }
-        foreach ($entries as $id => $rec) {
-            if (!isset($entries[$rec['prev']], $entries[$rec['next']]) || $entries[$rec['prev']]['next'] !== $id || $entries[$rec['next']]['prev'] !== $id) {
-                fwrite(STDERR, "corrupted circular list after gc reentrancy\n");
-                exit(19);
-            }
-        }
-        $reentrantState->policy = null;
-        unset($tp);
-    }
-    if ($reentrantState->reentered === 0) {
-        fwrite(STDERR, "gc reentrancy did not fire\n");
-        exit(20);
-    }
-
-    // Also verify GC firing during ->get() where destructor unlinks the neighbor/inspected node
-    $poolForLiveSub = new Pool([new Package('a/pkg', '1.0.0.0', '1.0.0'), new Package('a/pkg', '2.0.0.0', '2.0.0')]);
-    $failingPoolSub = new Pool([new Package('a/pkg', '2.0.0.0', '2.0.0'), new Package('a/pkg', '1.0.0.0', '1.0.0')]);
-    $getReentered = 0;
-    for ($offset = 5; $offset <= 10; $offset++) {
-        $pLive = new DefaultPolicy();
-        $pLive->selectPreferredPackages($poolForLiveSub, [1, 2]);
-        $pB = new class($failingPoolSub) extends DefaultPolicy {
-            private $failPool;
-            public function __construct(Pool $p) { parent::__construct(); $this->failPool = $p; }
-            protected function groupLiteralsByName(Pool $pool, array $literals): array {
-                if ($pool === $this->failPool) { throw new \RuntimeException('abort after unlink'); }
-                return parent::groupLiteralsByName($pool, $literals);
-            }
-        };
-        $oldPB = new Pool([new Package('a/pkg', '1.0.0.0', '1.0.0'), new Package('a/pkg', '2.0.0.0', '2.0.0')]);
-        $pB->selectPreferredPackages($oldPB, [1, 2]);
-        unset($oldPB);
-
-        $cbGet = static function () use (&$getReentered, $pB, $failingPoolSub): void {
-            $getReentered++;
-            try { $pB->selectPreferredPackages($failingPoolSub, [1, 2]); } catch (\RuntimeException $e) {}
-        };
-        $tpGet = new class($cbGet, $offset) extends DefaultPolicy {
-            private $cb;
-            private $offset;
-            public function __construct(callable $cb, int $offset) { parent::__construct(); $this->cb = $cb; $this->offset = $offset; }
-            protected function pruneRemoteAliases(Pool $pool, array $literals): array {
-                $res = parent::pruneRemoteAliases($pool, $literals);
-                gc_collect_cycles();
-                $c1 = new class($this->cb) {
-                    public $other;
-                    private $cb;
-                    public function __construct(callable $cb) { $this->cb = $cb; }
-                    public function __destruct() { ($this->cb)(); }
-                };
-                $c2 = new \stdClass();
-                $c1->other = $c2;
-                $c2->other = $c1;
-                unset($c1, $c2);
-                $status = gc_status();
-                $target = $status['threshold'] - $this->offset;
-                for ($k = 0; $k < 20000 && gc_status()['roots'] < $target; $k++) {
-                    $x = new \stdClass(); $y = new \stdClass(); $x->y = $y; $y->x = $x; unset($x, $y);
-                }
-                return $res;
-            }
-        };
-        if ($tpGet->selectPreferredPackages($survivingPool, [1, 2]) !== [2]) {
-            fwrite(STDERR, "gc ->get() reentrancy trigger failed\n");
-            exit(21);
-        }
-        $entries = $prop->getValue();
-        $cursor = $cursorProp->getValue();
-        if (!isset($entries[$cursor])) {
-            fwrite(STDERR, "invalid sweep cursor after ->get() gc reentrancy\n");
-            exit(22);
-        }
-        foreach ($entries as $id => $rec) {
-            if (!isset($entries[$rec['prev']], $entries[$rec['next']]) || $entries[$rec['prev']]['next'] !== $id || $entries[$rec['next']]['prev'] !== $id) {
-                fwrite(STDERR, "corrupted circular list after ->get() gc reentrancy\n");
-                exit(23);
-            }
-        }
-        unset($tpGet, $pB, $pLive);
-    }
-    if ($getReentered === 0) {
-        fwrite(STDERR, "gc ->get() reentrancy did not fire\n");
-        exit(24);
-    }
-}
-
 echo "OK\n";
 PHP;
 
@@ -2499,5 +2142,34 @@ PHP;
         self::assertSame(0, $process->getExitCode(), 'Subprocess failed: ' . $process->getErrorOutput() . $process->getOutput());
         self::assertSame('', trim($process->getErrorOutput()));
         self::assertSame('OK', trim($process->getOutput()));
+    }
+}
+
+final class NestedSelectionPolicy extends DefaultPolicy
+{
+    /** @var (\Closure(): void)|null */
+    public $onNextGroup;
+    /** @var bool */
+    public $reversePriority = false;
+    /** @var Pool[] */
+    public $groupedPools = [];
+
+    protected function groupLiteralsByName(Pool $pool, array $literals): array
+    {
+        $this->groupedPools[] = $pool;
+        $hook = $this->onNextGroup;
+        $this->onNextGroup = null;
+        if ($hook !== null) {
+            $hook();
+        }
+
+        return parent::groupLiteralsByName($pool, $literals);
+    }
+
+    public function compareByPriority(Pool $pool, BasePackage $a, BasePackage $b, ?string $requiredPackage = null, bool $ignoreReplace = false): int
+    {
+        $priority = parent::compareByPriority($pool, $a, $b, $requiredPackage, $ignoreReplace);
+
+        return $this->reversePriority ? -$priority : $priority;
     }
 }

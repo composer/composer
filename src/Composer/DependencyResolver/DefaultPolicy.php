@@ -123,12 +123,8 @@ class DefaultPolicy implements PolicyInterface
         }
 
         if (self::$supportsWeakMap || !self::$supportsWeakReference) {
-            if ($this->preferredPackageResultCachePerPool !== []) {
-                $this->preferredPackageResultCachePerPool = [];
-            }
-            if ($this->sortingCachePerPool !== []) {
-                $this->sortingCachePerPool = [];
-            }
+            $this->preferredPackageResultCachePerPool = [];
+            $this->sortingCachePerPool = [];
         }
 
         $policyId = \spl_object_id($this);
@@ -149,27 +145,18 @@ class DefaultPolicy implements PolicyInterface
 
             if (!$isNested) {
                 if (self::$supportsWeakMap && \class_exists(\WeakMap::class, false)) {
-                    if (self::$weakMapCaches instanceof \WeakMap && self::$weakMapCaches->offsetExists($this)) {
-                        $poolMap = self::$weakMapCaches->offsetGet($this);
-                        if ($poolMap instanceof \WeakMap && $poolMap->offsetExists($pool)) {
-                            $cachedEntry = $poolMap->offsetGet($pool);
-                            if ($cachedEntry instanceof \stdClass) {
-                                $entry = $cachedEntry;
-                            }
-                        }
+                    if (self::$weakMapCaches instanceof \WeakMap) {
+                        $entry = self::$weakMapCaches[$this][$pool] ?? null;
                     }
 
-                    if ($entry !== null) {
-                        if (\is_array($entry->results) && isset($entry->results[$resultCacheKey])) {
-                            /** @var non-empty-list<int> $cachedResult */
-                            $cachedResult = $entry->results[$resultCacheKey];
+                    if ($entry instanceof \stdClass && \is_array($entry->results) && isset($entry->results[$resultCacheKey])) {
+                        /** @var non-empty-list<int> $cachedResult */
+                        $cachedResult = $entry->results[$resultCacheKey];
 
-                            return $cachedResult;
-                        }
-                    } else {
-                        $entry = (object) [];
-                        $entry->results = [];
-                        $entry->sorting = [];
+                        return $cachedResult;
+                    }
+                    if (!$entry instanceof \stdClass) {
+                        $entry = (object) ['results' => [], 'sorting' => []];
                         $isNewEntry = true;
                     }
                 } elseif (self::$supportsWeakReference && \class_exists(\WeakReference::class, false)) {
@@ -193,38 +180,26 @@ class DefaultPolicy implements PolicyInterface
                         } else {
                             $unlinkStale = true;
                         }
-                    } else {
-                        if ($this->preferredPackageResultCachePerPool !== []) {
-                            $this->preferredPackageResultCachePerPool = [];
-                        }
-                        if ($this->sortingCachePerPool !== []) {
-                            $this->sortingCachePerPool = [];
-                        }
                     }
 
-                    if ($unlinkStale) {
-                        if (
-                            isset(self::$weakRefCaches[$policyId])
-                            && self::$weakRefCaches[$policyId]['owner'] === $cachedOwnerRef
-                            && self::$weakRefCaches[$policyId]['pool'] === $cachedPoolRef
-                        ) {
-                            $stalePrev = self::$weakRefCaches[$policyId]['prev'];
-                            $staleNext = self::$weakRefCaches[$policyId]['next'];
-                            if ($stalePrev === $policyId) {
-                                self::$weakRefSweepCursor = null;
-                            } else {
-                                self::$weakRefCaches[$stalePrev]['next'] = $staleNext;
-                                self::$weakRefCaches[$staleNext]['prev'] = $stalePrev;
-                                if (self::$weakRefSweepCursor === $policyId) {
-                                    self::$weakRefSweepCursor = $staleNext;
-                                }
-                            }
-                            unset(self::$weakRefCaches[$policyId]);
+                    if (
+                        $unlinkStale
+                        && isset(self::$weakRefCaches[$policyId])
+                        && self::$weakRefCaches[$policyId]['owner'] === $cachedOwnerRef
+                        && self::$weakRefCaches[$policyId]['pool'] === $cachedPoolRef
+                    ) {
+                        $stalePrev = self::$weakRefCaches[$policyId]['prev'];
+                        $staleNext = self::$weakRefCaches[$policyId]['next'];
+                        self::$weakRefCaches[$stalePrev]['next'] = $staleNext;
+                        self::$weakRefCaches[$staleNext]['prev'] = $stalePrev;
+                        if (self::$weakRefSweepCursor === $policyId) {
+                            self::$weakRefSweepCursor = $staleNext === $policyId ? null : $staleNext;
                         }
-                        if (!isset(self::$weakRefCaches[$policyId])) {
-                            $this->preferredPackageResultCachePerPool = [];
-                            $this->sortingCachePerPool = [];
-                        }
+                        unset(self::$weakRefCaches[$policyId]);
+                    }
+                    if (!isset(self::$weakRefCaches[$policyId])) {
+                        $this->preferredPackageResultCachePerPool = [];
+                        $this->sortingCachePerPool = [];
                     }
                     unset($cachedOwnerRef, $cachedPoolRef);
 
@@ -238,37 +213,8 @@ class DefaultPolicy implements PolicyInterface
             $stagedSorting = [];
             $packages = $this->groupLiteralsByName($pool, $literals);
 
-            foreach ($packages as &$nameLiterals) {
-                usort($nameLiterals, function ($a, $b) use ($pool, $requiredPackage, $requiredPackageKey, $entry, $tier2Matched, &$stagedSorting): int {
-                    $cacheKey = 'i'.$a.'.'.$b.$requiredPackageKey; // i prefix -> ignoreReplace = true
-
-                    if (isset($stagedSorting[$cacheKey])) {
-                        return $stagedSorting[$cacheKey];
-                    }
-                    if ($entry !== null && \is_array($entry->sorting) && isset($entry->sorting[$cacheKey])) {
-                        /** @var int $cachedComparison */
-                        $cachedComparison = $entry->sorting[$cacheKey];
-
-                        return $cachedComparison;
-                    }
-                    if ($tier2Matched && $this->sortingCachePerPool !== null && isset($this->sortingCachePerPool[$cacheKey])) {
-                        return $this->sortingCachePerPool[$cacheKey];
-                    }
-
-                    return $stagedSorting[$cacheKey] = $this->compareByPriority($pool, $pool->literalToPackage($a), $pool->literalToPackage($b), $requiredPackage, true);
-                });
-            }
-
-            foreach ($packages as &$sortedLiterals) {
-                $sortedLiterals = $this->pruneToBestVersion($pool, $sortedLiterals);
-                $sortedLiterals = $this->pruneRemoteAliases($pool, $sortedLiterals);
-            }
-
-            $selected = array_merge(...array_values($packages));
-
-            // now sort the result across all packages to respect replaces across packages
-            usort($selected, function ($a, $b) use ($pool, $requiredPackage, $requiredPackageKey, $entry, $tier2Matched, &$stagedSorting): int {
-                $cacheKey = $a.'.'.$b.$requiredPackageKey; // no i prefix -> ignoreReplace = false
+            $compare = function (int $a, int $b, bool $ignoreReplace = false) use ($pool, $requiredPackage, $requiredPackageKey, $entry, $tier2Matched, &$stagedSorting): int {
+                $cacheKey = ($ignoreReplace ? 'i' : '').$a.'.'.$b.$requiredPackageKey;
 
                 if (isset($stagedSorting[$cacheKey])) {
                     return $stagedSorting[$cacheKey];
@@ -283,17 +229,32 @@ class DefaultPolicy implements PolicyInterface
                     return $this->sortingCachePerPool[$cacheKey];
                 }
 
-                return $stagedSorting[$cacheKey] = $this->compareByPriority($pool, $pool->literalToPackage($a), $pool->literalToPackage($b), $requiredPackage);
-            });
+                $packageA = $pool->literalToPackage($a);
+                $packageB = $pool->literalToPackage($b);
+
+                return $stagedSorting[$cacheKey] = $ignoreReplace
+                    ? $this->compareByPriority($pool, $packageA, $packageB, $requiredPackage, true)
+                    : $this->compareByPriority($pool, $packageA, $packageB, $requiredPackage);
+            };
+
+            $compareIgnoringReplace = static function (int $a, int $b) use ($compare): int {
+                return $compare($a, $b, true);
+            };
+            foreach ($packages as &$nameLiterals) {
+                usort($nameLiterals, $compareIgnoringReplace);
+            }
+
+            foreach ($packages as &$sortedLiterals) {
+                $sortedLiterals = $this->pruneToBestVersion($pool, $sortedLiterals);
+                $sortedLiterals = $this->pruneRemoteAliases($pool, $sortedLiterals);
+            }
+
+            $selected = array_merge(...array_values($packages));
+            // now sort the result across all packages to respect replaces across packages
+            usort($selected, $compare);
 
             if ($entry !== null) {
-                if ($entry->sorting === []) {
-                    $entry->sorting = $stagedSorting;
-                } else {
-                    foreach ($stagedSorting as $cacheKey => $comparison) {
-                        $entry->sorting[$cacheKey] = $comparison;
-                    }
-                }
+                $entry->sorting += $stagedSorting;
                 $entry->results[$resultCacheKey] = $selected;
 
                 if ($isNewEntry && self::$supportsWeakMap && \class_exists(\WeakMap::class, false)) {
@@ -306,18 +267,11 @@ class DefaultPolicy implements PolicyInterface
                 }
             } elseif ($tier2Active && \class_exists(\WeakReference::class, false)) {
                 if ($tier2Matched) {
-                    if ($this->sortingCachePerPool === [] || $this->sortingCachePerPool === null) {
-                        $this->sortingCachePerPool = $stagedSorting;
-                    } else {
-                        foreach ($stagedSorting as $cacheKey => $comparison) {
-                            $this->sortingCachePerPool[$cacheKey] = $comparison;
-                        }
+                    if ($this->sortingCachePerPool === null) {
+                        $this->sortingCachePerPool = [];
                     }
-                    if ($this->preferredPackageResultCachePerPool === null) {
-                        $this->preferredPackageResultCachePerPool = [$resultCacheKey => $selected];
-                    } else {
-                        $this->preferredPackageResultCachePerPool[$resultCacheKey] = $selected;
-                    }
+                    $this->sortingCachePerPool += $stagedSorting;
+                    $this->preferredPackageResultCachePerPool[$resultCacheKey] = $selected;
                 } else {
                     $newOwnerRef = \WeakReference::create($this);
                     $newPoolRef = \WeakReference::create($pool);
@@ -356,14 +310,10 @@ class DefaultPolicy implements PolicyInterface
                                     if ($isDeadOwner || $isDeadPool) {
                                         $prevId = self::$weakRefCaches[$sweepId]['prev'];
                                         $nextId = self::$weakRefCaches[$sweepId]['next'];
-                                        if ($prevId === $sweepId) {
-                                            self::$weakRefSweepCursor = null;
-                                        } else {
-                                            self::$weakRefCaches[$prevId]['next'] = $nextId;
-                                            self::$weakRefCaches[$nextId]['prev'] = $prevId;
-                                            if (self::$weakRefSweepCursor === $sweepId) {
-                                                self::$weakRefSweepCursor = $nextId;
-                                            }
+                                        self::$weakRefCaches[$prevId]['next'] = $nextId;
+                                        self::$weakRefCaches[$nextId]['prev'] = $prevId;
+                                        if (self::$weakRefSweepCursor === $sweepId) {
+                                            self::$weakRefSweepCursor = $nextId === $sweepId ? null : $nextId;
                                         }
                                         unset(self::$weakRefCaches[$sweepId]);
                                         if ($isDeadPool && $owner instanceof self && !isset(self::$weakRefCaches[$sweepId]) && !isset(self::$activeSelections[$sweepId])) {
