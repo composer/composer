@@ -28,7 +28,7 @@ use React\Promise\Promise;
  * @author Jordi Boggiano <j.boggiano@seld.be>
  * @author Nicolas Grekas <p@tchwork.com>
  * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null}
- * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null}
+ * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null, isGetRequest: bool}
  * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6}
  * @phpstan-type DelayedJob array{job: Job, url: non-empty-string, attributes: RetryAttributes, at: float}
  */
@@ -184,41 +184,49 @@ class CurlDownloader
      */
     public function download(callable $resolve, callable $reject, string $origin, string $url, array $options, ?string $copyTo = null): int
     {
-        $attributes = [];
-        if (isset($options['retry-auth-failure'])) {
-            $attributes['retryAuthFailure'] = $options['retry-auth-failure'];
-            unset($options['retry-auth-failure']);
-        }
-
-        return $this->initDownload($resolve, $reject, $origin, $url, $options, $copyTo, $attributes);
-    }
-
-    /**
-     * @param mixed[]  $options
-     *
-     * @param array{retryAuthFailure?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null} $attributes
-     * @param non-empty-string $url
-     *
-     * @return int internal job id
-     */
-    private function initDownload(callable $resolve, callable $reject, string $origin, string $url, array $options, ?string $copyTo = null, array $attributes = []): int
-    {
-        $attributes = array_merge([
+        $attributes = [
             'retryAuthFailure' => true,
             'redirects' => 0,
             'retries' => 0,
             'authRetries' => 0,
             'storeAuth' => false,
             'ipResolve' => null,
-        ], $attributes);
-
-        if ($attributes['ipResolve'] === null && Platform::getEnv('COMPOSER_IPRESOLVE') === '4') {
-            $attributes['ipResolve'] = 4;
-        } elseif ($attributes['ipResolve'] === null && Platform::getEnv('COMPOSER_IPRESOLVE') === '6') {
-            $attributes['ipResolve'] = 6;
+        ];
+        if (isset($options['retry-auth-failure'])) {
+            $attributes['retryAuthFailure'] = $options['retry-auth-failure'];
+            unset($options['retry-auth-failure']);
         }
 
-        $originalOptions = $options;
+        // A retry must keep the original method and body even if the caller passed HTTP options by reference.
+        if (array_key_exists('http', $options)) {
+            $http = $options['http'];
+            unset($options['http']);
+            if (is_array($http)) {
+                $options['http'] = [];
+                foreach ($http as $key => $value) {
+                    $options['http'][$key] = $value;
+                }
+            } else {
+                $options['http'] = $http;
+            }
+        }
+
+        return $this->initDownload($resolve, $reject, $origin, $url, $options, $copyTo, $attributes);
+    }
+
+    /**
+     * @param mixed[] $options
+     * @param Attributes $attributes
+     * @param non-empty-string $url
+     *
+     * @return int internal job id
+     */
+    private function initDownload(callable $resolve, callable $reject, string $origin, string $url, array $options, ?string $copyTo, array $attributes): int
+    {
+        if (null === $attributes['ipResolve']) {
+            $ipResolve = Platform::getEnv('COMPOSER_IPRESOLVE');
+            $attributes['ipResolve'] = $ipResolve === '4' || $ipResolve === '6' ? (int) $ipResolve : null;
+        }
 
         foreach (['prevent_url_access_callable', 'prevent_ip_access_callable'] as $callableOption) {
             if (isset($options[$callableOption]) && !$options[$callableOption] instanceof \Closure) {
@@ -244,7 +252,6 @@ class CurlDownloader
             throw TlsChainDenylist::createException($url, $this->distrustedHosts[$hostKey], false);
         }
 
-        $curlHandle = curl_init();
         $headerHandle = fopen('php://temp/maxmemory:32768', 'w+b');
         if (false === $headerHandle) {
             throw new \RuntimeException('Failed to open a temp stream to store curl headers');
@@ -256,147 +263,171 @@ class CurlDownloader
             $bodyTarget = 'php://temp/maxmemory:524288';
         }
 
-        $errorMessage = '';
-        set_error_handler(static function (int $code, string $msg) use (&$errorMessage): bool {
-            if ($errorMessage) {
-                $errorMessage .= "\n";
-            }
-            $errorMessage .= Preg::replace('{^fopen\(.*?\): }', '', $msg);
-
-            return true;
-        });
-        $bodyHandle = fopen($bodyTarget, 'w+b');
-        restore_error_handler();
-        if (false === $bodyHandle) {
-            throw new TransportException('The "'.Url::sanitize($url).'" file could not be written to '.($copyTo ?? 'a temporary file').': '.$errorMessage);
-        }
-
-        curl_setopt($curlHandle, CURLOPT_URL, $url);
-        curl_setopt($curlHandle, CURLOPT_FOLLOWLOCATION, false);
-        curl_setopt($curlHandle, CURLOPT_CONNECTTIMEOUT, 10);
-        curl_setopt($curlHandle, CURLOPT_TIMEOUT, max((int) ini_get("default_socket_timeout"), 300));
-        if ($this->stallTimeout > 0) {
-            curl_setopt($curlHandle, CURLOPT_LOW_SPEED_LIMIT, 1);
-            curl_setopt($curlHandle, CURLOPT_LOW_SPEED_TIME, $this->stallTimeout);
-        }
-        curl_setopt($curlHandle, CURLOPT_WRITEHEADER, $headerHandle);
-        curl_setopt($curlHandle, CURLOPT_FILE, $bodyHandle);
-        curl_setopt($curlHandle, CURLOPT_ENCODING, ""); // let cURL set the Accept-Encoding header to what it supports
-        curl_setopt($curlHandle, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
-
-        if (null !== $hostKey) {
-            curl_setopt($curlHandle, CURLOPT_CERTINFO, true);
-        }
-
-        $preventIpAccess = ($options['prevent_ip_access_callable'] ?? null) instanceof \Closure ? $options['prevent_ip_access_callable'] : null;
-        if (\defined('CURLOPT_PREREQFUNCTION') && (null !== $hostKey || null !== $preventIpAccess)) {
-            // runs after the TLS handshake but before the request and its credentials are sent
-            curl_setopt($curlHandle, CURLOPT_PREREQFUNCTION, function ($handle, string $primaryIp) use ($hostKey, $preventIpAccess, $url): int {
-                // CURL_PREREQFUNC_OK = 0, CURL_PREREQFUNC_ABORT = 1, literals as the constants only exist on PHP 8.4+
-                if (null !== $preventIpAccess) {
-                    // an exception thrown here would escape curl_multi_exec() and leave the job hanging
-                    try {
-                        $error = $preventIpAccess($primaryIp) ? new TransportException(sprintf('IP "%s" is blocked for "%s".', $primaryIp, Url::sanitize($url))) : null;
-                    } catch (\Exception $e) {
-                        $error = $e;
-                    }
-                    if (null !== $error) {
-                        if (isset($this->jobs[(int) $handle])) {
-                            $this->jobs[(int) $handle]['preRequestError'] = $error;
-                        }
-
-                        return 1;
-                    }
+        $originalOptions = $options;
+        $bodyHandle = false;
+        $curlHandle = curl_init();
+        try {
+            $errorMessage = '';
+            set_error_handler(static function (int $code, string $msg) use (&$errorMessage): bool {
+                if ($errorMessage) {
+                    $errorMessage .= "\n";
                 }
+                $errorMessage .= Preg::replace('{^fopen\(.*?\): }', '', $msg);
 
-                return null === $hostKey || null === $this->checkCertificateChain($hostKey, curl_getinfo($handle, CURLINFO_CERTINFO)) ? 0 : 1;
+                return true;
             });
-        }
+            try {
+                $bodyHandle = fopen($bodyTarget, 'w+b');
+            } finally {
+                restore_error_handler();
+            }
+            if (false === $bodyHandle) {
+                throw new TransportException('The "'.Url::sanitize($url).'" file could not be written to '.($copyTo ?? 'a temporary file').': '.$errorMessage);
+            }
 
-        if ($attributes['ipResolve'] === 4) {
-            curl_setopt($curlHandle, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
-        } elseif ($attributes['ipResolve'] === 6) {
-            curl_setopt($curlHandle, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V6);
-        }
+            curl_setopt($curlHandle, CURLOPT_URL, $url);
+            curl_setopt($curlHandle, CURLOPT_FOLLOWLOCATION, false);
+            curl_setopt($curlHandle, CURLOPT_CONNECTTIMEOUT, 10);
+            curl_setopt($curlHandle, CURLOPT_TIMEOUT, max((int) ini_get("default_socket_timeout"), 300));
+            if ($this->stallTimeout > 0) {
+                curl_setopt($curlHandle, CURLOPT_LOW_SPEED_LIMIT, 1);
+                curl_setopt($curlHandle, CURLOPT_LOW_SPEED_TIME, $this->stallTimeout);
+            }
+            curl_setopt($curlHandle, CURLOPT_WRITEHEADER, $headerHandle);
+            curl_setopt($curlHandle, CURLOPT_FILE, $bodyHandle);
+            curl_setopt($curlHandle, CURLOPT_ENCODING, ""); // let cURL set the Accept-Encoding header to what it supports
+            curl_setopt($curlHandle, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
 
-        if ($attributes['retries'] > 0) {
-            // when retrying, do not re-use a kept-alive connection from the pool as it may be the cause of the failure
-            curl_setopt($curlHandle, CURLOPT_FRESH_CONNECT, true);
-        }
+            if (null !== $hostKey) {
+                curl_setopt($curlHandle, CURLOPT_CERTINFO, true);
+            }
 
-        if (function_exists('curl_share_init')) {
-            curl_setopt($curlHandle, CURLOPT_SHARE, $this->shareHandle);
-        }
+            $preventIpAccess = ($options['prevent_ip_access_callable'] ?? null) instanceof \Closure ? $options['prevent_ip_access_callable'] : null;
+            if (\defined('CURLOPT_PREREQFUNCTION') && (null !== $hostKey || null !== $preventIpAccess)) {
+                // runs after the TLS handshake but before the request and its credentials are sent
+                curl_setopt($curlHandle, CURLOPT_PREREQFUNCTION, function ($handle, string $primaryIp) use ($hostKey, $preventIpAccess, $url): int {
+                    // CURL_PREREQFUNC_OK = 0, CURL_PREREQFUNC_ABORT = 1, literals as the constants only exist on PHP 8.4+
+                    if (null !== $preventIpAccess) {
+                        // an exception thrown here would escape curl_multi_exec() and leave the job hanging
+                        try {
+                            $error = $preventIpAccess($primaryIp) ? new TransportException(sprintf('IP "%s" is blocked for "%s".', $primaryIp, Url::sanitize($url))) : null;
+                        } catch (\Exception $e) {
+                            $error = $e;
+                        }
+                        if (null !== $error) {
+                            if (isset($this->jobs[(int) $handle])) {
+                                $this->jobs[(int) $handle]['preRequestError'] = $error;
+                            }
 
-        if (!isset($options['http']['header'])) {
-            $options['http']['header'] = [];
-        }
+                            return 1;
+                        }
+                    }
 
-        $options['http']['header'] = array_diff($options['http']['header'], ['Connection: close']);
-        $options['http']['header'][] = 'Connection: keep-alive';
+                    return null === $hostKey || null === $this->checkCertificateChain($hostKey, curl_getinfo($handle, CURLINFO_CERTINFO)) ? 0 : 1;
+                });
+            }
 
-        $version = curl_version();
-        $features = $version['features'];
+            if ($attributes['ipResolve'] === 4) {
+                curl_setopt($curlHandle, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+            } elseif ($attributes['ipResolve'] === 6) {
+                curl_setopt($curlHandle, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V6);
+            }
 
-        $proxy = ProxyManager::getInstance()->getProxyForRequest($url);
+            if ($attributes['retries'] > 0) {
+                // when retrying, do not re-use a kept-alive connection from the pool as it may be the cause of the failure
+                curl_setopt($curlHandle, CURLOPT_FRESH_CONNECT, true);
+            }
 
-        // HTTP/3 is deliberately not requested: packagist.org, GitHub, GitLab and Bitbucket do not support it yet, and
-        // CURL_HTTP_VERSION_3 makes curl wait for a QUIC handshake before falling back to TCP on every new connection.
-        // Worth revisiting once HTTP/3 is more widespread, ideally via CURLOPT_ALTSVC so only advertising hosts use it,
-        // see https://github.com/composer/composer/issues/12987
-        if (0 === strpos($url, 'https://') && \defined('CURL_VERSION_HTTP2') && \defined('CURL_HTTP_VERSION_2_0') && (CURL_VERSION_HTTP2 & $features) !== 0) {
-            curl_setopt($curlHandle, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_2_0);
-        }
+            if (function_exists('curl_share_init')) {
+                curl_setopt($curlHandle, CURLOPT_SHARE, $this->shareHandle);
+            }
 
-        // curl 8.7.0 - 8.7.1 has a bug whereas automatic accept-encoding header results in an error when reading the response
-        // https://github.com/composer/composer/issues/11913
-        if (isset($version['version']) && in_array($version['version'], ['8.7.0', '8.7.1'], true) && \defined('CURL_VERSION_LIBZ') && (CURL_VERSION_LIBZ & $features) !== 0) {
-            curl_setopt($curlHandle, CURLOPT_ENCODING, "gzip");
-        }
+            if (!isset($options['http']['header'])) {
+                $options['http']['header'] = [];
+            }
 
-        $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
-        $options = StreamContextFactory::initOptions($url, $options, true);
+            $options['http']['header'] = array_diff($options['http']['header'], ['Connection: close']);
+            $options['http']['header'][] = 'Connection: keep-alive';
 
-        foreach (self::$options as $type => $curlOptions) {
-            foreach ($curlOptions as $name => $curlOption) {
-                if (isset($options[$type][$name])) {
-                    if ($type === 'ssl' && $name === 'verify_peer_name') {
-                        curl_setopt($curlHandle, $curlOption, $options[$type][$name] === true ? 2 : $options[$type][$name]);
-                    } else {
-                        curl_setopt($curlHandle, $curlOption, $options[$type][$name]);
+            $version = curl_version();
+            $features = $version['features'];
+
+            $proxy = ProxyManager::getInstance()->getProxyForRequest($url);
+
+            // HTTP/3 is deliberately not requested: packagist.org, GitHub, GitLab and Bitbucket do not support it yet, and
+            // CURL_HTTP_VERSION_3 makes curl wait for a QUIC handshake before falling back to TCP on every new connection.
+            // Worth revisiting once HTTP/3 is more widespread, ideally via CURLOPT_ALTSVC so only advertising hosts use it,
+            // see https://github.com/composer/composer/issues/12987
+            if (0 === strpos($url, 'https://') && \defined('CURL_VERSION_HTTP2') && \defined('CURL_HTTP_VERSION_2_0') && (CURL_VERSION_HTTP2 & $features) !== 0) {
+                curl_setopt($curlHandle, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_2_0);
+            }
+
+            // curl 8.7.0 - 8.7.1 has a bug whereas automatic accept-encoding header results in an error when reading the response
+            // https://github.com/composer/composer/issues/11913
+            if (isset($version['version']) && in_array($version['version'], ['8.7.0', '8.7.1'], true) && \defined('CURL_VERSION_LIBZ') && (CURL_VERSION_LIBZ & $features) !== 0) {
+                curl_setopt($curlHandle, CURLOPT_ENCODING, "gzip");
+            }
+
+            $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+            $options = StreamContextFactory::initOptions($url, $options, true);
+
+            foreach (self::$options as $type => $curlOptions) {
+                foreach ($curlOptions as $name => $curlOption) {
+                    if (isset($options[$type][$name])) {
+                        if ($type === 'ssl' && $name === 'verify_peer_name') {
+                            curl_setopt($curlHandle, $curlOption, $options[$type][$name] === true ? 2 : $options[$type][$name]);
+                        } else {
+                            curl_setopt($curlHandle, $curlOption, $options[$type][$name]);
+                        }
                     }
                 }
             }
+
+            curl_setopt_array($curlHandle, $proxy->getCurlOptions($options['ssl'] ?? []));
+
+            $progress = array_diff_key(curl_getinfo($curlHandle), self::$ignoredProgressInfo);
+
+            $this->jobs[(int) $curlHandle] = [
+                'url' => $url,
+                'origin' => $origin,
+                'attributes' => $attributes,
+                'options' => $originalOptions,
+                'progress' => $progress,
+                'curlHandle' => $curlHandle,
+                'filename' => $copyTo,
+                'headerHandle' => $headerHandle,
+                'bodyHandle' => $bodyHandle,
+                'resolve' => $resolve,
+                'reject' => $reject,
+                'primaryIp' => '',
+                'preRequestError' => null,
+                'hostKey' => $hostKey,
+                'isGetRequest' => ($options['http']['method'] ?? 'GET') === 'GET' && !isset($options['http']['content']),
+            ];
+
+            $usingProxy = $proxy->getStatus(' using proxy (%s)');
+            $ifModified = false !== stripos(implode(',', $options['http']['header']), 'if-modified-since:') ? ' if modified' : '';
+            if ($attributes['redirects'] === 0 && $attributes['retries'] === 0) {
+                $this->io->writeError('Downloading ' . Url::sanitize($url) . $usingProxy . $ifModified, true, IOInterface::DEBUG);
+            }
+
+            $this->checkCurlResult(curl_multi_add_handle($this->multiHandle, $curlHandle));
+        } catch (\Throwable $e) {
+            unset($this->jobs[(int) $curlHandle]);
+            if (\PHP_VERSION_ID < 80000 && is_resource($curlHandle)) {
+                curl_close($curlHandle);
+            }
+            $this->closeJobHandles(['headerHandle' => $headerHandle, 'bodyHandle' => $bodyHandle]);
+            if (false !== $bodyHandle && null !== $copyTo) {
+                try {
+                    @unlink($bodyTarget);
+                } catch (\Throwable $unlinkError) {
+                    // best-effort cleanup must not mask the original setup failure
+                }
+            }
+
+            throw $e;
         }
-
-        curl_setopt_array($curlHandle, $proxy->getCurlOptions($options['ssl'] ?? []));
-
-        $progress = array_diff_key(curl_getinfo($curlHandle), self::$ignoredProgressInfo);
-
-        $this->jobs[(int) $curlHandle] = [
-            'url' => $url,
-            'origin' => $origin,
-            'attributes' => $attributes,
-            'options' => $originalOptions,
-            'progress' => $progress,
-            'curlHandle' => $curlHandle,
-            'filename' => $copyTo,
-            'headerHandle' => $headerHandle,
-            'bodyHandle' => $bodyHandle,
-            'resolve' => $resolve,
-            'reject' => $reject,
-            'primaryIp' => '',
-            'preRequestError' => null,
-            'hostKey' => $hostKey,
-        ];
-
-        $usingProxy = $proxy->getStatus(' using proxy (%s)');
-        $ifModified = false !== stripos(implode(',', $options['http']['header']), 'if-modified-since:') ? ' if modified' : '';
-        if ($attributes['redirects'] === 0 && $attributes['retries'] === 0) {
-            $this->io->writeError('Downloading ' . Url::sanitize($url) . $usingProxy . $ifModified, true, IOInterface::DEBUG);
-        }
-
-        $this->checkCurlResult(curl_multi_add_handle($this->multiHandle, $curlHandle));
         // TODO progress
 
         return (int) $curlHandle;
@@ -410,12 +441,7 @@ class CurlDownloader
             if (\PHP_VERSION_ID < 80000) {
                 curl_close($job['curlHandle']);
             }
-            if (is_resource($job['headerHandle'])) {
-                fclose($job['headerHandle']);
-            }
-            if (is_resource($job['bodyHandle'])) {
-                fclose($job['bodyHandle']);
-            }
+            $this->closeJobHandles($job);
             if (null !== $job['filename']) {
                 @unlink($job['filename'].'~');
             }
@@ -520,9 +546,9 @@ class CurlDownloader
                     $progress['error_code'] = $errno;
 
                     if (
-                        (!isset($job['options']['http']['method']) || $job['options']['http']['method'] === 'GET')
+                        $job['isGetRequest']
                         && (
-                            in_array($errno, [7 /* CURLE_COULDNT_CONNECT */, 16 /* CURLE_HTTP2 */, 92 /* CURLE_HTTP2_STREAM */, 6 /* CURLE_COULDNT_RESOLVE_HOST */, 28 /* CURLE_OPERATION_TIMEDOUT */], true)
+                            in_array($errno, [7 /* CURLE_COULDNT_CONNECT */, 16 /* CURLE_HTTP2 */, 92 /* CURLE_HTTP2_STREAM */, 6 /* CURLE_COULDNT_RESOLVE_HOST */, 28 /* CURLE_OPERATION_TIMEDOUT */, 55 /* CURLE_SEND_ERROR */], true)
                             || (in_array($errno, [56 /* CURLE_RECV_ERROR */, 35 /* CURLE_SSL_CONNECT_ERROR */], true) && str_contains((string) $error, 'Connection reset by peer'))
                         ) && $job['attributes']['retries'] < $this->maxRetries
                     ) {
@@ -532,13 +558,6 @@ class CurlDownloader
                         }
                         $this->io->writeError('Retrying ('.($job['attributes']['retries'] + 1).') ' . Url::sanitize($job['url']) . ' due to curl error '. $errno, true, IOInterface::DEBUG);
                         $this->restartJobWithDelay($job, $job['url'], $attributes);
-                        continue;
-                    }
-
-                    // TODO: Remove this as soon as https://github.com/curl/curl/issues/10591 is resolved
-                    if ($errno === 55 /* CURLE_SEND_ERROR */) {
-                        $this->io->writeError('Retrying ('.($job['attributes']['retries'] + 1).') ' . Url::sanitize($job['url']) . ' due to curl error '. $errno, true, IOInterface::DEBUG);
-                        $this->restartJobWithDelay($job, $job['url'], ['retries' => $job['attributes']['retries'] + 1]);
                         continue;
                     }
 
@@ -806,7 +825,7 @@ class CurlDownloader
     {
         $noRetry = ['retry' => false, 'delay' => null];
 
-        if (isset($job['options']['http']['method']) && $job['options']['http']['method'] !== 'GET') {
+        if (!$job['isGetRequest']) {
             return $noRetry;
         }
 
@@ -879,6 +898,9 @@ class CurlDownloader
     {
         $now = microtime(true);
         foreach ($this->delayedJobs as $i => $delayedJob) {
+            if (!isset($this->delayedJobs[$i])) {
+                continue;
+            }
             if ($this->getDueAt($delayedJob) > $now) {
                 continue;
             }
@@ -927,6 +949,7 @@ class CurlDownloader
      */
     private function restartJob(array $job, string $url, array $attributes = []): void
     {
+        $this->closeJobHandles($job);
         if (null !== $job['filename']) {
             @unlink($job['filename'].'~');
         }
@@ -947,6 +970,8 @@ class CurlDownloader
      */
     private function restartJobWithDelay(array $job, string $url, array $attributes, ?float $retryAfter = null, int $statusCode = 0): void
     {
+        $this->closeJobHandles($job);
+
         $now = microtime(true);
         if (null !== $retryAfter) {
             $delay = $retryAfter;
@@ -1050,16 +1075,27 @@ class CurlDownloader
     }
 
     /**
+     * @param array{headerHandle?: mixed, bodyHandle?: mixed} $job
+     */
+    private function closeJobHandles(array $job): void
+    {
+        foreach (['headerHandle', 'bodyHandle'] as $key) {
+            if (is_resource($job[$key] ?? null)) {
+                try {
+                    fclose($job[$key]);
+                } catch (\Throwable $e) {
+                    // best-effort close so a failing stream never prevents closing the other handle or settling the job
+                }
+            }
+        }
+    }
+
+    /**
      * @param  Job                $job
      */
     private function rejectJob(array $job, \Exception $e): void
     {
-        if (is_resource($job['headerHandle'])) {
-            fclose($job['headerHandle']);
-        }
-        if (is_resource($job['bodyHandle'])) {
-            fclose($job['bodyHandle']);
-        }
+        $this->closeJobHandles($job);
         if (null !== $job['filename']) {
             @unlink($job['filename'].'~');
         }
