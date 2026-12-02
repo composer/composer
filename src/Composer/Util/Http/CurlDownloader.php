@@ -252,18 +252,21 @@ class CurlDownloader
             throw TlsChainDenylist::createException($url, $this->distrustedHosts[$hostKey], false);
         }
 
+        $headerHandle = fopen('php://temp/maxmemory:32768', 'w+b');
+        if (false === $headerHandle) {
+            throw new \RuntimeException('Failed to open a temp stream to store curl headers');
+        }
+
+        if ($copyTo !== null) {
+            $bodyTarget = $copyTo.'~';
+        } else {
+            $bodyTarget = 'php://temp/maxmemory:524288';
+        }
+
         $originalOptions = $options;
-        $curlHandle = curl_init();
-        $headerHandle = null;
         $bodyHandle = false;
-        $bodyTarget = $copyTo !== null ? $copyTo.'~' : 'php://temp/maxmemory:524288';
-
+        $curlHandle = curl_init();
         try {
-            $headerHandle = fopen('php://temp/maxmemory:32768', 'w+b');
-            if (false === $headerHandle) {
-                throw new \RuntimeException('Failed to open a temp stream to store curl headers');
-            }
-
             $errorMessage = '';
             set_error_handler(static function (int $code, string $msg) use (&$errorMessage): bool {
                 if ($errorMessage) {
@@ -545,15 +548,7 @@ class CurlDownloader
                     if (
                         $job['isGetRequest']
                         && (
-                            in_array($errno, [
-                                7 /* CURLE_COULDNT_CONNECT */,
-                                16 /* CURLE_HTTP2 */,
-                                92 /* CURLE_HTTP2_STREAM */,
-                                6 /* CURLE_COULDNT_RESOLVE_HOST */,
-                                28 /* CURLE_OPERATION_TIMEDOUT */,
-                                // TODO: Remove CURLE_SEND_ERROR as soon as https://github.com/curl/curl/issues/10591 is resolved
-                                55 /* CURLE_SEND_ERROR */,
-                            ], true)
+                            in_array($errno, [7 /* CURLE_COULDNT_CONNECT */, 16 /* CURLE_HTTP2 */, 92 /* CURLE_HTTP2_STREAM */, 6 /* CURLE_COULDNT_RESOLVE_HOST */, 28 /* CURLE_OPERATION_TIMEDOUT */, 55 /* CURLE_SEND_ERROR */], true)
                             || (in_array($errno, [56 /* CURLE_RECV_ERROR */, 35 /* CURLE_SSL_CONNECT_ERROR */], true) && str_contains((string) $error, 'Connection reset by peer'))
                         ) && $job['attributes']['retries'] < $this->maxRetries
                     ) {
