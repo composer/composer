@@ -13,6 +13,7 @@
 namespace Composer\Test\Repository;
 
 use Composer\InstalledVersions;
+use Composer\Installer\InstallationManager;
 use Composer\IO\NullIO;
 use Composer\Package\Package;
 use Composer\Package\RootPackageInterface;
@@ -131,94 +132,90 @@ class FilesystemRepositoryTest extends TestCase
         $repository->write(true, $im);
     }
 
-    public function testRepositoryWritePreservesDevPackageNamesOnFreshUnloadedRepository(): void
+    /**
+     * @dataProvider provideDevPackageNames
+     * @param list<mixed> $devNames
+     */
+    public function testRepositoryWriteSnapshotsDevPackageNamesOnFirstLoad(array $devNames, bool $dumpVersions): void
     {
         $dir = self::getUniqueTmpDirectory();
-        $file = $dir.'/vendor/composer/installed.json';
-        mkdir(dirname($file), 0777, true);
-
+        $json = new JsonFile($dir.'/installed.json');
+        $savedState = (new \ReflectionClass(InstalledVersions::class))->getStaticProperties();
         try {
-            (new JsonFile($file))->write([
+            $json->write([
                 'packages' => [
-                    ['name' => 'dev/pkg', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'library'],
-                    ['name' => 'prod/pkg', 'version' => '2.0.0', 'version_normalized' => '2.0.0.0', 'type' => 'library'],
+                    ['name' => '123', 'version' => '1.0.0'],
+                    ['name' => 'dev/pkg', 'version' => '1.0.0'],
+                    ['name' => 'prod/pkg', 'version' => '2.0.0'],
                 ],
                 'dev' => true,
-                'dev-package-names' => ['dev/pkg'],
+                'dev-package-names' => $devNames,
             ]);
+            $repo = new FilesystemRepository($json, $dumpVersions, self::getRootPackage());
+            $im = $this->createMock(InstallationManager::class);
+            $im->method('getInstallPath')->willReturnCallback(static function ($package) use ($dir, $repo, $dumpVersions): string {
+                if ($dumpVersions) {
+                    $repo->setDevPackageNames([]);
+                }
 
-            $im = $this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock();
-            $im->method('getInstallPath')->willReturnCallback(static function ($package) use ($dir): string {
-                return $dir.'/vendor/'.$package->getName();
+                return $dir.'/'.$package->getName();
             });
+            $repo->write(true, $im);
 
-            $repository = new FilesystemRepository(new JsonFile($file));
-            $repository->write(true, $im);
-
-            $data = (new JsonFile($file))->read();
-            self::assertSame(['dev/pkg'], $data['dev-package-names']);
-            self::assertCount(2, $data['packages']);
+            $installed = $json->read();
+            self::assertSame(['123', 'dev/pkg', 'prod/pkg'], array_column($installed['packages'], 'name'));
+            self::assertSame(['dev/pkg'], $installed['dev-package-names']);
+            if ($dumpVersions) {
+                $php = require $dir.'/installed.php';
+                self::assertFalse($php['versions']['123']['dev_requirement']);
+                self::assertTrue($php['versions']['dev/pkg']['dev_requirement']);
+                self::assertFalse($php['versions']['prod/pkg']['dev_requirement']);
+            }
         } finally {
-            (new Filesystem())->removeDirectory($dir);
+            foreach ($savedState as $name => $value) {
+                $property = new \ReflectionProperty(InstalledVersions::class, $name);
+                if (\PHP_VERSION_ID < 80100) {
+                    $property->setAccessible(true);
+                }
+                $property->setValue(null, $value);
+            }
+            self::removeTestDirectory($dir);
         }
     }
 
-    public function testRepositoryWriteIgnoresMalformedDevPackageNamesAndSnapshotsMapAcrossJsonAndPhp(): void
+    /** @return array<string, array{list<mixed>, bool}> */
+    public static function provideDevPackageNames(): array
     {
-        $dir = self::getUniqueTmpDirectory();
-        $file = $dir.'/vendor/composer/installed.json';
-        mkdir(dirname($file), 0777, true);
+        return [
+            'fresh installed.json' => [['dev/pkg'], false],
+            'JSON and PHP share the original string names' => [[null, 123, 'dev/pkg'], true],
+        ];
+    }
 
-        $savedState = [];
-        $reflClass = new \ReflectionClass(InstalledVersions::class);
-        foreach (['selfDir', 'installed', 'installedIsLocalDir', 'canGetVendors', 'installedByVendor'] as $propName) {
-            $prop = $reflClass->getProperty($propName);
-            if (\PHP_VERSION_ID < 80100) {
-                $prop->setAccessible(true);
-            }
-            $savedState[$propName] = $prop->getValue();
+    /**
+     * @testWith ["remove"]
+     *           ["reload"]
+     */
+    public function testCheckpointPreservesPackagesAndDevNames(string $mutation): void
+    {
+        $json = new JsonFile($this->initTempComposer().'/installed.json');
+        $repo = new FilesystemRepository($json);
+        $package = new Package('dev/pkg', '1.0.0.0', '1.0');
+        $repo->addPackage($package);
+        $repo->setDevPackageNames(['dev/pkg']);
+        $write = $repo->checkpointWriter();
+        $repo->setDevPackageNames([]);
+        if ($mutation === 'remove') {
+            $repo->removePackage($package);
+        } else {
+            $repo->reload();
         }
+        $repo->addPackage(new Package('other/pkg', '1.0.0.0', '1.0'));
+        $write(true, $this->createMock(InstallationManager::class));
 
-        try {
-            (new JsonFile($file))->write([
-                'packages' => [
-                    ['name' => '123', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'library'],
-                    ['name' => 'dev/pkg', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'library'],
-                    ['name' => 'prod/pkg', 'version' => '2.0.0', 'version_normalized' => '2.0.0.0', 'type' => 'library'],
-                ],
-                'dev' => true,
-                'dev-package-names' => [null, 123, 'dev/pkg'],
-            ]);
-
-            $rootPackage = self::getRootPackage('__root__', '1.0.0');
-            $repository = new FilesystemRepository(new JsonFile($file), true, $rootPackage);
-
-            $im = $this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock();
-            $im->method('getInstallPath')->willReturnCallback(static function ($package) use ($dir, $repository): string {
-                $repository->setDevPackageNames([]);
-
-                return $dir.'/vendor/'.$package->getName();
-            });
-
-            $repository->write(true, $im);
-
-            $data = (new JsonFile($file))->read();
-            self::assertSame(['dev/pkg'], $data['dev-package-names']);
-
-            $installedPhp = require dirname($file).'/installed.php';
-            self::assertFalse($installedPhp['versions']['123']['dev_requirement']);
-            self::assertTrue($installedPhp['versions']['dev/pkg']['dev_requirement']);
-            self::assertFalse($installedPhp['versions']['prod/pkg']['dev_requirement']);
-        } finally {
-            foreach ($savedState as $propName => $value) {
-                $prop = $reflClass->getProperty($propName);
-                if (\PHP_VERSION_ID < 80100) {
-                    $prop->setAccessible(true);
-                }
-                $prop->setValue(null, $value);
-            }
-            (new Filesystem())->removeDirectory($dir);
-        }
+        $data = $json->read();
+        self::assertSame(['dev/pkg'], array_column($data['packages'], 'name'));
+        self::assertSame(['dev/pkg'], $data['dev-package-names']);
     }
 
     public function testRepositoryWriteRemovesRestorableHttpHeaders(): void

@@ -18,6 +18,7 @@ use Composer\IO\ConsoleIO;
 use Composer\Package\PackageInterface;
 use Composer\Package\AliasPackage;
 use Composer\Repository\InstalledRepositoryInterface;
+use Composer\Repository\InstalledFilesystemRepository;
 use Composer\DependencyResolver\Operation\OperationInterface;
 use Composer\DependencyResolver\Operation\InstallOperation;
 use Composer\DependencyResolver\Operation\UpdateOperation;
@@ -55,14 +56,14 @@ class InstallationManager
     private $eventDispatcher;
     /** @var bool */
     private $outputProgress;
-    /** @var array<int, callable(): void> */
-    private $activeSignalFlushes = [];
-    /** @var int */
-    private $signalFlushSeq = 0;
-    /** @var bool */
-    private $writeInProgress = false;
-    /** @var (callable(): void)|null */
-    private $deferredSignalExit = null;
+    /** @var array<int, callable(bool, bool): void> */
+    private static $activeSignalFlushes = [];
+    /** @var array<int, int> Generation of each active repository snapshot, incremented by nested writes of dirty state. */
+    private static $activeWrites = [];
+    /** @var array<int, callable(bool, self): void> Last completed state of each repository across nested installs. */
+    private static $checkpoints = [];
+    /** @var array{self, SignalHandler, array<callable(): ?PromiseInterface<void|null>>|null}|null */
+    private static $pendingAbort;
 
     public function __construct(Loop $loop, IOInterface $io, ?EventDispatcher $eventDispatcher = null)
     {
@@ -192,154 +193,114 @@ class InstallationManager
     {
         /** @var array<callable(): ?PromiseInterface<void|null>> $cleanupPromises */
         $cleanupPromises = [];
-        /** @var bool $repoDirty */
-        $repoDirty = false;
-        /** @var bool $repoWritten */
-        $repoWritten = false;
-        /** @var bool $needsFinalWrite */
-        $needsFinalWrite = false;
+        /** @var bool|null True for completed operations, false after writing, null when a trailing write is required. */
+        $repoDirty = null;
         /** @var \Throwable|null $lastWriteError */
         $lastWriteError = null;
 
-        $flushRepo = function (bool $force = false) use ($repo, $devMode, &$repoDirty, &$repoWritten, &$needsFinalWrite, &$lastWriteError): void {
-            if ((!$force && !$repoDirty) || $this->writeInProgress) {
+        $flushRepo = function (bool $force = false, bool $recover = false) use ($repo, $devMode, &$repoDirty, &$lastWriteError): void {
+            $id = spl_object_id($repo);
+            $nested = isset(self::$activeWrites[$id]);
+            if (($repoDirty !== true && (!$force || $nested)) || ($recover && !isset(self::$checkpoints[$id]))) {
                 return;
             }
+            self::$activeWrites[$id] = (self::$activeWrites[$id] ?? 0) + 1;
 
-            $this->writeInProgress = true;
             try {
-                $repo->write($devMode, $this);
+                do {
+                    $generation = self::$activeWrites[$id];
+                    $write = $recover && isset(self::$checkpoints[$id]) ? self::$checkpoints[$id] : [$repo, 'write'];
+                    $write($devMode, $this);
+                } while ($generation !== self::$activeWrites[$id]);
+                unset(self::$checkpoints[$id]);
                 $repoDirty = false;
-                $repoWritten = true;
-                $needsFinalWrite = false;
-                $lastWriteError = null;
             } catch (\Throwable $e) {
                 $lastWriteError = $e;
 
                 throw $e;
             } finally {
-                $this->writeInProgress = false;
-                if (null !== $this->deferredSignalExit) {
-                    $exit = $this->deferredSignalExit;
-                    $this->deferredSignalExit = null;
-                    $exit();
+                if (!$nested) {
+                    unset(self::$activeWrites[$id]);
+                }
+                if ([] === self::$activeWrites && null !== self::$pendingAbort) {
+                    self::abort(...self::$pendingAbort);
                 }
             }
         };
 
-        $scopeId = ++$this->signalFlushSeq;
-        $this->activeSignalFlushes[$scopeId] = $flushRepo;
+        $scopeId = spl_object_id($flushRepo);
+        self::$activeSignalFlushes[$scopeId] = $flushRepo;
+        $signalHandler = SignalHandler::create([SignalHandler::SIGINT, SignalHandler::SIGTERM, SignalHandler::SIGHUP], function (string $signal, SignalHandler $handler) use (&$cleanupPromises): void {
+            $this->io->writeError('Received '.$signal.', aborting', true, IOInterface::DEBUG);
+            if ([] !== self::$activeWrites) {
+                self::$pendingAbort = self::$pendingAbort ?? [$this, $handler, &$cleanupPromises];
+            } else {
+                self::abort($this, $handler, $cleanupPromises);
+            }
+        });
 
-        $finishSignalAbort = function (SignalHandler $handler) use (&$cleanupPromises): void {
+        try {
+            foreach ($this->getBatches($operations, true) as $batchToExecute) {
+                $this->downloadAndExecuteBatch($repo, $batchToExecute, $cleanupPromises, $devMode, $runScripts, $downloadOnly, $operations, $repoDirty, $flushRepo);
+            }
+
+            // No operation needs cleanup if the final repository write fails.
+            $cleanupPromises = null;
+            if (!$downloadOnly) {
+                // Even an empty run may need to regenerate InstalledVersions.php after a Composer upgrade.
+                $flushRepo($repoDirty === null);
+            }
+        } catch (\Throwable $e) {
+            if ($cleanupPromises !== null) {
+                $this->recover('Failed to clean up after error', [$this, 'runCleanup'], $cleanupPromises);
+                if ($e !== $lastWriteError) {
+                    $this->recover('Failed to save installed repository state after error', $flushRepo, false, true);
+                }
+            }
+
+            throw $e;
+        } finally {
+            unset(self::$activeSignalFlushes[$scopeId]);
+            if ([] === self::$activeSignalFlushes) {
+                self::$checkpoints = [];
+            }
+            $signalHandler->unregister();
+        }
+    }
+
+    /**
+     * @param array<callable(): ?PromiseInterface<void|null>>|null $cleanupPromises
+     */
+    private static function abort(self $manager, SignalHandler $handler, ?array $cleanupPromises): void
+    {
+        self::$pendingAbort = null;
+        try {
+            $manager->runCleanup($cleanupPromises ?? []);
+        } finally {
             try {
-                try {
-                    $this->runCleanup($cleanupPromises);
-                } finally {
-                    foreach (array_reverse($this->activeSignalFlushes, true) as $flush) {
-                        try {
-                            $flush();
-                        } catch (\Throwable $e) {
-                            try {
-                                $this->io->writeError('<warning>Failed to save installed repository state on abort: '.$e->getMessage().'</warning>');
-                            } catch (\Throwable $ignored) {
-                            }
-                        }
-                    }
-                    if ($this->io instanceof ConsoleIO) {
-                        $this->io->writeProgramStatus(ProgramStatus::idle());
-                    }
+                foreach (array_reverse(self::$activeSignalFlushes) as $flush) {
+                    $manager->recover('Failed to save installed repository state on abort', $flush, false, true);
+                }
+                if ($manager->io instanceof ConsoleIO) {
+                    $manager->io->writeProgramStatus(ProgramStatus::idle());
                 }
             } finally {
                 $handler->exitWithLastSignal();
             }
-        };
+        }
+    }
 
-        $signalHandler = SignalHandler::create([SignalHandler::SIGINT, SignalHandler::SIGTERM, SignalHandler::SIGHUP], function (string $signal, SignalHandler $handler) use ($finishSignalAbort): void {
-            $this->io->writeError('Received '.$signal.', aborting', true, IOInterface::DEBUG);
-            if ($this->writeInProgress) {
-                if (null === $this->deferredSignalExit) {
-                    $this->deferredSignalExit = static function () use ($finishSignalAbort, $handler): void {
-                        $finishSignalAbort($handler);
-                    };
-                }
-
-                return;
-            }
-
-            $finishSignalAbort($handler);
-        });
-
+    /** @param mixed ...$args */
+    private function recover(string $message, callable $operation, ...$args): void
+    {
         try {
+            $operation(...$args);
+        } catch (\Throwable $error) {
             try {
-                // execute operations in batches to make sure download-modifying-plugins are installed
-                // before the other packages get downloaded
-                $batches = [];
-                $batch = [];
-                foreach ($operations as $index => $operation) {
-                    if ($operation instanceof UpdateOperation || $operation instanceof InstallOperation) {
-                        $package = $operation instanceof UpdateOperation ? $operation->getTargetPackage() : $operation->getPackage();
-                        if ($package->getType() === 'composer-plugin') {
-                            $extra = $package->getExtra();
-                            if (isset($extra['plugin-modifies-downloads']) && $extra['plugin-modifies-downloads'] === true) {
-                                if (count($batch) > 0) {
-                                    $batches[] = $batch;
-                                }
-                                $batches[] = [$index => $operation];
-                                $batch = [];
-
-                                continue;
-                            }
-                        }
-                    }
-                    $batch[$index] = $operation;
-                }
-
-                if (count($batch) > 0) {
-                    $batches[] = $batch;
-                }
-
-                foreach ($batches as $batchToExecute) {
-                    $this->downloadAndExecuteBatch($repo, $batchToExecute, $cleanupPromises, $devMode, $runScripts, $downloadOnly, $operations, $repoDirty, $needsFinalWrite, $flushRepo);
-                }
-            } catch (\Throwable $e) {
-                try {
-                    $this->runCleanup($cleanupPromises);
-                } catch (\Throwable $cleanupException) {
-                    try {
-                        $this->io->writeError('<warning>Failed to clean up after error: '.$cleanupException->getMessage().'</warning>');
-                    } catch (\Throwable $ignored) {
-                    }
-                } finally {
-                    if ($repoDirty && $e !== $lastWriteError) {
-                        try {
-                            $flushRepo();
-                        } catch (\Throwable $writeException) {
-                            try {
-                                $this->io->writeError('<warning>Failed to save installed repository state after error: '.$writeException->getMessage().'</warning>');
-                            } catch (\Throwable $ignored) {
-                            }
-                        }
-                    }
-                }
-
-                throw $e;
+                $this->io->writeError('<warning>'.$message.': '.$error->getMessage().'</warning>');
+            } catch (\Throwable $ignored) {
+                // Preserve the original failure if writing the warning fails too.
             }
-
-            $cleanupPromises = [];
-
-            if ($downloadOnly) {
-                return;
-            }
-
-            // do a last write so that we write the repository even if nothing changed
-            // as that can trigger an update of some files like InstalledVersions.php if
-            // running a new composer version
-            if (!$repoWritten || $repoDirty || $needsFinalWrite) {
-                $flushRepo(true);
-            }
-        } finally {
-            unset($this->activeSignalFlushes[$scopeId]);
-            $signalHandler->unregister();
         }
     }
 
@@ -349,7 +310,7 @@ class InstallationManager
      * @phpstan-param array<callable(): ?PromiseInterface<void|null>> $cleanupPromises
      * @phpstan-param callable(): void $flushRepo
      */
-    private function downloadAndExecuteBatch(InstalledRepositoryInterface $repo, array $operations, array &$cleanupPromises, bool $devMode, bool $runScripts, bool $downloadOnly, array $allOperations, bool &$repoDirty, bool &$needsFinalWrite, callable $flushRepo): void
+    private function downloadAndExecuteBatch(InstalledRepositoryInterface $repo, array $operations, array &$cleanupPromises, bool $devMode, bool $runScripts, bool $downloadOnly, array $allOperations, ?bool &$repoDirty, callable $flushRepo): void
     {
         $promises = [];
 
@@ -401,33 +362,37 @@ class InstallationManager
             return;
         }
 
-        // execute operations in batches to make sure every plugin is installed in the
-        // right order and activated before the packages depending on it are installed
+        foreach ($this->getBatches($operations, false) as $batchToExecute) {
+            $this->executeBatch($repo, $batchToExecute, $cleanupPromises, $devMode, $runScripts, $allOperations, $repoDirty, $flushRepo);
+        }
+    }
+
+    /**
+     * Isolate plugins before packages that depend on them. Only download-modifying plugins need a separate download batch.
+     * @param OperationInterface[] $operations
+     * @return list<array<int, OperationInterface>>
+     */
+    private function getBatches(array $operations, bool $forDownloads): array
+    {
         $batches = [];
-        $batch = [];
+        $batchIndex = 0;
         foreach ($operations as $index => $operation) {
             if ($operation instanceof InstallOperation || $operation instanceof UpdateOperation) {
                 $package = $operation instanceof UpdateOperation ? $operation->getTargetPackage() : $operation->getPackage();
-                if ($package->getType() === 'composer-plugin' || $package->getType() === 'composer-installer') {
-                    if (count($batch) > 0) {
-                        $batches[] = $batch;
-                    }
+                $separate = $forDownloads
+                    ? $package->getType() === 'composer-plugin' && ($package->getExtra()['plugin-modifies-downloads'] ?? false) === true
+                    : in_array($package->getType(), ['composer-plugin', 'composer-installer'], true);
+                if ($separate) {
                     $batches[] = [$index => $operation];
-                    $batch = [];
+                    $batchIndex = count($batches);
 
                     continue;
                 }
             }
-            $batch[$index] = $operation;
+            $batches[$batchIndex][$index] = $operation;
         }
 
-        if (count($batch) > 0) {
-            $batches[] = $batch;
-        }
-
-        foreach ($batches as $batchToExecute) {
-            $this->executeBatch($repo, $batchToExecute, $cleanupPromises, $devMode, $runScripts, $allOperations, $repoDirty, $needsFinalWrite, $flushRepo);
-        }
+        return array_values($batches);
     }
 
     /**
@@ -436,10 +401,20 @@ class InstallationManager
      * @phpstan-param array<callable(): ?PromiseInterface<void|null>> $cleanupPromises
      * @phpstan-param callable(): void $flushRepo
      */
-    private function executeBatch(InstalledRepositoryInterface $repo, array $operations, array $cleanupPromises, bool $devMode, bool $runScripts, array $allOperations, bool &$repoDirty, bool &$needsFinalWrite, callable $flushRepo): void
+    private function executeBatch(InstalledRepositoryInterface $repo, array $operations, array $cleanupPromises, bool $devMode, bool $runScripts, array $allOperations, ?bool &$repoDirty, callable $flushRepo): void
     {
         $promises = [];
         $postExecCallbacks = [];
+        $id = spl_object_id($repo);
+        $completed = function () use ($repo, $id, &$repoDirty, $flushRepo): void {
+            $repoDirty = true;
+            if (get_class($repo) !== InstalledFilesystemRepository::class) {
+                self::$checkpoints[$id] = [$repo, 'write'];
+                $flushRepo();
+            } else {
+                self::$checkpoints[$id] = $repo->checkpointWriter();
+            }
+        };
 
         foreach ($operations as $index => $operation) {
             $opType = $operation->getOperationType();
@@ -451,11 +426,11 @@ class InstallationManager
                     $this->io->writeError('  - ' . $operation->show(false));
                 }
                 $packageCountBefore = ($operation instanceof MarkAliasInstalledOperation || $operation instanceof MarkAliasUninstalledOperation)
-                    ? count($repo->getPackages())
+                    ? count($repo)
                     : null;
                 $this->{$opType}($repo, $operation);
-                if ($packageCountBefore !== null && count($repo->getPackages()) !== $packageCountBefore) {
-                    $repoDirty = true;
+                if ($packageCountBefore !== null && count($repo) !== $packageCountBefore) {
+                    $completed();
                 }
 
                 continue;
@@ -473,17 +448,17 @@ class InstallationManager
 
             $installer = $this->getInstaller($package->getType());
 
-            $eventName = [
-                'install' => PackageEvents::PRE_PACKAGE_INSTALL,
-                'update' => PackageEvents::PRE_PACKAGE_UPDATE,
-                'uninstall' => PackageEvents::PRE_PACKAGE_UNINSTALL,
+            [$preEvent, $postEvent] = [
+                'install' => [PackageEvents::PRE_PACKAGE_INSTALL, PackageEvents::POST_PACKAGE_INSTALL],
+                'update' => [PackageEvents::PRE_PACKAGE_UPDATE, PackageEvents::POST_PACKAGE_UPDATE],
+                'uninstall' => [PackageEvents::PRE_PACKAGE_UNINSTALL, PackageEvents::POST_PACKAGE_UNINSTALL],
             ][$opType];
 
             if ($runScripts && $this->eventDispatcher !== null) {
-                if ($repoDirty && (get_class($this->eventDispatcher) !== EventDispatcher::class || $this->eventDispatcher->hasEventListeners(new Event($eventName)))) {
+                if ($repoDirty === true && (get_class($this->eventDispatcher) !== EventDispatcher::class || $this->eventDispatcher->hasEventListeners(new Event($preEvent, [], ['suppress-skip-notice' => true])))) {
                     $flushRepo();
                 }
-                $this->eventDispatcher->dispatchPackageEvent($eventName, $devMode, $repo, $allOperations, $operation);
+                $this->eventDispatcher->dispatchPackageEvent($preEvent, $devMode, $repo, $allOperations, $operation);
             }
 
             $dispatcher = $this->eventDispatcher;
@@ -497,26 +472,18 @@ class InstallationManager
             $promise = $promise->then(function () use ($opType, $repo, $operation) {
                 return $this->{$opType}($repo, $operation);
             })->then($cleanupPromises[$index])
-            ->then(static function () use (&$repoDirty): void {
-                $repoDirty = true;
-            }, static function ($e) use ($opType, $package, $io): void {
+            ->then($completed, static function ($e) use ($opType, $package, $io): void {
                 $io->writeError('    <error>' . ucfirst($opType) .' of '.$package->getPrettyName().' failed</error>');
 
                 throw $e;
             });
 
-            $eventName = [
-                'install' => PackageEvents::POST_PACKAGE_INSTALL,
-                'update' => PackageEvents::POST_PACKAGE_UPDATE,
-                'uninstall' => PackageEvents::POST_PACKAGE_UNINSTALL,
-            ][$opType];
-
             if ($runScripts && $dispatcher !== null) {
-                $postExecCallbacks[] = static function () use ($dispatcher, $eventName, $devMode, $repo, $allOperations, $operation, &$needsFinalWrite): void {
-                    if (get_class($dispatcher) !== EventDispatcher::class || $dispatcher->hasEventListeners(new Event($eventName))) {
-                        $needsFinalWrite = true;
+                $postExecCallbacks[] = static function () use ($dispatcher, $postEvent, $devMode, $repo, $allOperations, $operation, &$repoDirty): void {
+                    if (get_class($dispatcher) !== EventDispatcher::class || $dispatcher->hasEventListeners(new Event($postEvent, [], ['suppress-skip-notice' => true]))) {
+                        $repoDirty = null;
                     }
-                    $dispatcher->dispatchPackageEvent($eventName, $devMode, $repo, $allOperations, $operation);
+                    $dispatcher->dispatchPackageEvent($postEvent, $devMode, $repo, $allOperations, $operation);
                 };
             }
 
@@ -528,9 +495,7 @@ class InstallationManager
             $this->waitOnPromises($promises);
         }
 
-        if ($repoDirty) {
-            $flushRepo();
-        }
+        $flushRepo();
 
         Platform::workaroundFilesystemIssues();
 
@@ -779,25 +744,11 @@ class InstallationManager
      */
     private function runCleanup(array $cleanupPromises): void
     {
-        $promises = [];
-
         $this->loop->abortJobs();
 
-        foreach ($cleanupPromises as $cleanup) {
-            $promises[] = new \React\Promise\Promise(static function ($resolve) use ($cleanup): void {
-                $promise = $cleanup();
-                if (!$promise instanceof PromiseInterface) {
-                    $resolve(null);
-                } else {
-                    $promise->then(static function () use ($resolve): void {
-                        $resolve(null);
-                    });
-                }
-            });
-        }
-
-        if (count($promises) > 0) {
-            $this->loop->wait($promises);
+        if ([] !== $cleanupPromises) {
+            $ready = \React\Promise\resolve(null);
+            $this->loop->wait(array_map([$ready, 'then'], $cleanupPromises));
         }
     }
 }

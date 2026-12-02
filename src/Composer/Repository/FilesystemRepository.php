@@ -44,6 +44,10 @@ class FilesystemRepository extends WritableArrayRepository
     private $devMode = null;
     /** @var ?RepositoryManager */
     private $repositoryManager = null;
+    /** @var array<\Composer\Package\BasePackage>|null */
+    private $beforeRemoval;
+    /** @var int */
+    private $writeGeneration = 0;
 
     /**
      * Initializes filesystem repository.
@@ -124,8 +128,47 @@ class FilesystemRepository extends WritableArrayRepository
         }
     }
 
+    /**
+     * @internal
+     * @return \Closure(bool, InstallationManager): void
+     */
+    public function checkpointWriter(): \Closure
+    {
+        $count = count($this);
+        $generation = $this->writeGeneration;
+        $devPackages = $this->devPackageNames;
+        $repositoryManager = $this->repositoryManager;
+        $beforeRemoval = &$this->beforeRemoval;
+
+        return function (bool $devMode, InstallationManager $manager) use ($count, $generation, $devPackages, $repositoryManager, &$beforeRemoval): void {
+            if ($this->writeGeneration === $generation) {
+                $writer = clone $this;
+                $writer->packages = array_slice($beforeRemoval ?? $this->packages ?? [], 0, $count);
+                $writer->packageMap = null;
+                $writer->devPackageNames = $devPackages;
+                $writer->repositoryManager = $repositoryManager;
+                $writer->write($devMode, $manager);
+                ++$this->writeGeneration;
+            }
+        };
+    }
+
+    private function preservePackages(): void
+    {
+        // Checkpoints share this reference until the first removal or reload.
+        $this->beforeRemoval = $this->packages;
+        unset($this->beforeRemoval);
+    }
+
+    public function removePackage(PackageInterface $package)
+    {
+        $this->preservePackages();
+        parent::removePackage($package);
+    }
+
     public function reload()
     {
+        $this->preservePackages();
         $this->packages = null;
         $this->initialize();
     }
@@ -185,7 +228,7 @@ class FilesystemRepository extends WritableArrayRepository
         $this->file->write($data);
 
         if ($this->dumpVersions) {
-            $versions = $this->generateInstalledVersions($installationManager, $installPaths, $devMode, $repoDir, $devPackageNames);
+            $versions = $this->generateInstalledVersions($devPackageNames, $installPaths, $devMode, $repoDir);
 
             $this->filesystem->filePutContentsIfModified($repoDir.'/installed.php', '<?php return ' . $this->dumpToPhpCode($versions) . ';'."\n");
             $installedVersionsClass = file_get_contents(__DIR__.'/../InstalledVersions.php');
@@ -216,6 +259,7 @@ class FilesystemRepository extends WritableArrayRepository
                 }
             }
         }
+        ++$this->writeGeneration;
     }
 
     /**
@@ -305,12 +349,12 @@ REGEX;
     }
 
     /**
-     * @param array<string, string> $installPaths
      * @param array<string, true>   $devPackages
+     * @param array<string, string> $installPaths
      *
      * @return array{root: array{name: string, pretty_version: string, version: string, reference: string|null, type: string, install_path: string, aliases: string[], dev: bool}, versions: array<string, array{pretty_version?: string, version?: string, reference?: string|null, type?: string, install_path?: string, aliases?: string[], dev_requirement: bool, replaced?: string[], provided?: string[]}>}
      */
-    private function generateInstalledVersions(InstallationManager $installationManager, array $installPaths, bool $devMode, string $repoDir, array $devPackages): array
+    private function generateInstalledVersions(array $devPackages, array $installPaths, bool $devMode, string $repoDir): array
     {
         $packages = $this->getPackages();
         if (null === $this->rootPackage) {
