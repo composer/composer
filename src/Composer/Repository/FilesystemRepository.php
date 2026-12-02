@@ -44,6 +44,10 @@ class FilesystemRepository extends WritableArrayRepository
     private $devMode = null;
     /** @var ?RepositoryManager */
     private $repositoryManager = null;
+    /** @var array<\Composer\Package\BasePackage>|null */
+    private $beforeRemoval;
+    /** @var int */
+    private $writeGeneration = 0;
 
     /**
      * Initializes filesystem repository.
@@ -124,8 +128,47 @@ class FilesystemRepository extends WritableArrayRepository
         }
     }
 
+    /**
+     * @internal
+     * @return \Closure(bool, InstallationManager): void
+     */
+    public function checkpointWriter(): \Closure
+    {
+        $count = count($this);
+        $generation = $this->writeGeneration;
+        $devPackages = $this->devPackageNames;
+        $repositoryManager = $this->repositoryManager;
+        $beforeRemoval = &$this->beforeRemoval;
+
+        return function (bool $devMode, InstallationManager $manager) use ($count, $generation, $devPackages, $repositoryManager, &$beforeRemoval): void {
+            if ($this->writeGeneration === $generation) {
+                $writer = clone $this;
+                $writer->packages = array_slice($beforeRemoval ?? $this->packages ?? [], 0, $count);
+                $writer->packageMap = null;
+                $writer->devPackageNames = $devPackages;
+                $writer->repositoryManager = $repositoryManager;
+                $writer->write($devMode, $manager);
+                ++$this->writeGeneration;
+            }
+        };
+    }
+
+    private function preservePackages(): void
+    {
+        // Checkpoints share this reference until the first removal or reload.
+        $this->beforeRemoval = $this->packages;
+        unset($this->beforeRemoval);
+    }
+
+    public function removePackage(PackageInterface $package)
+    {
+        $this->preservePackages();
+        parent::removePackage($package);
+    }
+
     public function reload()
     {
+        $this->preservePackages();
         $this->packages = null;
         $this->initialize();
     }
@@ -146,8 +189,15 @@ class FilesystemRepository extends WritableArrayRepository
 
         $repoDir = $this->filesystem->normalizePath(realpath($repoDir));
         $installPaths = [];
+        $canonicalPackages = $this->getCanonicalPackages();
+        $devPackageNames = [];
+        foreach ($this->devPackageNames as $devPackageName) {
+            if (is_string($devPackageName)) {
+                $devPackageNames[$devPackageName] = true;
+            }
+        }
 
-        foreach ($this->getCanonicalPackages() as $package) {
+        foreach ($canonicalPackages as $package) {
             $pkgArray = $dumper->dump($package);
             if ($this->repositoryManager !== null) {
                 $pkgArray = $this->repositoryManager->removeRestorableHttpHeaders($package, $pkgArray);
@@ -165,7 +215,7 @@ class FilesystemRepository extends WritableArrayRepository
 
             // only write to the files the names which are really installed, as we receive the full list
             // of dev package names before they get installed during composer install
-            if (in_array($package->getName(), $this->devPackageNames, true)) {
+            if (isset($devPackageNames[$package->getName()])) {
                 $data['dev-package-names'][] = $package->getName();
             }
         }
@@ -178,7 +228,7 @@ class FilesystemRepository extends WritableArrayRepository
         $this->file->write($data);
 
         if ($this->dumpVersions) {
-            $versions = $this->generateInstalledVersions($installationManager, $installPaths, $devMode, $repoDir);
+            $versions = $this->generateInstalledVersions($devPackageNames, $installPaths, $devMode, $repoDir);
 
             $this->filesystem->filePutContentsIfModified($repoDir.'/installed.php', '<?php return ' . $this->dumpToPhpCode($versions) . ';'."\n");
             $installedVersionsClass = file_get_contents(__DIR__.'/../InstalledVersions.php');
@@ -209,6 +259,7 @@ class FilesystemRepository extends WritableArrayRepository
                 }
             }
         }
+        ++$this->writeGeneration;
     }
 
     /**
@@ -298,13 +349,13 @@ REGEX;
     }
 
     /**
+     * @param array<string, true>   $devPackages
      * @param array<string, string> $installPaths
      *
      * @return array{root: array{name: string, pretty_version: string, version: string, reference: string|null, type: string, install_path: string, aliases: string[], dev: bool}, versions: array<string, array{pretty_version?: string, version?: string, reference?: string|null, type?: string, install_path?: string, aliases?: string[], dev_requirement: bool, replaced?: string[], provided?: string[]}>}
      */
-    private function generateInstalledVersions(InstallationManager $installationManager, array $installPaths, bool $devMode, string $repoDir): array
+    private function generateInstalledVersions(array $devPackages, array $installPaths, bool $devMode, string $repoDir): array
     {
-        $devPackages = array_flip($this->devPackageNames);
         $packages = $this->getPackages();
         if (null === $this->rootPackage) {
             throw new \LogicException('It should not be possible to dump packages if no root package is given');
@@ -397,7 +448,7 @@ REGEX;
 
     /**
      * @param array<string, string> $installPaths
-     * @param array<string, int> $devPackages
+     * @param array<string, true> $devPackages
      * @return array{pretty_version: string, version: string, reference: string|null, type: string, install_path: string, aliases: string[], dev_requirement: bool}
      */
     private function dumpInstalledPackage(PackageInterface $package, array $installPaths, string $repoDir, array $devPackages): array
@@ -432,7 +483,7 @@ REGEX;
 
     /**
      * @param array<string, string> $installPaths
-     * @param array<string, int> $devPackages
+     * @param array<string, true> $devPackages
      * @return array{name: string, pretty_version: string, version: string, reference: string|null, type: string, install_path: string, aliases: string[], dev: bool}
      */
     private function dumpRootPackage(RootPackageInterface $package, array $installPaths, bool $devMode, string $repoDir, array $devPackages)

@@ -12,6 +12,8 @@
 
 namespace Composer\Test\Repository;
 
+use Composer\InstalledVersions;
+use Composer\Installer\InstallationManager;
 use Composer\IO\NullIO;
 use Composer\Package\Package;
 use Composer\Package\RootPackageInterface;
@@ -128,6 +130,92 @@ class FilesystemRepositoryTest extends TestCase
         $repository->addPackage(self::getPackage('mypkg2', '1.2.3'));
         $repository->addPackage(self::getPackage('mypkg', '0.1.10'));
         $repository->write(true, $im);
+    }
+
+    /**
+     * @dataProvider provideDevPackageNames
+     * @param list<mixed> $devNames
+     */
+    public function testRepositoryWriteSnapshotsDevPackageNamesOnFirstLoad(array $devNames, bool $dumpVersions): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        $json = new JsonFile($dir.'/installed.json');
+        $savedState = (new \ReflectionClass(InstalledVersions::class))->getStaticProperties();
+        try {
+            $json->write([
+                'packages' => [
+                    ['name' => '123', 'version' => '1.0.0'],
+                    ['name' => 'dev/pkg', 'version' => '1.0.0'],
+                    ['name' => 'prod/pkg', 'version' => '2.0.0'],
+                ],
+                'dev' => true,
+                'dev-package-names' => $devNames,
+            ]);
+            $repo = new FilesystemRepository($json, $dumpVersions, self::getRootPackage());
+            $im = $this->createMock(InstallationManager::class);
+            $im->method('getInstallPath')->willReturnCallback(static function ($package) use ($dir, $repo, $dumpVersions): string {
+                if ($dumpVersions) {
+                    $repo->setDevPackageNames([]);
+                }
+
+                return $dir.'/'.$package->getName();
+            });
+            $repo->write(true, $im);
+
+            $installed = $json->read();
+            self::assertSame(['123', 'dev/pkg', 'prod/pkg'], array_column($installed['packages'], 'name'));
+            self::assertSame(['dev/pkg'], $installed['dev-package-names']);
+            if ($dumpVersions) {
+                $php = require $dir.'/installed.php';
+                self::assertFalse($php['versions']['123']['dev_requirement']);
+                self::assertTrue($php['versions']['dev/pkg']['dev_requirement']);
+                self::assertFalse($php['versions']['prod/pkg']['dev_requirement']);
+            }
+        } finally {
+            foreach ($savedState as $name => $value) {
+                $property = new \ReflectionProperty(InstalledVersions::class, $name);
+                if (\PHP_VERSION_ID < 80100) {
+                    $property->setAccessible(true);
+                }
+                $property->setValue(null, $value);
+            }
+            self::removeTestDirectory($dir);
+        }
+    }
+
+    /** @return array<string, array{list<mixed>, bool}> */
+    public static function provideDevPackageNames(): array
+    {
+        return [
+            'fresh installed.json' => [['dev/pkg'], false],
+            'JSON and PHP share the original string names' => [[null, 123, 'dev/pkg'], true],
+        ];
+    }
+
+    /**
+     * @testWith ["remove"]
+     *           ["reload"]
+     */
+    public function testCheckpointPreservesPackagesAndDevNames(string $mutation): void
+    {
+        $json = new JsonFile($this->initTempComposer().'/installed.json');
+        $repo = new FilesystemRepository($json);
+        $package = new Package('dev/pkg', '1.0.0.0', '1.0');
+        $repo->addPackage($package);
+        $repo->setDevPackageNames(['dev/pkg']);
+        $write = $repo->checkpointWriter();
+        $repo->setDevPackageNames([]);
+        if ($mutation === 'remove') {
+            $repo->removePackage($package);
+        } else {
+            $repo->reload();
+        }
+        $repo->addPackage(new Package('other/pkg', '1.0.0.0', '1.0'));
+        $write(true, $this->createMock(InstallationManager::class));
+
+        $data = $json->read();
+        self::assertSame(['dev/pkg'], array_column($data['packages'], 'name'));
+        self::assertSame(['dev/pkg'], $data['dev-package-names']);
     }
 
     public function testRepositoryWriteRemovesRestorableHttpHeaders(): void
