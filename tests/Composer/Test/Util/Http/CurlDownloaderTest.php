@@ -403,6 +403,50 @@ class CurlDownloaderTest extends TestCase
         self::assertStringContainsString('`acme` forbids access via a personal access token (classic).', $errors[0]->getMessage());
     }
 
+    public function testTokenRefusedForAnOwnerIsLeftOutOfLaterRequestsForThatOwner(): void
+    {
+        $server = $this->createLocalServer();
+        $origin = (string) stream_socket_get_name($server, false);
+        $io = new BufferIO();
+        $io->setAuthentication($origin, 'abc', 'x-oauth-basic');
+        $downloader = $this->createDownloader($io, [$origin]);
+
+        $requests = [];
+        $clients = [];
+        $done = 0;
+        foreach (['acme/public', 'acme/other-public', 'acme/private', 'other/public'] as $i => $repo) {
+            $downloader->download(
+                static function () use (&$done): void {
+                    $done++;
+                },
+                static function (\Throwable $e): void {
+                    throw $e;
+                },
+                $origin,
+                'http://'.$origin.'/api/v3/repos/'.$repo.'/zipball/abc',
+                []
+            );
+
+            // the token only works for the private repository
+            $this->tickUntil($downloader, function () use ($server, &$clients, &$requests, &$done, $i): bool {
+                $this->serveRequests($server, $clients, static function (string $request) use (&$requests): string {
+                    $authenticated = false !== stripos($request, "\r\nAuthorization:");
+                    $private = str_contains($request, '/private/');
+                    $requests[] = explode('/', $request)[5].($authenticated ? ' with token' : '');
+                    if ($authenticated !== $private && str_contains($request, '/acme/')) {
+                        return $private ? "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n" : "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n";
+                    }
+
+                    return "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+                });
+
+                return $done > $i;
+            });
+        }
+
+        self::assertSame(['public with token', 'public', 'other-public', 'private', 'private with token', 'public with token'], $requests);
+    }
+
     public function testRetryWaitsForTheLatestRetryAfterOfItsOrigin(): void
     {
         $io = new BufferIO();

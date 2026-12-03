@@ -75,6 +75,12 @@ class CurlDownloader
      * @var array<string, string>
      */
     private $distrustedHosts = [];
+    /**
+     * Responses in which GitHub refused the token, keyed by origin and repository owner, see getRepositoryOwnerKey()
+     *
+     * @var array<string, Response>
+     */
+    private $refusedTokens = [];
     /** @var IOInterface */
     private $io;
     /** @var Config */
@@ -356,6 +362,11 @@ class CurlDownloader
             curl_setopt($curlHandle, CURLOPT_ENCODING, "gzip");
         }
 
+        // GitHub refused the token for another repository of this owner, so save a request by trying without it first
+        if ($attributes['authRetries'] === 0 && $attributes['retryAuthFailure'] && null !== ($ownerKey = self::getRepositoryOwnerKey($origin, $url))) {
+            $attributes['authFailure'] = $attributes['authFailure'] ?? $this->refusedTokens[$ownerKey] ?? null;
+        }
+
         $authenticated = false;
         if (null === $attributes['authFailure']) {
             $withoutAuth = $options;
@@ -600,6 +611,9 @@ class CurlDownloader
 
                 if ($this->isRetryWithoutAuthNeeded($job, $response)) {
                     $this->io->writeError('Retrying ' . Url::sanitize($job['url']) . ' without authentication as GitHub refused the token', true, IOInterface::DEBUG);
+                    if (null !== ($ownerKey = self::getRepositoryOwnerKey($job['origin'], $job['url']))) {
+                        $this->refusedTokens[$ownerKey] = $response;
+                    }
                     // the token counts as tried so it is not sent again if this fails too, and the connection is fine so retries is left alone
                     $this->restartJob($job, $job['url'], ['authRetries' => 1, 'authFailure' => $response]);
                     continue;
@@ -784,6 +798,18 @@ class CurlDownloader
         return $response->getHeader('x-ratelimit-remaining') !== '0'
             && null === $response->getHeader('retry-after')
             && !Preg::isMatch('{^required\b}i', (string) $response->getHeader('x-github-sso'));
+    }
+
+    /**
+     * @return string|null identifies the owner of the repository a GitHub API URL is about
+     */
+    private static function getRepositoryOwnerKey(string $origin, string $url): ?string
+    {
+        if (Preg::isMatchStrictGroups('{^https?://[^/]+/(?:api/v3/)?repos/([^/]+)/}', $url, $match)) {
+            return $origin.'/'.strtolower($match[1]);
+        }
+
+        return null;
     }
 
     /**
