@@ -12,6 +12,7 @@
 
 namespace Composer\Test\Repository;
 
+use Composer\Autoload\ClassLoader;
 use Composer\IO\NullIO;
 use Composer\Package\Package;
 use Composer\Package\RootPackageInterface;
@@ -273,6 +274,36 @@ class FilesystemRepositoryTest extends TestCase
 
         self::assertTrue($result);
         self::assertSame($vendorDir.'/../', $rawData[count($rawData) - 1]['root']['install_path']);
+    }
+
+    /**
+     * @dataProvider providePrimeInstalledVersionsCases
+     * @param string $prefix
+     * @param string|null $expectedVersion
+     */
+    public function testPrimeInstalledVersionsForVendorDir($prefix, $expectedVersion)
+    {
+        $vendorDir = $this->getUniqueTmpDirectory().'/vendor';
+        mkdir($vendorDir.'/composer', 0777, true);
+        file_put_contents($vendorDir.'/composer/installed.php', $prefix."return array('root' => array('name' => 'acme/root', 'pretty_version' => '1.0.0', 'version' => '1.0.0.0', 'reference' => null, 'type' => 'library', 'install_path' => __DIR__ . '/../../', 'aliases' => array(), 'dev' => true,), 'versions' => array('acme/foo' => array('pretty_version' => '1.2.3', 'version' => '1.2.3.0', 'reference' => null, 'type' => 'library', 'install_path' => __DIR__ . '/../acme/foo', 'aliases' => array(), 'dev_requirement' => false,),),);\n");
+
+        FilesystemRepository::primeInstalledVersionsForVendorDir($vendorDir);
+        $loader = new ClassLoader($vendorDir);
+        $loader->register();
+        $isInstalled = \Composer\InstalledVersions::isInstalled('acme/foo');
+        $version = $isInstalled ? \Composer\InstalledVersions::getPrettyVersion('acme/foo') : null;
+        $loader->unregister();
+
+        $this->assertSame($expectedVersion, $version);
+        $this->assertArrayNotHasKey('installed_php_included', $GLOBALS);
+    }
+
+    public static function providePrimeInstalledVersionsCases()
+    {
+        return array(
+            'valid file is used' => array('<?php ', '1.2.3'),
+            'file with code is not included' => array("<?php \$GLOBALS['installed_php_included'] = true; ", null),
+        );
     }
 
     public function testSafelyLoadInstalledVersions()
