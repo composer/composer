@@ -303,6 +303,20 @@ class CurlDownloaderTest extends TestCase
         }, 'github.com', 'https://api.github.com/repos/acme/sdk/zipball/abc', [], null, ['authFailure' => $this->createResponse(403, [], self::FORBIDDEN_CLASSIC_TOKEN)]);
     }
 
+    public function testRefusedTokenIsForgottenWhenARedirectLeavesTheOrigin(): void
+    {
+        $downloader = $this->createDownloader(null, ['github.com']);
+        $job = $this->createJob(0, 'github.com');
+        $job['attributes']['authFailure'] = $this->createResponse(403, [], self::FORBIDDEN_CLASSIC_TOKEN);
+
+        self::callPrivate($downloader, 'restartJob', $job, 'https://api.github.com/repos/acme/sdk/zipball/abc');
+        self::callPrivate($downloader, 'restartJob', $job, 'https://codeload.github.com/acme/sdk/legacy.zip/abc');
+
+        $jobs = array_values($this->readProperty($downloader, 'jobs'));
+        self::assertSame($job['attributes']['authFailure'], $jobs[0]['attributes']['authFailure']);
+        self::assertNull($jobs[1]['attributes']['authFailure']);
+    }
+
     public function testReasonWhyGitHubRefusedTheTokenIsReportedWhenTheRequestFailsWithoutItToo(): void
     {
         $job = $this->createJob(1, 'github.com');

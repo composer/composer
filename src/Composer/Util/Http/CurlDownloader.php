@@ -972,6 +972,10 @@ class CurlDownloader
 
         $attributes = array_merge($job['attributes'], $attributes);
         $origin = Url::getOrigin($this->config, $url);
+        if ($origin !== $job['origin']) {
+            // another origin did not refuse anything, and gets its own credentials
+            $attributes['authFailure'] = null;
+        }
 
         $this->initDownload($job['resolve'], $job['reject'], $origin, $url, $job['options'], $job['filename'], $attributes);
     }
