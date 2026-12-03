@@ -19,7 +19,6 @@ use Composer\IO\NullIO;
 use Composer\Semver\VersionParser as SemverVersionParser;
 use Composer\Util\Git as GitUtil;
 use Composer\Util\HttpDownloader;
-use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 use Composer\Util\Svn as SvnUtil;
 
@@ -132,31 +131,16 @@ class VersionGuesser
         GitUtil::cleanEnv();
 
         // guessing only reads local data, so a partial clone must not fetch missing objects from its promisor remote
-        $lazyFetch = Platform::getEnv('GIT_NO_LAZY_FETCH');
-        Platform::putEnv('GIT_NO_LAZY_FETCH', '1');
+        $lazyFetch = GitUtil::disableLazyFetch();
         try {
             $result = $this->doGuessGitVersion($packageConfig, $path);
         } catch (\Exception $e) {
-            $this->restoreLazyFetchEnv($lazyFetch);
+            GitUtil::restoreLazyFetch($lazyFetch);
             throw $e;
         }
-        $this->restoreLazyFetchEnv($lazyFetch);
+        GitUtil::restoreLazyFetch($lazyFetch);
 
         return $result;
-    }
-
-    /**
-     * @param string|false $value
-     *
-     * @return void
-     */
-    private function restoreLazyFetchEnv($value)
-    {
-        if ($value === false) {
-            Platform::clearEnv('GIT_NO_LAZY_FETCH');
-        } else {
-            Platform::putEnv('GIT_NO_LAZY_FETCH', $value);
-        }
     }
 
     /**
