@@ -14,6 +14,7 @@ namespace Composer\Test\Util;
 
 use Composer\Config;
 use Composer\IO\IOInterface;
+use Composer\Pcre\Preg;
 use Composer\Util\Filesystem;
 use Composer\Util\Git;
 use Composer\Util\Platform;
@@ -153,15 +154,10 @@ class GitTest extends TestCase
         );
     }
 
-    /**
-     * @param string $protocol
-     *
-     * @return void
-     */
     public function testCleanEnvDisablesRepositoryFsmonitor()
     {
         $process = new ProcessExecutor();
-        if (0 !== $process->execute('git --version', $output) || !preg_match('/^git version (\d+(?:\.\d+)+)/m', $output, $match) || version_compare($match[1], '2.31.0', '<')) {
+        if (0 !== $process->execute('git --version', $output) || !Preg::isMatch('/^git version (\d+(?:\.\d+)+)/m', $output, $match) || version_compare($match[1], '2.31.0', '<')) {
             $this->markTestSkipped('git 2.31+ is required');
         }
 
@@ -171,7 +167,7 @@ class GitTest extends TestCase
         }
         Platform::clearEnv('GIT_CONFIG_COUNT');
 
-        $dir = $this->getUniqueTmpDirectory();
+        $dir = self::getUniqueTmpDirectory();
         $marker = strtr($dir, '\\', '/').'/marker';
         mkdir($dir.'/repo');
         file_put_contents($dir.'/repo/file', 'a');
@@ -201,6 +197,11 @@ class GitTest extends TestCase
         $this->assertFalse($markerExists);
     }
 
+    /**
+     * @param string $protocol
+     *
+     * @return void
+     */
     private function mockConfig($protocol)
     {
         $this->config
