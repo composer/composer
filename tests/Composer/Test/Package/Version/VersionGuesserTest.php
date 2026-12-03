@@ -17,6 +17,7 @@ use Composer\Package\Version\VersionGuesser;
 use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
 use Composer\Util\Git as GitUtil;
+use Composer\Util\Filesystem;
 use Composer\Util\Platform;
 
 class VersionGuesserTest extends TestCase
@@ -46,6 +47,8 @@ class VersionGuesserTest extends TestCase
     public function testHgGuessVersionReturnsData(): void
     {
         $branch = 'default';
+        $dir = self::getUniqueTmpDirectory();
+        mkdir($dir.'/.hg');
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
@@ -53,20 +56,55 @@ class VersionGuesserTest extends TestCase
             ['cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'], 'return' => 128],
             ['cmd' => ['git', 'describe', '--exact-match', '--tags'], 'return' => 128],
             ['cmd' => ['git', 'rev-list', '--no-commit-header', '--format=%H', '-n1', 'HEAD', '--no-show-signature'], 'return' => 128],
-            ['cmd' => ['hg', 'branch'], 'return' => 0, 'stdout' => $branch],
-            ['cmd' => ['hg', 'branches'], 'return' => 0],
+            ['cmd' => ['hg', 'branches'], 'return' => 0, 'callback' => static function (): void {
+                self::assertSame('1', Platform::getEnv('HGRCSKIPREPO'));
+            }],
             ['cmd' => ['hg', 'bookmarks'], 'return' => 0],
         ], true);
 
         $config = new Config;
         $config->merge(['repositories' => ['packagist' => false]]);
         $guesser = new VersionGuesser($config, $process, new VersionParser());
-        $versionArray = $guesser->guessVersion([], 'dummy/path');
+        try {
+            $versionArray = $guesser->guessVersion([], $dir);
+        } finally {
+            (new Filesystem())->removeDirectory($dir);
+        }
 
+        self::assertFalse(Platform::getEnv('HGRCSKIPREPO'));
         self::assertIsArray($versionArray);
         self::assertEquals("dev-".$branch, $versionArray['version']);
         self::assertEquals("dev-".$branch, $versionArray['pretty_version']);
         self::assertEmpty($versionArray['commit']);
+    }
+
+    public function testHgGuessVersionReadsNamedBranchFromParentDirectory(): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        mkdir($dir.'/.hg');
+        mkdir($dir.'/sub');
+        file_put_contents($dir.'/.hg/branch', "1.5\n");
+
+        $process = $this->getProcessExecutorMock();
+        $process->expects([
+            ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.33.0'],
+            ['cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'], 'return' => 128],
+            ['cmd' => ['git', 'describe', '--exact-match', '--tags'], 'return' => 128],
+            ['cmd' => ['git', 'rev-list', '--no-commit-header', '--format=%H', '-n1', 'HEAD', '--no-show-signature'], 'return' => 128],
+        ], true);
+
+        $config = new Config;
+        $config->merge(['repositories' => ['packagist' => false]]);
+        $guesser = new VersionGuesser($config, $process, new VersionParser());
+        try {
+            $versionArray = $guesser->guessVersion([], $dir.'/sub');
+        } finally {
+            (new Filesystem())->removeDirectory($dir);
+        }
+
+        self::assertIsArray($versionArray);
+        self::assertSame('1.5.9999999.9999999-dev', $versionArray['version']);
+        self::assertSame('1.5.x-dev', $versionArray['pretty_version']);
     }
 
     public function testGuessVersionReturnsData(): void
