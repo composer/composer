@@ -16,8 +16,10 @@ use Composer\Config;
 use Composer\Package\Version\VersionGuesser;
 use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
+use Composer\Util\Filesystem;
 use Composer\Util\Git as GitUtil;
 use Composer\Util\Platform;
+use Composer\Util\ProcessExecutor;
 
 class VersionGuesserTest extends TestCase
 {
@@ -415,6 +417,48 @@ class VersionGuesserTest extends TestCase
         self::assertIsArray($versionData);
         self::assertEquals("1.5.x-dev", $versionData['pretty_version']);
         self::assertEquals("1.5.9999999.9999999-dev", $versionData['version']);
+    }
+
+    public function testGuessVersionDoesNotFetchFromPromisorRemote(): void
+    {
+        $process = new ProcessExecutor();
+        $gitVersion = GitUtil::getVersion($process);
+        if ($gitVersion === null || version_compare($gitVersion, '2.45.0', '<')) {
+            self::markTestSkipped('git 2.45+ is required');
+        }
+
+        $lazyFetch = Platform::getEnv('GIT_NO_LAZY_FETCH');
+        Platform::clearEnv('GIT_NO_LAZY_FETCH');
+
+        $dir = self::getUniqueTmpDirectory();
+        try {
+            $base = strtr($dir, '\\', '/');
+            $marker = $base.'/marker';
+            mkdir($dir.'/repo/.git/objects', 0777, true);
+            mkdir($dir.'/repo/.git/refs/heads', 0777, true);
+            file_put_contents($dir.'/repo/.git/HEAD', "ref: refs/heads/main\n");
+            // branch pointing to an object that is missing locally
+            file_put_contents($dir.'/repo/.git/refs/heads/main', str_repeat('1', 40)."\n");
+            file_put_contents(
+                $dir.'/repo/.git/config',
+                "[core]\n\trepositoryformatversion = 1\n".
+                "[extensions]\n\tpartialClone = origin\n".
+                "[remote \"origin\"]\n\turl = ".$base."/missing\n\tpromisor = true\n\tuploadpack = touch ".$marker."\n"
+            );
+
+            $config = new Config;
+            $config->merge(['repositories' => ['packagist' => false]]);
+            $guesser = new VersionGuesser($config, $process, new VersionParser());
+            $guesser->guessVersion([], $dir.'/repo');
+
+            self::assertFileDoesNotExist($marker);
+            self::assertFalse(Platform::getEnv('GIT_NO_LAZY_FETCH'));
+        } finally {
+            if ($lazyFetch !== false) {
+                Platform::putEnv('GIT_NO_LAZY_FETCH', $lazyFetch);
+            }
+            (new Filesystem())->removeDirectory($dir);
+        }
     }
 
     /**
