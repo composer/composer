@@ -20,7 +20,8 @@ reference we use to decide whether a report is a vulnerability or not, see
   behavior and not a vulnerability.
 - Installing or updating dependencies from a repository you do not control
   should not execute code while Composer runs, as long as you do not allow a
-  plugin from it and do not run scripts that call into the installed code.
+  plugin from it, or a plugin depending on packages from it, and do not run
+  scripts that load the installed code.
 - Once a package is installed, its code is trusted. Running your application,
   its autoloader, or anything in `vendor/bin` runs that code.
 
@@ -47,7 +48,7 @@ This means that with plugins or scripts enabled:
 - an untrusted `composer.json`, `composer.lock` or `vendor` directory can
   execute code,
 - an untrusted dependency can execute code as soon as it is installed, if a
-  script calls into it or if it is a plugin that you allow.
+  script loads it, or if it is a plugin that you allow or a dependency of one.
 
 Reports that rely on plugins or scripts being enabled while Composer runs on
 untrusted files are therefore not considered vulnerabilities.
@@ -63,18 +64,26 @@ php composer.phar update --no-plugins --no-scripts
 
 With both flags, Composer should not execute code from the project, its lock
 file, its `vendor` directory, the package metadata or the packages it downloads,
-and it should not write outside of the directories it manages. If you find a way
-around this, please [report it](#reporting-a-vulnerability).
+and it should not write outside of the project directory, the directories its
+configuration points to and Composer's own home and cache directories. If you
+find a way around this, please [report it](#reporting-a-vulnerability).
 
 A few things remain your responsibility:
 
-- **Do not run commands that exist to execute project code.** `composer exec`,
-  `composer run-script` and custom script commands run project code regardless
-  of these flags.
-- **Start without a `vendor` directory when you can.** Composer runs version
-  control tools such as `git` in packages installed from source, and these tools
-  read configuration from the working copy they operate on, which Composer can
-  only partially control. A `vendor` directory or a project checkout that comes
+- **Do not run commands that exist to execute project code.** `composer exec`
+  runs project binaries regardless of these flags, and `composer run-script` and
+  custom script commands have no other purpose than running scripts.
+- **Pass the flags to `create-project` too.** It installs the dependencies of
+  the project it downloads, and runs its plugins and scripts.
+- **Review the project's `config`.** The `config` section of `composer.json` and
+  an `auth.json` file in the project are applied. They can for example set
+  [vendor-dir](../06-config.md#vendor-dir) and [bin-dir](../06-config.md#bin-dir)
+  to locations outside of the project, or disable
+  [secure-http](../06-config.md#secure-http).
+- **Start from a clean checkout without a `vendor` directory when you can.**
+  Composer runs version control tools such as `git` in the project and in
+  packages installed from source, and these tools read configuration from the
+  working copy they operate on, which Composer can only partially control. A `vendor` directory or a project checkout that comes
   from an untrusted origin together with its version control metadata is best
   deleted or cloned again by yourself. Using `--prefer-dist` avoids source
   installs where a dist archive is available.
@@ -94,7 +103,9 @@ A few things remain your responsibility:
   control data fetched while resolving and installing dependencies should not
   let a repository, a package author or someone tampering with the connection
   execute code while Composer runs, read local files, or write outside of the
-  directories Composer manages.
+  directories Composer manages. Protection against tampering assumes the
+  default TLS settings, and a repository is always trusted for the content of
+  the packages it serves.
 - **Credentials.** Authentication data should only be sent to the host it is
   configured for, and should not end up in output or in files that are
   typically committed, such as `composer.lock`.
@@ -108,8 +119,9 @@ A few things remain your responsibility:
 - **Your environment.** Environment variables, the Composer home directory with
   its `config.json` and `auth.json`, globally installed packages, the PHP
   configuration, the tools found in your `PATH` and their own configuration are
-  under your control. So is anyone who can write to these or to the project
-  directory while Composer runs.
+  under your control. Someone who can modify these, or who can modify the
+  project directory while Composer is running, is in a trusted position. This
+  includes other users of the same machine.
 - **Repositories you add.** A repository can serve any package under any name
   unless you restrict it, see
   [repository priorities](repository-priorities.md).
