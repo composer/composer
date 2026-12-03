@@ -136,16 +136,11 @@ class VersionGuesser
         GitUtil::cleanEnv($this->process);
 
         // guessing only reads local data, so a partial clone must not fetch missing objects from its promisor remote
-        $lazyFetch = Platform::getEnv('GIT_NO_LAZY_FETCH');
-        Platform::putEnv('GIT_NO_LAZY_FETCH', '1');
+        $lazyFetch = GitUtil::disableLazyFetch();
         try {
             return $this->doGuessGitVersion($packageConfig, $path);
         } finally {
-            if ($lazyFetch === false) {
-                Platform::clearEnv('GIT_NO_LAZY_FETCH');
-            } else {
-                Platform::putEnv('GIT_NO_LAZY_FETCH', $lazyFetch);
-            }
+            GitUtil::restoreLazyFetch($lazyFetch);
         }
     }
 

@@ -454,9 +454,7 @@ class VersionGuesserTest extends TestCase
             self::assertFileDoesNotExist($marker);
             self::assertFalse(Platform::getEnv('GIT_NO_LAZY_FETCH'));
         } finally {
-            if ($lazyFetch !== false) {
-                Platform::putEnv('GIT_NO_LAZY_FETCH', $lazyFetch);
-            }
+            GitUtil::restoreLazyFetch($lazyFetch);
             (new Filesystem())->removeDirectory($dir);
         }
     }
