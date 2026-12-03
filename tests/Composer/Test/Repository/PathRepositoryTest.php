@@ -137,8 +137,10 @@ class PathRepositoryTest extends TestCase
         // drop the version cached by tests using a mocked process
         $reflProp = new \ReflectionProperty('Composer\Util\Git', 'version');
         $reflProp->setAccessible(true);
+        $cachedVersion = $reflProp->getValue();
         $reflProp->setValue(null, false);
         $gitVersion = GitUtil::getVersion($process);
+        $reflProp->setValue(null, $cachedVersion);
         if ($gitVersion === null || version_compare($gitVersion, '2.45.0', '<')) {
             $this->markTestSkipped('git 2.45+ is required');
         }
@@ -168,9 +170,7 @@ class PathRepositoryTest extends TestCase
 
         $markerExists = file_exists($marker);
         $envAfter = Platform::getEnv('GIT_NO_LAZY_FETCH');
-        if ($lazyFetch !== false) {
-            Platform::putEnv('GIT_NO_LAZY_FETCH', $lazyFetch);
-        }
+        GitUtil::restoreLazyFetch($lazyFetch);
         $fs = new Filesystem();
         $fs->removeDirectory($dir);
 
