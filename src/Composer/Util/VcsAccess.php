@@ -43,7 +43,7 @@ final class VcsAccess
 
     public static function isAllowed(Config $config, string $type): bool
     {
-        $allowed = $config->get('allow-vcs');
+        $allowed = self::getConfigured($config);
 
         // types which are not configured are still allowed for now, see warnIfNotEnabledExplicitly
         return !array_key_exists($type, $allowed) || true === $allowed[$type];
@@ -65,12 +65,22 @@ final class VcsAccess
 
     public static function warnIfNotEnabledExplicitly(IOInterface $io, Config $config, string $type): void
     {
-        if (isset(self::$warned[$type]) || !in_array($type, self::OPT_IN_TYPES, true) || array_key_exists($type, $config->get('allow-vcs'))) {
+        if (isset(self::$warned[$type]) || !in_array($type, self::OPT_IN_TYPES, true) || array_key_exists($type, self::getConfigured($config))) {
             return;
         }
 
         self::$warned[$type] = true;
         $io->writeError('<warning>Using '.$type.' without enabling it is deprecated and will stop working in Composer 2.13. Run "composer config allow-vcs.'.$type.' true" to keep using it, see https://getcomposer.org/doc/06-config.md#allow-vcs</warning>');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function getConfigured(Config $config): array
+    {
+        $allowed = $config->get('allow-vcs');
+
+        return is_array($allowed) ? $allowed : [];
     }
 
     public static function getDisabledMessage(string $type): string
