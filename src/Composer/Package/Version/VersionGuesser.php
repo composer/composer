@@ -19,6 +19,7 @@ use Composer\IO\NullIO;
 use Composer\Semver\VersionParser as SemverVersionParser;
 use Composer\Util\Git as GitUtil;
 use Composer\Util\HttpDownloader;
+use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 use Composer\Util\Svn as SvnUtil;
 
@@ -129,6 +130,36 @@ class VersionGuesser
     private function guessGitVersion(array $packageConfig, $path)
     {
         GitUtil::cleanEnv();
+
+        // guessing only reads local data, so a partial clone must not fetch missing objects from its promisor remote
+        $lazyFetch = Platform::getEnv('GIT_NO_LAZY_FETCH');
+        Platform::putEnv('GIT_NO_LAZY_FETCH', '1');
+        try {
+            $result = $this->doGuessGitVersion($packageConfig, $path);
+        } catch (\Exception $e) {
+        }
+
+        if ($lazyFetch === false) {
+            Platform::clearEnv('GIT_NO_LAZY_FETCH');
+        } else {
+            Platform::putEnv('GIT_NO_LAZY_FETCH', $lazyFetch);
+        }
+
+        if (isset($e)) {
+            throw $e;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param array<string, mixed> $packageConfig
+     * @param string               $path
+     *
+     * @return array{version: string|null, commit: string|null, pretty_version: string|null, feature_version?: string|null, feature_pretty_version?: string|null}
+     */
+    private function doGuessGitVersion(array $packageConfig, $path)
+    {
         $commit = null;
         $version = null;
         $prettyVersion = null;
