@@ -211,9 +211,9 @@ class PathRepository extends ArrayRepository implements ConfigurableRepositoryIn
                 }
             }
 
-            $output = '';
-            $command = GitUtil::buildRevListCommand($this->process, array_merge(['-n1', '--format=%H', 'HEAD'], GitUtil::getNoShowSignatureFlags($this->process)));
             if ($this->gitAllowed && 'auto' === $reference && is_dir($path . DIRECTORY_SEPARATOR . '.git')) {
+                $output = '';
+                $command = GitUtil::buildRevListCommand($this->process, array_merge(['-n1', '--format=%H', 'HEAD'], GitUtil::getNoShowSignatureFlags($this->process)));
                 // reading the local HEAD must not fetch missing objects from a promisor remote
                 $lazyFetch = GitUtil::disableLazyFetch();
                 try {
