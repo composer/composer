@@ -1103,7 +1103,7 @@ class CurlDownloaderTest extends TestCase
         }
 
         foreach ($clients as $i => [$client, $request]) {
-            $request .= (string) fread($client, 8192);
+            $request .= fread($client, 8192);
             $clients[$i][1] = $request;
             if (str_contains($request, "\r\n\r\n")) {
                 fwrite($client, $respond($request));
