@@ -16,6 +16,8 @@ use Composer\Config;
 use Composer\IO\IOInterface;
 use Composer\Util\Filesystem;
 use Composer\Util\Git;
+use Composer\Util\Platform;
+use Composer\Util\ProcessExecutor;
 use Composer\Test\Mock\ProcessExecutorMock;
 use Composer\Test\TestCase;
 
@@ -156,6 +158,49 @@ class GitTest extends TestCase
      *
      * @return void
      */
+    public function testCleanEnvDisablesRepositoryFsmonitor()
+    {
+        $process = new ProcessExecutor();
+        if (0 !== $process->execute('git --version', $output) || !preg_match('/^git version (\d+(?:\.\d+)+)/m', $output, $match) || version_compare($match[1], '2.31.0', '<')) {
+            $this->markTestSkipped('git 2.31+ is required');
+        }
+
+        $envBackup = array();
+        foreach (array('GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_ASKPASS', 'LANGUAGE', 'GIT_DIR', 'GIT_WORK_TREE') as $var) {
+            $envBackup[$var] = Platform::getEnv($var);
+        }
+        Platform::clearEnv('GIT_CONFIG_COUNT');
+
+        $dir = $this->getUniqueTmpDirectory();
+        $marker = strtr($dir, '\\', '/').'/marker';
+        mkdir($dir.'/repo');
+        file_put_contents($dir.'/repo/file', 'a');
+        $init = 0 === $process->execute('git init -q', $output, $dir.'/repo')
+            && 0 === $process->execute('git add file', $output, $dir.'/repo')
+            && 0 === $process->execute('git config core.fsmonitor '.ProcessExecutor::escape('touch '.$marker), $output, $dir.'/repo');
+
+        Git::cleanEnv();
+        Git::cleanEnv();
+        $count = Platform::getEnv('GIT_CONFIG_COUNT');
+        $status = $process->execute('git status --porcelain', $output, $dir.'/repo');
+        $markerExists = file_exists($marker);
+
+        foreach ($envBackup as $var => $value) {
+            if ($value === false) {
+                Platform::clearEnv($var);
+            } else {
+                Platform::putEnv($var, $value);
+            }
+        }
+        $fs = new Filesystem();
+        $fs->removeDirectory($dir);
+
+        $this->assertTrue($init);
+        $this->assertSame('1', $count);
+        $this->assertSame(0, $status);
+        $this->assertFalse($markerExists);
+    }
+
     private function mockConfig($protocol)
     {
         $this->config
