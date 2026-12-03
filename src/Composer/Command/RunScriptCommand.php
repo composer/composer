@@ -107,6 +107,10 @@ EOT
             return $this->listScripts($output);
         }
 
+        if (Platform::isSafeMode()) {
+            throw new \RuntimeException('The run-script command can not be used in safe mode (--safe option or COMPOSER_SAFE_MODE env var) as it executes code from the project.');
+        }
+
         $script = $input->getArgument('script');
         if ($script === null) {
             throw new \RuntimeException('Missing required argument "script"');

@@ -589,6 +589,14 @@ class Platform
         return '_complete' === ($_SERVER['argv'][1] ?? null);
     }
 
+    /**
+     * @return bool Whether Composer runs in safe mode, see the --safe option and COMPOSER_SAFE_MODE
+     */
+    public static function isSafeMode(): bool
+    {
+        return (bool) self::getEnv('COMPOSER_SAFE_MODE');
+    }
+
     public static function workaroundFilesystemIssues(): void
     {
         if (self::isVirtualBoxGuest()) {

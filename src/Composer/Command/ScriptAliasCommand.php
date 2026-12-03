@@ -76,6 +76,10 @@ EOT
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        if (Platform::isSafeMode()) {
+            throw new \RuntimeException('Scripts can not be used in safe mode (--safe option or COMPOSER_SAFE_MODE env var) as it executes code from the project.');
+        }
+
         $composer = $this->requireComposer();
 
         $args = $input->getArguments();

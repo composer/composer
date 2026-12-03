@@ -149,6 +149,7 @@ class Application extends BaseApplication
         ]));
         $reportStatus = !Platform::isInputCompletionProcess() && $io->isProgramStatusEnabled();
         $originalTerminalStatus = Platform::getEnv('COMPOSER_TERMINAL_STATUS');
+        $originalSafeMode = Platform::getEnv('COMPOSER_SAFE_MODE');
         if ($reportStatus) {
             $io->startProgramStatus();
         }
@@ -189,13 +190,24 @@ class Application extends BaseApplication
             if ($signalHandler !== null) {
                 $signalHandler->unregister();
             }
+            if ($originalSafeMode === false) {
+                Platform::clearEnv('COMPOSER_SAFE_MODE');
+            } else {
+                Platform::putEnv('COMPOSER_SAFE_MODE', $originalSafeMode);
+            }
         }
     }
 
     private function doRunComposer(InputInterface $input, OutputInterface $output, ConsoleIO $io): int
     {
-        $this->disablePluginsByDefault = $input->hasParameterOption('--no-plugins');
-        $this->disableScriptsByDefault = $input->hasParameterOption('--no-scripts');
+        // set as env var so that it applies to everything, including nested Composer processes
+        if ($input->hasParameterOption('--safe')) {
+            Platform::putEnv('COMPOSER_SAFE_MODE', '1');
+        }
+        $safeMode = Platform::isSafeMode();
+
+        $this->disablePluginsByDefault = $safeMode || $input->hasParameterOption('--no-plugins');
+        $this->disableScriptsByDefault = $safeMode || $input->hasParameterOption('--no-scripts');
 
         static $stdin = null;
         if (null === $stdin) {
@@ -826,6 +838,7 @@ class Application extends BaseApplication
         $definition->addOption(new InputOption('--profile', null, InputOption::VALUE_NONE, 'Display timing and memory usage information'));
         $definition->addOption(new InputOption('--no-plugins', null, InputOption::VALUE_NONE, 'Whether to disable plugins.'));
         $definition->addOption(new InputOption('--no-scripts', null, InputOption::VALUE_NONE, 'Skips the execution of all scripts defined in composer.json file.'));
+        $definition->addOption(new InputOption('--safe', null, InputOption::VALUE_NONE, 'Safe mode for untrusted projects: disables plugins, scripts and the use of version control systems.'));
         $definition->addOption(new InputOption('--working-dir', '-d', InputOption::VALUE_REQUIRED, 'If specified, use the given directory as working directory.'));
         $definition->addOption(new InputOption('--no-cache', null, InputOption::VALUE_NONE, 'Prevent use of the cache'));
 

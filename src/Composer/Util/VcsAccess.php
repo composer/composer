@@ -43,6 +43,10 @@ final class VcsAccess
 
     public static function isAllowed(Config $config, string $type): bool
     {
+        if (Platform::isSafeMode()) {
+            return false;
+        }
+
         $allowed = self::getConfigured($config);
 
         // types which are not configured are still allowed for now, see warnIfNotEnabledExplicitly
@@ -85,6 +89,10 @@ final class VcsAccess
 
     public static function getDisabledMessage(string $type): string
     {
+        if (Platform::isSafeMode()) {
+            return 'The use of '.$type.' is disabled in safe mode (--safe option or COMPOSER_SAFE_MODE env var).';
+        }
+
         return 'The use of '.$type.' is disabled by the allow-vcs config option, run "composer config allow-vcs.'.$type.' true" to enable it.';
     }
 
