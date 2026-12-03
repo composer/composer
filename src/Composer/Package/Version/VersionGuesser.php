@@ -137,19 +137,26 @@ class VersionGuesser
         try {
             $result = $this->doGuessGitVersion($packageConfig, $path);
         } catch (\Exception $e) {
-        }
-
-        if ($lazyFetch === false) {
-            Platform::clearEnv('GIT_NO_LAZY_FETCH');
-        } else {
-            Platform::putEnv('GIT_NO_LAZY_FETCH', $lazyFetch);
-        }
-
-        if (isset($e)) {
+            $this->restoreLazyFetchEnv($lazyFetch);
             throw $e;
         }
+        $this->restoreLazyFetchEnv($lazyFetch);
 
         return $result;
+    }
+
+    /**
+     * @param string|false $value
+     *
+     * @return void
+     */
+    private function restoreLazyFetchEnv($value)
+    {
+        if ($value === false) {
+            Platform::clearEnv('GIT_NO_LAZY_FETCH');
+        } else {
+            Platform::putEnv('GIT_NO_LAZY_FETCH', $value);
+        }
     }
 
     /**

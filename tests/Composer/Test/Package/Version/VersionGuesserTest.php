@@ -423,7 +423,7 @@ class VersionGuesserTest extends TestCase
         $lazyFetch = Platform::getEnv('GIT_NO_LAZY_FETCH');
         Platform::clearEnv('GIT_NO_LAZY_FETCH');
 
-        $dir = $this->getUniqueTmpDirectory();
+        $dir = self::getUniqueTmpDirectory();
         $base = strtr($dir, '\\', '/');
         $marker = $base.'/marker';
         mkdir($dir.'/repo/.git/objects', 0777, true);
