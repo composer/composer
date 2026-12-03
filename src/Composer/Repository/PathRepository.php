@@ -202,6 +202,9 @@ class PathRepository extends ArrayRepository implements ConfigurableRepositoryIn
                 } catch (\Exception $e) {
                     GitUtil::restoreLazyFetch($lazyFetch);
                     throw $e;
+                } catch (\Throwable $e) {
+                    GitUtil::restoreLazyFetch($lazyFetch);
+                    throw $e;
                 }
                 GitUtil::restoreLazyFetch($lazyFetch);
                 if (0 === $exitCode) {

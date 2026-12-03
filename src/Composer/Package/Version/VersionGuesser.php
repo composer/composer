@@ -137,6 +137,9 @@ class VersionGuesser
         } catch (\Exception $e) {
             GitUtil::restoreLazyFetch($lazyFetch);
             throw $e;
+        } catch (\Throwable $e) {
+            GitUtil::restoreLazyFetch($lazyFetch);
+            throw $e;
         }
         GitUtil::restoreLazyFetch($lazyFetch);
 
