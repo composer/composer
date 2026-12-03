@@ -76,11 +76,17 @@ class CurlDownloader
      */
     private $distrustedHosts = [];
     /**
-     * Responses in which GitHub refused the token, keyed by origin and repository owner, see getRepositoryOwnerKey()
+     * Responses in which GitHub refused the token, keyed by origin and repository owner, see getRepositoryKey()
      *
      * @var array<string, Response>
      */
     private $refusedTokens = [];
+    /**
+     * Repositories which answered a request without the token, keyed by origin, owner and name
+     *
+     * @var array<string, true>
+     */
+    private $publicRepositories = [];
     /** @var IOInterface */
     private $io;
     /** @var Config */
@@ -363,7 +369,7 @@ class CurlDownloader
         }
 
         // GitHub refused the token for another repository of this owner, so save a request by trying without it first
-        if ($attributes['authRetries'] === 0 && $attributes['retryAuthFailure'] && null !== ($ownerKey = self::getRepositoryOwnerKey($origin, $url))) {
+        if ($attributes['authRetries'] === 0 && $attributes['retryAuthFailure'] && null !== ($ownerKey = self::getRepositoryKey($origin, $url, true))) {
             $attributes['authFailure'] = $attributes['authFailure'] ?? $this->refusedTokens[$ownerKey] ?? null;
         }
 
@@ -611,12 +617,16 @@ class CurlDownloader
 
                 if ($this->isRetryWithoutAuthNeeded($job, $response)) {
                     $this->io->writeError('Retrying ' . Url::sanitize($job['url']) . ' without authentication as GitHub refused the token', true, IOInterface::DEBUG);
-                    if (null !== ($ownerKey = self::getRepositoryOwnerKey($job['origin'], $job['url']))) {
+                    if (null !== ($ownerKey = self::getRepositoryKey($job['origin'], $job['url'], true))) {
                         $this->refusedTokens[$ownerKey] = $response;
                     }
                     // the token counts as tried so it is not sent again if this fails too, and the connection is fine so retries is left alone
                     $this->restartJob($job, $job['url'], ['authRetries' => 1, 'authFailure' => $response]);
                     continue;
+                }
+
+                if (null !== $job['attributes']['authFailure'] && $statusCode < 400 && null !== ($repoKey = self::getRepositoryKey($job['origin'], $job['url']))) {
+                    $this->publicRepositories[$repoKey] = true;
                 }
 
                 $result = $this->isAuthenticatedRetryNeeded($job, $response);
@@ -801,12 +811,12 @@ class CurlDownloader
     }
 
     /**
-     * @return string|null identifies the owner of the repository a GitHub API URL is about
+     * @return string|null identifies the repository a GitHub API URL is about, or its owner
      */
-    private static function getRepositoryOwnerKey(string $origin, string $url): ?string
+    private static function getRepositoryKey(string $origin, string $url, bool $ownerOnly = false): ?string
     {
-        if (Preg::isMatchStrictGroups('{^https?://[^/]+/(?:api/v3/)?repos/([^/]+)/}', $url, $match)) {
-            return $origin.'/'.strtolower($match[1]);
+        if (Preg::isMatchStrictGroups('{^https?://[^/]+/(?:api/v3/)?repos/([^/]+)/([^/?]+)}', $url, $match)) {
+            return strtolower($origin.'/'.$match[1].($ownerOnly ? '' : '/'.$match[2]));
         }
 
         return null;
@@ -820,7 +830,10 @@ class CurlDownloader
     {
         // the request failed without credentials too, so report why GitHub refused the token
         if (null !== $job['attributes']['authFailure'] && in_array($response->getStatusCode(), [401, 403, 404], true)) {
-            $response = $job['attributes']['authFailure'];
+            // unless the repository is known to be public, as its 404s are then about the file or ref
+            if ($response->getStatusCode() !== 404 || !isset($this->publicRepositories[self::getRepositoryKey($job['origin'], $job['url']) ?? ''])) {
+                $response = $job['attributes']['authFailure'];
+            }
         }
 
         if (in_array($response->getStatusCode(), [401, 403]) && $job['attributes']['retryAuthFailure']) {

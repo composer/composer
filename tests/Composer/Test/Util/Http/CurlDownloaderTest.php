@@ -447,6 +447,48 @@ class CurlDownloaderTest extends TestCase
         self::assertSame(['public with token', 'public', 'other-public', 'private', 'private with token', 'public with token'], $requests);
     }
 
+    public function testMissingFileInARepositoryKnownToBePublicIsNotReportedAsARefusedToken(): void
+    {
+        $server = $this->createLocalServer();
+        $origin = (string) stream_socket_get_name($server, false);
+        $io = new BufferIO();
+        $io->setAuthentication($origin, 'abc', 'x-oauth-basic');
+        $downloader = $this->createDownloader($io, [$origin]);
+
+        $requests = [];
+        $clients = [];
+        $results = [];
+        foreach (['', '/contents/composer.json?ref=abc'] as $i => $path) {
+            $downloader->download(
+                static function () use (&$results): void {
+                    $results[] = 200;
+                },
+                static function (\Throwable $e) use (&$results): void {
+                    $results[] = $e->getCode();
+                },
+                $origin,
+                'http://'.$origin.'/api/v3/repos/acme/sdk'.$path,
+                []
+            );
+
+            $this->tickUntil($downloader, function () use ($server, &$clients, &$requests, &$results, $i): bool {
+                $this->serveRequests($server, $clients, static function (string $request) use (&$requests): string {
+                    $requests[] = $authenticated = false !== stripos($request, "\r\nAuthorization:");
+                    if ($authenticated) {
+                        return "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n";
+                    }
+
+                    return str_contains($request, '/contents/') ? "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n" : "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+                });
+
+                return count($results) > $i;
+            });
+        }
+
+        self::assertSame([true, false, false], $requests);
+        self::assertSame([200, 404], $results);
+    }
+
     public function testRetryWaitsForTheLatestRetryAfterOfItsOrigin(): void
     {
         $io = new BufferIO();
