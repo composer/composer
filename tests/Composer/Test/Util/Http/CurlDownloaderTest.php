@@ -351,7 +351,7 @@ class CurlDownloaderTest extends TestCase
         $job = $this->createJob(1, 'github.com');
         $job['url'] = 'https://api.github.com/repos/acme/sdk/zipball/abc';
         $job['attributes']['retryAuthFailure'] = true;
-        // the token was already sent again, see https://github.com/composer/composer/issues/12905
+        // the refused attempt counts as an auth retry, so the token is not sent again
         $job['attributes']['authRetries'] = 1;
         $job['attributes']['authFailure'] = $this->createResponse(403, ['content-type: application/json'], self::FORBIDDEN_CLASSIC_TOKEN);
 
@@ -362,6 +362,45 @@ class CurlDownloaderTest extends TestCase
         self::expectException('Composer\Downloader\TransportException');
         self::expectExceptionMessage('`acme` forbids access via a personal access token (classic).');
         self::callPrivate($this->createDownloader($io, ['github.com']), 'isAuthenticatedRetryNeeded', $job, $this->createResponse(404, []));
+    }
+
+    public function testRefusedTokenIsNotSentAgainWhenTheRequestFailsWithoutItToo(): void
+    {
+        $server = $this->createLocalServer();
+        $origin = (string) stream_socket_get_name($server, false);
+        $io = new BufferIO();
+        $io->setAuthentication($origin, 'abc', 'x-oauth-basic');
+        $downloader = $this->createDownloader($io, [$origin]);
+
+        $errors = [];
+        $downloader->download(
+            static function (): void {
+            },
+            static function (\Throwable $e) use (&$errors): void {
+                $errors[] = $e;
+            },
+            $origin,
+            'http://'.$origin.'/api/v3/repos/acme/sdk/zipball/abc',
+            []
+        );
+
+        $authenticated = [];
+        $clients = [];
+        $this->tickUntil($downloader, function () use ($server, &$clients, &$authenticated, &$errors): bool {
+            $this->serveRequests($server, $clients, static function (string $request) use (&$authenticated): string {
+                $authenticated[] = false !== stripos($request, "\r\nAuthorization:");
+                if (end($authenticated)) {
+                    return "HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: ".strlen(self::FORBIDDEN_CLASSIC_TOKEN)."\r\n\r\n".self::FORBIDDEN_CLASSIC_TOKEN;
+                }
+
+                return "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+            });
+
+            return count($errors) > 0;
+        });
+
+        self::assertSame([true, false], $authenticated);
+        self::assertStringContainsString('`acme` forbids access via a personal access token (classic).', $errors[0]->getMessage());
     }
 
     public function testRetryWaitsForTheLatestRetryAfterOfItsOrigin(): void
@@ -961,6 +1000,31 @@ class CurlDownloaderTest extends TestCase
         $this->sockets[] = $client;
 
         return $client;
+    }
+
+    /**
+     * Answers the requests which were received in full, and closes their connection
+     *
+     * @param resource                         $server
+     * @param array<int, array{resource, string}> $clients connections still sending their request
+     * @param callable(string): string         $respond
+     */
+    private function serveRequests($server, array &$clients, callable $respond): void
+    {
+        while (null !== ($client = $this->acceptClient($server))) {
+            stream_set_blocking($client, false);
+            $clients[] = [$client, ''];
+        }
+
+        foreach ($clients as $i => [$client, $request]) {
+            $request .= (string) fread($client, 8192);
+            $clients[$i][1] = $request;
+            if (str_contains($request, "\r\n\r\n")) {
+                fwrite($client, $respond($request));
+                fclose($client);
+                unset($clients[$i]);
+            }
+        }
     }
 
     /**

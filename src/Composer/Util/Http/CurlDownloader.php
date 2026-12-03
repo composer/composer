@@ -400,7 +400,7 @@ class CurlDownloader
 
         $usingProxy = $proxy->getStatus(' using proxy (%s)');
         $ifModified = false !== stripos(implode(',', $options['http']['header']), 'if-modified-since:') ? ' if modified' : '';
-        if ($attributes['redirects'] === 0 && $attributes['retries'] === 0) {
+        if ($attributes['redirects'] === 0 && $attributes['retries'] === 0 && $attributes['authRetries'] === 0) {
             $this->io->writeError('Downloading ' . Url::sanitize($url) . $usingProxy . $ifModified, true, IOInterface::DEBUG);
         }
 
@@ -599,8 +599,9 @@ class CurlDownloader
                 }
 
                 if ($this->isRetryWithoutAuthNeeded($job, $response)) {
-                    $this->io->writeError('Retrying ('.($job['attributes']['retries'] + 1).') ' . Url::sanitize($job['url']) . ' without authentication as GitHub refused the token', true, IOInterface::DEBUG);
-                    $this->restartJob($job, $job['url'], ['retries' => $job['attributes']['retries'] + 1, 'authFailure' => $response]);
+                    $this->io->writeError('Retrying ' . Url::sanitize($job['url']) . ' without authentication as GitHub refused the token', true, IOInterface::DEBUG);
+                    // the token counts as tried so it is not sent again if this fails too, and the connection is fine so retries is left alone
+                    $this->restartJob($job, $job['url'], ['authRetries' => 1, 'authFailure' => $response]);
                     continue;
                 }
 
