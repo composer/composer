@@ -217,7 +217,6 @@ class FilesystemRepository extends WritableArrayRepository
      */
     public static function primeInstalledVersionsForVendorDir($vendorDir)
     {
-        $vendorDir = strtr($vendorDir, '\\', '/');
         if (!is_file($vendorDir.'/composer/installed.php')) {
             return;
         }

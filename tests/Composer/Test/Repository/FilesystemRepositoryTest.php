@@ -283,7 +283,8 @@ class FilesystemRepositoryTest extends TestCase
      */
     public function testPrimeInstalledVersionsForVendorDir($prefix, $expectedVersion)
     {
-        $vendorDir = self::getUniqueTmpDirectory().'/vendor';
+        // backslash in the path so a cache key that does not match the loader's vendor dir as-is fails on all platforms
+        $vendorDir = self::getUniqueTmpDirectory().'/a\\b/vendor';
         mkdir($vendorDir.'/composer', 0777, true);
         file_put_contents($vendorDir.'/composer/installed.php', $prefix."return array('root' => array('name' => 'acme/root', 'pretty_version' => '1.0.0', 'version' => '1.0.0.0', 'reference' => null, 'type' => 'library', 'install_path' => __DIR__ . '/../../', 'aliases' => array(), 'dev' => true,), 'versions' => array('acme/foo' => array('pretty_version' => '1.2.3', 'version' => '1.2.3.0', 'reference' => null, 'type' => 'library', 'install_path' => __DIR__ . '/../acme/foo', 'aliases' => array(), 'dev_requirement' => false,),),);\n");
 
