@@ -298,6 +298,21 @@ class FilesystemRepositoryTest extends TestCase
         }
     }
 
+    public function testSafelyLoadInstalledVersionsAcceptsVarExportFormat(): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        $data = ['root' => ['name' => 'acme/root', 'aliases' => [], 'reference' => null], 'versions' => ['acme/foo' => ['pretty_version' => '1.2.3', 'dev_requirement' => false]]];
+        file_put_contents($dir.'/installed.php', '<?php return '.var_export($data, true).';'."\n");
+
+        $result = FilesystemRepository::safelyLoadInstalledVersions($dir.'/installed.php');
+        $rawData = \Composer\InstalledVersions::getAllRawData();
+        $fs = new Filesystem();
+        $fs->removeDirectory($dir);
+
+        self::assertTrue($result);
+        self::assertSame($data, $rawData[count($rawData) - 1]);
+    }
+
     /**
      * @return iterable<string, array{string, string|null}>
      */
