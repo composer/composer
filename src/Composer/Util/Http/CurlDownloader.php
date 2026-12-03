@@ -779,7 +779,9 @@ class CurlDownloader
         }
 
         // a rate limit or a missing SSO authorization is reported by AuthHelper::promptAuthIfNeeded()
+        // secondary rate limits come with a Retry-After and quota left, the token is not their cause either
         return $response->getHeader('x-ratelimit-remaining') !== '0'
+            && null === $response->getHeader('retry-after')
             && !Preg::isMatch('{^required\b}i', (string) $response->getHeader('x-github-sso'));
     }
 

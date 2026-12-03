@@ -274,6 +274,7 @@ class CurlDownloaderTest extends TestCase
     public static function provideGitHubRefusalsWhichNeedTheToken(): iterable
     {
         yield 'rate limit' => [['X-RateLimit-Remaining: 0']];
+        yield 'secondary rate limit' => [['X-RateLimit-Remaining: 4987', 'Retry-After: 60']];
         yield 'SSO' => [['X-GitHub-SSO: required; url=https://github.com/orgs/acme/sso?authorization_request=abc']];
     }
 
