@@ -150,10 +150,15 @@ class AuthHelper
                 }
             }
 
-            if (!$gitHubUtil->authorizeOAuth($origin)
-                && (!$this->io->isInteractive() || !$gitHubUtil->authorizeOAuthInteractively($origin, $message))
-            ) {
-                throw new TransportException('Could not authenticate against '.$origin, 401);
+            if (!$gitHubUtil->authorizeOAuth($origin)) {
+                // the message is displayed only when prompting for a token
+                if (!$this->io->isInteractive()) {
+                    throw new TransportException('Could not authenticate against '.$origin.': '.trim($message), 401);
+                }
+
+                if (!$gitHubUtil->authorizeOAuthInteractively($origin, $message)) {
+                    throw new TransportException('Could not authenticate against '.$origin, 401);
+                }
             }
         } elseif (in_array($origin, $this->config->get('gitlab-domains'), true)) {
             $message = "\n".'Could not fetch '.Url::sanitize($url).', enter your ' . $origin . ' credentials ' .($statusCode === 401 ? 'to access private repos' : 'to go over the API rate limit');

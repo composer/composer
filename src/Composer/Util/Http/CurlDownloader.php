@@ -27,9 +27,9 @@ use React\Promise\Promise;
  * @internal
  * @author Jordi Boggiano <j.boggiano@seld.be>
  * @author Nicolas Grekas <p@tchwork.com>
- * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null}
+ * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null, authFailure: Response|null}
  * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null}
- * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6}
+ * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6, authFailure?: Response|null}
  * @phpstan-type DelayedJob array{job: Job, url: non-empty-string, attributes: RetryAttributes, at: float}
  */
 class CurlDownloader
@@ -196,7 +196,7 @@ class CurlDownloader
     /**
      * @param mixed[]  $options
      *
-     * @param array{retryAuthFailure?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null} $attributes
+     * @param array{retryAuthFailure?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null, authFailure?: Response|null} $attributes
      * @param non-empty-string $url
      *
      * @return int internal job id
@@ -210,6 +210,8 @@ class CurlDownloader
             'authRetries' => 0,
             'storeAuth' => false,
             'ipResolve' => null,
+            // the response which refused the credentials, when the request is retried without credentials
+            'authFailure' => null,
         ], $attributes);
 
         if ($attributes['ipResolve'] === null && Platform::getEnv('COMPOSER_IPRESOLVE') === '4') {
@@ -354,7 +356,9 @@ class CurlDownloader
             curl_setopt($curlHandle, CURLOPT_ENCODING, "gzip");
         }
 
-        $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+        if (null === $attributes['authFailure']) {
+            $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+        }
         $options = StreamContextFactory::initOptions($url, $options, true);
 
         foreach (self::$options as $type => $curlOptions) {
@@ -590,9 +594,15 @@ class CurlDownloader
                     $warningsOutput = ResponseWarnings::output($this->io, $job['origin'], json_decode($response->getBody(), true));
                 }
 
+                if ($this->isRetryWithoutAuthNeeded($job, $response)) {
+                    $this->io->writeError('Retrying ('.($job['attributes']['retries'] + 1).') ' . Url::sanitize($job['url']) . ' without authentication as GitHub refused the token', true, IOInterface::DEBUG);
+                    $this->restartJob($job, $job['url'], ['retries' => $job['attributes']['retries'] + 1, 'authFailure' => $response]);
+                    continue;
+                }
+
                 $result = $this->isAuthenticatedRetryNeeded($job, $response);
                 if ($result['retry']) {
-                    $this->restartJob($job, $job['url'], ['storeAuth' => $result['storeAuth'], 'retries' => $job['attributes']['retries'] + 1, 'authRetries' => $job['attributes']['authRetries'] + 1]);
+                    $this->restartJob($job, $job['url'], ['storeAuth' => $result['storeAuth'], 'retries' => $job['attributes']['retries'] + 1, 'authRetries' => $job['attributes']['authRetries'] + 1, 'authFailure' => null]);
                     continue;
                 }
 
@@ -746,11 +756,40 @@ class CurlDownloader
     }
 
     /**
+     * GitHub can refuse a token for a public repository, for example when its organization forbids classic tokens,
+     * see https://github.com/composer/composer/issues/12915
+     *
+     * @param Job $job
+     */
+    private function isRetryWithoutAuthNeeded(array $job, Response $response): bool
+    {
+        if (
+            $response->getStatusCode() !== 403
+            || !$job['attributes']['retryAuthFailure']
+            || $job['attributes']['authRetries'] !== 0
+            || null !== $job['attributes']['authFailure']
+            || !in_array($job['origin'], $this->config->get('github-domains'), true)
+            || !$this->io->hasAuthentication($job['origin'])
+        ) {
+            return false;
+        }
+
+        // a rate limit or a missing SSO authorization is reported by AuthHelper::promptAuthIfNeeded()
+        return $response->getHeader('x-ratelimit-remaining') !== '0'
+            && !Preg::isMatch('{^required\b}i', (string) $response->getHeader('x-github-sso'));
+    }
+
+    /**
      * @param  Job                                          $job
      * @return array{retry: bool, storeAuth: 'prompt'|bool}
      */
     private function isAuthenticatedRetryNeeded(array $job, Response $response): array
     {
+        // the request failed without credentials too, so report why GitHub refused the token
+        if (null !== $job['attributes']['authFailure'] && in_array($response->getStatusCode(), [401, 403, 404], true)) {
+            $response = $job['attributes']['authFailure'];
+        }
+
         if (in_array($response->getStatusCode(), [401, 403]) && $job['attributes']['retryAuthFailure']) {
             $result = $this->authHelper->promptAuthIfNeeded($job['url'], $job['origin'], $response->getStatusCode(), $response->getStatusMessage(), $response->getHeaders(), $job['attributes']['authRetries'], $response->getBody());
 
@@ -923,7 +962,7 @@ class CurlDownloader
      * @param  Job    $job
      * @param non-empty-string $url
      *
-     * @param  array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries?: int<1, max>, authRetries?: int<1, max>, ipResolve?: 4|6} $attributes
+     * @param  array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries?: int<1, max>, authRetries?: int<1, max>, ipResolve?: 4|6, authFailure?: Response|null} $attributes
      */
     private function restartJob(array $job, string $url, array $attributes = []): void
     {
