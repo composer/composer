@@ -316,7 +316,8 @@ class VersionGuesser
     {
         $dir = realpath($path);
         while (false !== $dir) {
-            if (is_dir($dir.'/.hg')) {
+            // silenced as parent directories may be outside of open_basedir
+            if (@is_dir($dir.'/.hg')) {
                 // the file only exists once a branch was set explicitly
                 $branch = is_file($dir.'/.hg/branch') ? trim((string) file_get_contents($dir.'/.hg/branch')) : '';
 
