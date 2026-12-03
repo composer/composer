@@ -1422,7 +1422,7 @@ directory other than `vendor`.
 
 ### COMPOSER_SAFE_MODE
 
-If set to 1, Composer runs in safe mode, which is the same as passing the
+If set to 1 (or any value other than 0 or an empty string), Composer runs in safe mode, which is the same as passing the
 `--safe` option to every command. Use it when running Composer on a project you
 do not trust. In safe mode:
 
@@ -1436,6 +1436,8 @@ do not trust. In safe mode:
   removed, and the root package version is not guessed from the project's
   repository. Set [COMPOSER_ROOT_VERSION](#composer_root_version) if you need
   to define it.
+- The [vendor-dir](06-config.md#vendor-dir) and [bin-dir](06-config.md#bin-dir)
+  config options must point inside the project directory.
 
 The variable is inherited by nested Composer processes.
 

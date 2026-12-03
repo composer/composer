@@ -358,6 +358,14 @@ class Factory
 
         $vendorDir = $config->get('vendor-dir');
 
+        if (Platform::isSafeMode()) {
+            foreach (['vendor-dir', 'bin-dir'] as $key) {
+                if (!self::isInsideDirectory($config->get($key), $cwd)) {
+                    throw new \RuntimeException('The '.$key.' config option points outside of the project directory ('.$config->get($key).'), which is not allowed in safe mode.');
+                }
+            }
+        }
+
         // initialize composer
         $composer = $fullLoad ? new Composer() : new PartialComposer();
         $composer->setConfig($config);
@@ -473,6 +481,36 @@ class Factory
         }
 
         return $composer;
+    }
+
+    /**
+     * Checks where a possibly not yet existing path is located once symlinks are resolved
+     */
+    private static function isInsideDirectory(string $path, string $directory): bool
+    {
+        $fs = new Filesystem();
+        $path = $fs->normalizePath($path);
+        $directory = realpath($directory);
+        if (false === $directory) {
+            return false;
+        }
+
+        $suffix = '';
+        while (!file_exists($path) && !is_link($path)) {
+            $parent = dirname($path);
+            if ($parent === $path) {
+                return false;
+            }
+            $suffix = '/'.basename($path).$suffix;
+            $path = $parent;
+        }
+
+        $path = realpath($path);
+        if (false === $path) {
+            return false;
+        }
+
+        return str_starts_with($fs->normalizePath($path.$suffix).'/', rtrim($fs->normalizePath($directory), '/').'/');
     }
 
     /**

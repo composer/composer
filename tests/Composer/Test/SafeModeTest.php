@@ -88,6 +88,41 @@ class SafeModeTest extends TestCase
         yield 'exec' => [['command' => 'exec', 'binary' => 'custom'], 'The exec command can not be used in safe mode'];
     }
 
+    /**
+     * @dataProvider provideOutsideDirectories
+     * @param array<string, string> $config
+     */
+    public function testDirectoriesOutsideOfTheProjectAreRefused(array $config, string $expectedMessage): void
+    {
+        $dir = $this->initTempComposer(['config' => $config]);
+        if (isset($config['vendor-dir']) && 'link' === $config['vendor-dir']) {
+            if (Platform::isWindows()) {
+                self::markTestSkipped('Symlinks can not be created reliably on Windows');
+            }
+            symlink(dirname($dir), $dir.'/link');
+        }
+        Platform::putEnv('COMPOSER_SAFE_MODE', '1');
+
+        self::expectException(\RuntimeException::class);
+        self::expectExceptionMessage($expectedMessage);
+        Factory::create(new NullIO(), $dir.'/composer.json');
+    }
+
+    public static function provideOutsideDirectories(): \Generator
+    {
+        yield 'vendor-dir' => [['vendor-dir' => '../outside'], 'The vendor-dir config option points outside of the project directory'];
+        yield 'bin-dir' => [['bin-dir' => '../outside/bin'], 'The bin-dir config option points outside of the project directory'];
+        yield 'symlinked vendor-dir' => [['vendor-dir' => 'link'], 'The vendor-dir config option points outside of the project directory'];
+    }
+
+    public function testDirectoriesInsideOfTheProjectAreAllowed(): void
+    {
+        $dir = $this->initTempComposer(['config' => ['vendor-dir' => 'deps', 'bin-dir' => 'tools/bin']]);
+        Platform::putEnv('COMPOSER_SAFE_MODE', '1');
+
+        self::assertStringEndsWith('/deps', strtr(Factory::create(new NullIO(), $dir.'/composer.json')->getConfig()->get('vendor-dir'), '\\', '/'));
+    }
+
     public function testFactoryDisablesPluginsAndScripts(): void
     {
         $this->initTempComposer(['scripts' => ['custom' => 'touch script-ran']]);
