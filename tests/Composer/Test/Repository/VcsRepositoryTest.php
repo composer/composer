@@ -151,6 +151,28 @@ class VcsRepositoryTest extends TestCase
         $fs->removeDirectory(self::$gitRepo);
     }
 
+    public function testDisabledVcsIsNotDetected(): void
+    {
+        $config = new Config();
+        $config->merge(['config' => ['home' => self::$composerHome, 'allow-vcs' => ['git' => false]]]);
+
+        $repo = new VcsRepository(['url' => self::$gitRepo, 'type' => 'vcs'], new NullIO, $config, $this->getHttpDownloaderMock());
+
+        self::assertNull($repo->getDriver());
+    }
+
+    public function testDisabledVcsCanNotBeUsedExplicitly(): void
+    {
+        $config = new Config();
+        $config->merge(['config' => ['home' => self::$composerHome, 'allow-vcs' => ['git' => false]]]);
+
+        $repo = new VcsRepository(['url' => self::$gitRepo, 'type' => 'git'], new NullIO, $config, $this->getHttpDownloaderMock());
+
+        self::expectException(\RuntimeException::class);
+        self::expectExceptionMessage('The use of git is disabled by the allow-vcs config option');
+        $repo->getDriver();
+    }
+
     public function testLoadVersions(): void
     {
         $expected = [

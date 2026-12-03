@@ -83,6 +83,16 @@ class ConfigCommandTest extends TestCase
             ['setting-key' => 'random-prop', '--unset' => true],
             [],
         ];
+        yield 'set allow-vcs' => [
+            [],
+            ['setting-key' => 'allow-vcs.hg', 'setting-value' => ['true']],
+            ['config' => ['allow-vcs' => ['hg' => true]]],
+        ];
+        yield 'unset allow-vcs' => [
+            ['config' => ['allow-vcs' => ['hg' => true, 'git' => false]]],
+            ['setting-key' => 'allow-vcs.hg', '--unset' => true],
+            ['config' => ['allow-vcs' => ['git' => false]]],
+        ];
         yield 'set preferred-install' => [
             [],
             ['setting-key' => 'preferred-install.foo/*', 'setting-value' => ['source']],

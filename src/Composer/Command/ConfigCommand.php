@@ -823,6 +823,30 @@ EOT
             return 0;
         }
 
+        // handle allow-vcs config setting elements true or false
+        if (Preg::isMatch('{^allow-vcs\.(.+)}', $settingKey, $matches)) {
+            if (!in_array($matches[1], ['git', 'hg', 'svn', 'fossil', 'perforce'], true)) {
+                throw new \RuntimeException(sprintf('"%s" is not a known version control system, use one of git, hg, svn, fossil or perforce', $matches[1]));
+            }
+
+            if ($input->getOption('unset')) {
+                $this->configSource->removeConfigSetting($settingKey);
+
+                return 0;
+            }
+
+            if (true !== $booleanValidator($values[0])) {
+                throw new \RuntimeException(sprintf(
+                    '"%s" is an invalid value',
+                    $values[0]
+                ));
+            }
+
+            $this->configSource->addConfigSetting($settingKey, $booleanNormalizer($values[0]));
+
+            return 0;
+        }
+
         // handle properties
         $uniqueProps = [
             'name' => ['is_string', static function ($val) {
