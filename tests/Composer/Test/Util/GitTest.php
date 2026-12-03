@@ -401,6 +401,12 @@ class GitTest extends TestCase
         }
         $previousVersion = $refl->getValue();
         $refl->setValue(null, false);
+        $version = Git::getVersion($process);
+        if ($version === null || version_compare($version, '2.31.0', '<')) {
+            $refl->setValue(null, $previousVersion);
+            self::markTestSkipped('git 2.31+ is required');
+        }
+
         $envBackup = [];
         foreach (['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_TERMINAL_PROMPT', 'GIT_ASKPASS', 'LANGUAGE', 'GIT_DIR', 'GIT_WORK_TREE'] as $var) {
             $envBackup[$var] = Platform::getEnv($var);
@@ -409,11 +415,6 @@ class GitTest extends TestCase
 
         $dir = self::getUniqueTmpDirectory();
         try {
-            $version = Git::getVersion($process);
-            if ($version === null || version_compare($version, '2.31.0', '<')) {
-                self::markTestSkipped('git 2.31+ is required');
-            }
-
             $marker = strtr($dir, '\\', '/').'/marker';
             mkdir($dir.'/repo');
             file_put_contents($dir.'/repo/file', 'a');
