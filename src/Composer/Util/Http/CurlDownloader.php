@@ -28,7 +28,7 @@ use React\Promise\Promise;
  * @author Jordi Boggiano <j.boggiano@seld.be>
  * @author Nicolas Grekas <p@tchwork.com>
  * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null, authFailure: Response|null}
- * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null}
+ * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null, authenticated: bool}
  * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6, authFailure?: Response|null}
  * @phpstan-type DelayedJob array{job: Job, url: non-empty-string, attributes: RetryAttributes, at: float}
  */
@@ -356,8 +356,11 @@ class CurlDownloader
             curl_setopt($curlHandle, CURLOPT_ENCODING, "gzip");
         }
 
+        $authenticated = false;
         if (null === $attributes['authFailure']) {
+            $withoutAuth = $options;
             $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+            $authenticated = $options !== $withoutAuth;
         }
         $options = StreamContextFactory::initOptions($url, $options, true);
 
@@ -392,6 +395,7 @@ class CurlDownloader
             'primaryIp' => '',
             'preRequestError' => null,
             'hostKey' => $hostKey,
+            'authenticated' => $authenticated,
         ];
 
         $usingProxy = $proxy->getStatus(' using proxy (%s)');
@@ -769,7 +773,7 @@ class CurlDownloader
             || $job['attributes']['authRetries'] !== 0
             || null !== $job['attributes']['authFailure']
             || !in_array($job['origin'], $this->config->get('github-domains'), true)
-            || !$this->io->hasAuthentication($job['origin'])
+            || !$job['authenticated']
         ) {
             return false;
         }

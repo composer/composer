@@ -249,6 +249,7 @@ class CurlDownloaderTest extends TestCase
     {
         $job = $this->createJob(0, 'github.com');
         $job['attributes']['retryAuthFailure'] = true;
+        $job['authenticated'] = true;
         $response = $this->createResponse(403, ['content-type: application/json'], self::FORBIDDEN_CLASSIC_TOKEN);
 
         self::assertTrue(self::callPrivate($this->createDownloader($this->createAuthenticatedIO(), ['github.com']), 'isRetryWithoutAuthNeeded', $job, $response));
@@ -262,6 +263,7 @@ class CurlDownloaderTest extends TestCase
     {
         $job = $this->createJob(0, 'github.com');
         $job['attributes']['retryAuthFailure'] = true;
+        $job['authenticated'] = true;
 
         self::assertFalse(self::callPrivate($this->createDownloader($this->createAuthenticatedIO(), ['github.com']), 'isRetryWithoutAuthNeeded', $job, $this->createResponse(403, $headers)));
     }
@@ -287,8 +289,34 @@ class CurlDownloaderTest extends TestCase
 
         $job = $this->createJob(2, 'github.com');
         $job['attributes']['retryAuthFailure'] = true;
+        $job['authenticated'] = true;
         $job['attributes']['authRetries'] = 1;
         self::assertFalse(self::callPrivate($downloader, 'isRetryWithoutAuthNeeded', $job, $response));
+    }
+
+    public function testRequestWhichCarriedNoCredentialsIsNotRetriedWithoutThem(): void
+    {
+        $downloader = $this->createDownloader($this->createAuthenticatedIO(), ['github.com']);
+        $authHelper = $this->getMockBuilder(AuthHelper::class)->disableOriginalConstructor()->getMock();
+        // a GitHub token is only sent to the API
+        $authHelper->method('addAuthenticationOptions')->willReturnCallback(static function (array $options, string $origin, string $url): array {
+            if (str_starts_with($url, 'https://api.github.com/')) {
+                $options['http']['header'][] = 'Authorization: token abc';
+            }
+
+            return $options;
+        });
+        $this->writeProperty($downloader, 'authHelper', $authHelper);
+
+        $noop = static function (): void {
+        };
+        self::callPrivate($downloader, 'initDownload', $noop, $noop, 'github.com', 'https://api.github.com/repos/acme/sdk/zipball/abc', []);
+        self::callPrivate($downloader, 'initDownload', $noop, $noop, 'github.com', 'https://github.com/acme/sdk/archive/abc.zip', []);
+
+        $response = $this->createResponse(403, [], self::FORBIDDEN_CLASSIC_TOKEN);
+        $jobs = array_values($this->readProperty($downloader, 'jobs'));
+        self::assertTrue(self::callPrivate($downloader, 'isRetryWithoutAuthNeeded', $jobs[0], $response));
+        self::assertFalse(self::callPrivate($downloader, 'isRetryWithoutAuthNeeded', $jobs[1], $response));
     }
 
     public function testRequestRetriedWithoutTheTokenIsSentWithoutCredentials(): void
@@ -766,6 +794,7 @@ class CurlDownloaderTest extends TestCase
             'options' => [],
             'filename' => null,
             'curlHandle' => curl_init(),
+            'authenticated' => false,
             'resolve' => static function (): void {
             },
             'reject' => static function (): void {
