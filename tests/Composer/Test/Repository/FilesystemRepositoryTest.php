@@ -283,7 +283,7 @@ class FilesystemRepositoryTest extends TestCase
      */
     public function testPrimeInstalledVersionsForVendorDir($prefix, $expectedVersion)
     {
-        $vendorDir = $this->getUniqueTmpDirectory().'/vendor';
+        $vendorDir = self::getUniqueTmpDirectory().'/vendor';
         mkdir($vendorDir.'/composer', 0777, true);
         file_put_contents($vendorDir.'/composer/installed.php', $prefix."return array('root' => array('name' => 'acme/root', 'pretty_version' => '1.0.0', 'version' => '1.0.0.0', 'reference' => null, 'type' => 'library', 'install_path' => __DIR__ . '/../../', 'aliases' => array(), 'dev' => true,), 'versions' => array('acme/foo' => array('pretty_version' => '1.2.3', 'version' => '1.2.3.0', 'reference' => null, 'type' => 'library', 'install_path' => __DIR__ . '/../acme/foo', 'aliases' => array(), 'dev_requirement' => false,),),);\n");
 
@@ -298,6 +298,24 @@ class FilesystemRepositoryTest extends TestCase
         $this->assertArrayNotHasKey('installed_php_included', $GLOBALS);
     }
 
+    public function testSafelyLoadInstalledVersionsAcceptsVarExportFormat()
+    {
+        $dir = self::getUniqueTmpDirectory();
+        $data = array('root' => array('name' => 'acme/root', 'aliases' => array(), 'reference' => null), 'versions' => array('acme/foo' => array('pretty_version' => '1.2.3', 'dev_requirement' => false)));
+        file_put_contents($dir.'/installed.php', '<?php return '.var_export($data, true).';'."\n");
+
+        $result = FilesystemRepository::safelyLoadInstalledVersions($dir.'/installed.php');
+        $rawData = \Composer\InstalledVersions::getAllRawData();
+        $fs = new Filesystem();
+        $fs->removeDirectory($dir);
+
+        $this->assertTrue($result);
+        $this->assertSame($data, $rawData[count($rawData) - 1]);
+    }
+
+    /**
+     * @return array<string, array{string, string|null}>
+     */
     public static function providePrimeInstalledVersionsCases()
     {
         return array(
