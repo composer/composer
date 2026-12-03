@@ -16,6 +16,8 @@ use Composer\Config;
 use Composer\IO\IOInterface;
 use Composer\Util\Filesystem;
 use Composer\Util\Git;
+use Composer\Util\Platform;
+use Composer\Util\ProcessExecutor;
 use Composer\Test\Mock\ProcessExecutorMock;
 use Composer\Test\TestCase;
 
@@ -388,6 +390,53 @@ class GitTest extends TestCase
         $result = $this->git->syncMirror('https://user:secret@example.com/repo.git', $dir);
 
         self::assertFalse($result);
+    }
+
+    public function testCleanEnvDisablesRepositoryFsmonitor(): void
+    {
+        $process = new ProcessExecutor();
+        $refl = new \ReflectionProperty(Git::class, 'version');
+        if (\PHP_VERSION_ID < 80100) {
+            $refl->setAccessible(true);
+        }
+        $previousVersion = $refl->getValue();
+        $refl->setValue(null, false);
+        $envBackup = [];
+        foreach (['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_TERMINAL_PROMPT', 'GIT_ASKPASS', 'LANGUAGE', 'GIT_DIR', 'GIT_WORK_TREE'] as $var) {
+            $envBackup[$var] = Platform::getEnv($var);
+        }
+        Platform::clearEnv('GIT_CONFIG_COUNT');
+
+        $dir = self::getUniqueTmpDirectory();
+        try {
+            $version = Git::getVersion($process);
+            if ($version === null || version_compare($version, '2.31.0', '<')) {
+                self::markTestSkipped('git 2.31+ is required');
+            }
+
+            $marker = strtr($dir, '\\', '/').'/marker';
+            mkdir($dir.'/repo');
+            file_put_contents($dir.'/repo/file', 'a');
+            self::assertSame(0, $process->execute(['git', 'init', '-q'], $output, $dir.'/repo'));
+            self::assertSame(0, $process->execute(['git', 'add', 'file'], $output, $dir.'/repo'));
+            self::assertSame(0, $process->execute(['git', 'config', 'core.fsmonitor', 'touch '.$marker], $output, $dir.'/repo'));
+
+            Git::cleanEnv($process);
+            Git::cleanEnv($process);
+            self::assertSame('1', Platform::getEnv('GIT_CONFIG_COUNT'));
+            self::assertSame(0, $process->execute(['git', 'status', '--porcelain'], $output, $dir.'/repo'));
+            self::assertFileDoesNotExist($marker);
+        } finally {
+            foreach ($envBackup as $var => $value) {
+                if ($value === false) {
+                    Platform::clearEnv($var);
+                } else {
+                    Platform::putEnv($var, $value);
+                }
+            }
+            $refl->setValue(null, $previousVersion);
+            (new Filesystem())->removeDirectory($dir);
+        }
     }
 
     private function mockConfig(string $protocol): void
