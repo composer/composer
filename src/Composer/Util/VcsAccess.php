@@ -46,7 +46,7 @@ final class VcsAccess
         $allowed = $config->get('allow-vcs');
 
         // types which are not configured are still allowed for now, see warnIfNotEnabledExplicitly
-        return (bool) ($allowed[$type] ?? true);
+        return !array_key_exists($type, $allowed) || true === $allowed[$type];
     }
 
     /**
@@ -65,7 +65,7 @@ final class VcsAccess
 
     public static function warnIfNotEnabledExplicitly(IOInterface $io, Config $config, string $type): void
     {
-        if (isset(self::$warned[$type]) || !in_array($type, self::OPT_IN_TYPES, true) || isset($config->get('allow-vcs')[$type])) {
+        if (isset(self::$warned[$type]) || !in_array($type, self::OPT_IN_TYPES, true) || array_key_exists($type, $config->get('allow-vcs'))) {
             return;
         }
 

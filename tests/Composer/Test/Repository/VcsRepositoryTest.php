@@ -159,6 +159,10 @@ class VcsRepositoryTest extends TestCase
         $repo = new VcsRepository(['url' => self::$gitRepo, 'type' => 'vcs'], new NullIO, $config, $this->getHttpDownloaderMock());
 
         self::assertNull($repo->getDriver());
+
+        self::expectException(\InvalidArgumentException::class);
+        self::expectExceptionMessage('The use of git is disabled by the allow-vcs config option');
+        $repo->getPackages();
     }
 
     public function testDisabledVcsCanNotBeUsedExplicitly(): void

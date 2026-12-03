@@ -56,6 +56,24 @@ class VcsAccessTest extends TestCase
         self::assertFalse(VcsAccess::isAllowed($config, 'svn'));
     }
 
+    public function testInvalidValuesDisable(): void
+    {
+        $config = new Config(false);
+        $config->merge(['config' => ['allow-vcs' => ['hg' => 'false', 'svn' => null, 'fossil' => 1]]]);
+
+        foreach (['hg', 'svn', 'fossil'] as $type) {
+            self::assertFalse(VcsAccess::isAllowed($config, $type), $type);
+        }
+    }
+
+    public function testInvalidConfigIsIgnored(): void
+    {
+        $config = new Config(false);
+        $config->merge(['config' => ['allow-vcs' => false]]);
+
+        self::assertSame(['git' => true], $config->get('allow-vcs'));
+    }
+
     public function testAssertAllowedThrowsWhenDisabled(): void
     {
         $config = new Config(false);

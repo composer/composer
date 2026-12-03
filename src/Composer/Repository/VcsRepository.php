@@ -208,7 +208,14 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
 
         $driver = $this->getDriver();
         if (!$driver) {
-            throw new \InvalidArgumentException('No driver found to handle VCS repository '.Url::sanitize($this->url));
+            $message = 'No driver found to handle VCS repository '.Url::sanitize($this->url);
+            foreach (array_unique(array_map([VcsAccess::class, 'getDriverType'], $this->drivers)) as $type) {
+                if (null !== $type && !VcsAccess::isAllowed($this->config, $type)) {
+                    $message .= PHP_EOL.VcsAccess::getDisabledMessage($type);
+                }
+            }
+
+            throw new \InvalidArgumentException($message);
         }
 
         $this->versionParser = new VersionParser;

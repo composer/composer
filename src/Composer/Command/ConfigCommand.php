@@ -823,6 +823,12 @@ EOT
             return 0;
         }
 
+        if ('allow-vcs' === $settingKey && $input->getOption('unset')) {
+            $this->configSource->removeConfigSetting($settingKey);
+
+            return 0;
+        }
+
         // handle allow-vcs config setting elements true or false
         if (Preg::isMatch('{^allow-vcs\.(.+)}', $settingKey, $matches)) {
             if (!in_array($matches[1], ['git', 'hg', 'svn', 'fossil', 'perforce'], true)) {
