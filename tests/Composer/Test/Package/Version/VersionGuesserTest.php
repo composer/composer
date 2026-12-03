@@ -34,7 +34,7 @@ class VersionGuesserTest extends TestCase
     public function testHgGuessVersionReturnsData()
     {
         $branch = 'default';
-        $dir = $this->getUniqueTmpDirectory();
+        $dir = self::getUniqueTmpDirectory();
         mkdir($dir.'/.hg');
 
         $process = new ProcessExecutorMock;
@@ -65,7 +65,7 @@ class VersionGuesserTest extends TestCase
 
     public function testHgGuessVersionReadsNamedBranchFromParentDirectory()
     {
-        $dir = $this->getUniqueTmpDirectory();
+        $dir = self::getUniqueTmpDirectory();
         mkdir($dir.'/.hg');
         mkdir($dir.'/sub');
         file_put_contents($dir.'/.hg/branch', "1.5\n");
@@ -86,8 +86,7 @@ class VersionGuesserTest extends TestCase
         $fs = new Filesystem();
         $fs->removeDirectory($dir);
 
-        $this->assertSame('1.5.9999999.9999999-dev', $versionArray['version']);
-        $this->assertSame('1.5.x-dev', $versionArray['pretty_version']);
+        $this->assertSame(array('version' => '1.5.9999999.9999999-dev', 'commit' => null, 'pretty_version' => '1.5.x-dev'), $versionArray);
 
         $process->assertComplete($this);
     }
