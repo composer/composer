@@ -196,6 +196,65 @@ class FilesystemRepository extends WritableArrayRepository
      */
     public static function safelyLoadInstalledVersions($path)
     {
+        $data = self::safelyReadInstalledVersions($path);
+        if ($data === null) {
+            return false;
+        }
+
+        // @phpstan-ignore-next-line
+        \Composer\InstalledVersions::reload($data);
+
+        return true;
+    }
+
+    /**
+     * Registering a class loader for a vendor dir makes InstalledVersions include that dir's installed.php
+     * on the next lookup, so this pre-fills its cache with validated data to avoid running the file
+     *
+     * @internal
+     * @param string $vendorDir
+     * @return void
+     */
+    public static function primeInstalledVersionsForVendorDir($vendorDir)
+    {
+        if (!is_file($vendorDir.'/composer/installed.php')) {
+            return;
+        }
+
+        $reflProp = new \ReflectionProperty('Composer\InstalledVersions', 'installedByVendor');
+        $reflProp->setAccessible(true);
+
+        $installedByVendor = $reflProp->getValue();
+        if (!is_array($installedByVendor) || isset($installedByVendor[$vendorDir])) {
+            return;
+        }
+
+        $data = self::safelyReadInstalledVersions($vendorDir.'/composer/installed.php');
+        if ($data === null) {
+            $data = array(
+                'root' => array(
+                    'name' => '__root__',
+                    'pretty_version' => '1.0.0+no-version-set',
+                    'version' => '1.0.0.0',
+                    'reference' => null,
+                    'type' => 'library',
+                    'install_path' => $vendorDir.'/../',
+                    'aliases' => array(),
+                    'dev' => false,
+                ),
+                'versions' => array(),
+            );
+        }
+        $installedByVendor[$vendorDir] = $data;
+        $reflProp->setValue(null, $installedByVendor);
+    }
+
+    /**
+     * @param string $path
+     * @return array<mixed>|null
+     */
+    private static function safelyReadInstalledVersions($path)
+    {
         $installedVersionsData = @file_get_contents($path);
         $pattern = <<<'REGEX'
 {(?(DEFINE)
@@ -203,7 +262,7 @@ class FilesystemRepository extends WritableArrayRepository
    (?<boolean> true | false | null )
    (?<strings> (?&string) (?: \s*+ \. \s*+ (?&string))*+ )
    (?<string>  (?: " (?:[^"\\$]*+ | \\ ["\\0] )* " | ' (?:[^'\\]*+ | \\ ['\\] )* ' ) )
-   (?<array>   array\( \s*+ (?: (?:(?&number)|(?&strings)) \s*+ => \s*+ (?: (?:__DIR__ \s*+ \. \s*+)? (?&strings) | (?&value) ) \s*+, \s*+ )*+  \s*+ \) )
+   (?<array>   array \s*+ \( \s*+ (?: (?:(?&number)|(?&strings)) \s*+ => \s*+ (?: (?:__DIR__ \s*+ \. \s*+)? (?&strings) | (?&value) ) \s*+, \s*+ )*+  \s*+ \) )
    (?<value>   (?: (?&number) | (?&boolean) | (?&strings) | (?&array) ) )
 )
 ^<\?php\s++return\s++(?&array)\s*+;$}ix
@@ -216,14 +275,14 @@ REGEX;
             }, $installedVersionsData);
             // the rewrite is not string-aware, so validate the code that is actually evaluated
             if (!Preg::isMatch($pattern, trim($code))) {
-                return false;
+                return null;
             }
-            \Composer\InstalledVersions::reload(eval('?>'.$code));
+            $data = eval('?>'.$code);
 
-            return true;
+            return is_array($data) ? $data : null;
         }
 
-        return false;
+        return null;
     }
 
     /**

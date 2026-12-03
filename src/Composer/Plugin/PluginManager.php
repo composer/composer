@@ -24,6 +24,7 @@ use Composer\Package\Version\VersionParser;
 use Composer\Pcre\Preg;
 use Composer\Repository\RepositoryInterface;
 use Composer\Repository\InstalledRepository;
+use Composer\Repository\FilesystemRepository;
 use Composer\Repository\RootPackageRepository;
 use Composer\Package\PackageInterface;
 use Composer\Package\Link;
@@ -254,7 +255,9 @@ class PluginManager
         }
 
         $map = $generator->parseAutoloads($autoloads, $rootPackage);
-        $classLoader = $generator->createLoader($map, $this->composer->getConfig()->get('vendor-dir'));
+        $vendorDir = $this->composer->getConfig()->get('vendor-dir');
+        FilesystemRepository::primeInstalledVersionsForVendorDir($vendorDir);
+        $classLoader = $generator->createLoader($map, $vendorDir);
         $classLoader->register(false);
 
         foreach ($map['files'] as $fileIdentifier => $file) {
