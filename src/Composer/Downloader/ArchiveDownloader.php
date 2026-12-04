@@ -178,7 +178,7 @@ abstract class ArchiveDownloader extends FileDownloader
             $singleDirAtTopLevel = 1 === count($contentDir) && is_dir((string) reset($contentDir));
             // unwrapping a symlink would make the package dir point anywhere on the filesystem
             if ($singleDirAtTopLevel && is_link((string) reset($contentDir))) {
-                throw new \RuntimeException('The archive for '.$package->getPrettyName().' contains a single top-level symlink instead of a directory, invalid package.');
+                throw new \RuntimeException('Installing '.$package.' failed as its archive contains a single top-level symlink instead of a directory, invalid package.');
             }
 
             if ($renameAsOne) {
