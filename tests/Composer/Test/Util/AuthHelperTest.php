@@ -835,6 +835,29 @@ class AuthHelperTest extends TestCase
         self::assertSame(['retry' => true, 'storeAuth' => false], $result);
     }
 
+    public function testPromptAuthIfNeededReportsWhyGitHubRefusedTheTokenWhenNotInteractive(): void
+    {
+        $this->config->method('get')->willReturnMap([
+            ['github-domains', 0, ['github.com']],
+            ['gitlab-domains', 0, []],
+        ]);
+        $this->io->method('hasAuthentication')->with('github.com')->willReturn(true);
+        $this->io->method('isInteractive')->willReturn(false);
+
+        self::expectException('Composer\Downloader\TransportException');
+        self::expectExceptionMessage('Could not authenticate against github.com: Could not fetch https://api.github.com/repos/acme/sdk/zipball/abc: `acme` forbids access via a personal access token (classic).');
+
+        $this->authHelper->promptAuthIfNeeded(
+            'https://api.github.com/repos/acme/sdk/zipball/abc',
+            'github.com',
+            403,
+            'HTTP/2 403 ',
+            [],
+            1,
+            '{"message":"`acme` forbids access via a personal access token (classic).","status":"403"}'
+        );
+    }
+
     public static function findAuthOriginProvider() : array
     {
         return [

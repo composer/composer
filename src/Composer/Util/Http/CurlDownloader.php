@@ -27,9 +27,9 @@ use React\Promise\Promise;
  * @internal
  * @author Jordi Boggiano <j.boggiano@seld.be>
  * @author Nicolas Grekas <p@tchwork.com>
- * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null}
- * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null}
- * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6}
+ * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null, authFailure: Response|null}
+ * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null, authenticated: bool}
+ * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6, authFailure?: Response|null}
  * @phpstan-type DelayedJob array{job: Job, url: non-empty-string, attributes: RetryAttributes, at: float}
  */
 class CurlDownloader
@@ -75,6 +75,18 @@ class CurlDownloader
      * @var array<string, string>
      */
     private $distrustedHosts = [];
+    /**
+     * Responses in which GitHub refused the token, keyed by origin and repository owner, see getRepositoryKey()
+     *
+     * @var array<string, Response>
+     */
+    private $refusedTokens = [];
+    /**
+     * Repositories which answered a request without the token, keyed by origin, owner and name
+     *
+     * @var array<string, true>
+     */
+    private $publicRepositories = [];
     /** @var IOInterface */
     private $io;
     /** @var Config */
@@ -196,7 +208,7 @@ class CurlDownloader
     /**
      * @param mixed[]  $options
      *
-     * @param array{retryAuthFailure?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null} $attributes
+     * @param array{retryAuthFailure?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null, authFailure?: Response|null} $attributes
      * @param non-empty-string $url
      *
      * @return int internal job id
@@ -210,6 +222,8 @@ class CurlDownloader
             'authRetries' => 0,
             'storeAuth' => false,
             'ipResolve' => null,
+            // the response which refused the credentials, when the request is retried without credentials
+            'authFailure' => null,
         ], $attributes);
 
         if ($attributes['ipResolve'] === null && Platform::getEnv('COMPOSER_IPRESOLVE') === '4') {
@@ -354,7 +368,17 @@ class CurlDownloader
             curl_setopt($curlHandle, CURLOPT_ENCODING, "gzip");
         }
 
-        $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+        // GitHub refused the token for another repository of this owner, so save a request by trying without it first
+        if ($attributes['authRetries'] === 0 && $attributes['retryAuthFailure'] && null !== ($ownerKey = self::getRepositoryKey($origin, $url, true))) {
+            $attributes['authFailure'] = $attributes['authFailure'] ?? $this->refusedTokens[$ownerKey] ?? null;
+        }
+
+        $authenticated = false;
+        if (null === $attributes['authFailure']) {
+            $withoutAuth = $options;
+            $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+            $authenticated = $options !== $withoutAuth;
+        }
         $options = StreamContextFactory::initOptions($url, $options, true);
 
         foreach (self::$options as $type => $curlOptions) {
@@ -388,11 +412,12 @@ class CurlDownloader
             'primaryIp' => '',
             'preRequestError' => null,
             'hostKey' => $hostKey,
+            'authenticated' => $authenticated,
         ];
 
         $usingProxy = $proxy->getStatus(' using proxy (%s)');
         $ifModified = false !== stripos(implode(',', $options['http']['header']), 'if-modified-since:') ? ' if modified' : '';
-        if ($attributes['redirects'] === 0 && $attributes['retries'] === 0) {
+        if ($attributes['redirects'] === 0 && $attributes['retries'] === 0 && $attributes['authRetries'] === 0) {
             $this->io->writeError('Downloading ' . Url::sanitize($url) . $usingProxy . $ifModified, true, IOInterface::DEBUG);
         }
 
@@ -590,9 +615,23 @@ class CurlDownloader
                     $warningsOutput = ResponseWarnings::output($this->io, $job['origin'], json_decode($response->getBody(), true));
                 }
 
+                if ($this->isRetryWithoutAuthNeeded($job, $response)) {
+                    $this->io->writeError('Retrying ' . Url::sanitize($job['url']) . ' without authentication as GitHub refused the token', true, IOInterface::DEBUG);
+                    if (null !== ($ownerKey = self::getRepositoryKey($job['origin'], $job['url'], true))) {
+                        $this->refusedTokens[$ownerKey] = $response;
+                    }
+                    // the token counts as tried so it is not sent again if this fails too, and the connection is fine so retries is left alone
+                    $this->restartJob($job, $job['url'], ['authRetries' => 1, 'authFailure' => $response]);
+                    continue;
+                }
+
+                if (null !== $job['attributes']['authFailure'] && $statusCode < 400 && null !== ($repoKey = self::getRepositoryKey($job['origin'], $job['url']))) {
+                    $this->publicRepositories[$repoKey] = true;
+                }
+
                 $result = $this->isAuthenticatedRetryNeeded($job, $response);
                 if ($result['retry']) {
-                    $this->restartJob($job, $job['url'], ['storeAuth' => $result['storeAuth'], 'retries' => $job['attributes']['retries'] + 1, 'authRetries' => $job['attributes']['authRetries'] + 1]);
+                    $this->restartJob($job, $job['url'], ['storeAuth' => $result['storeAuth'], 'retries' => $job['attributes']['retries'] + 1, 'authRetries' => $job['attributes']['authRetries'] + 1, 'authFailure' => null]);
                     continue;
                 }
 
@@ -746,11 +785,57 @@ class CurlDownloader
     }
 
     /**
+     * GitHub can refuse a token for a public repository, for example when its organization forbids classic tokens,
+     * see https://github.com/composer/composer/issues/12915
+     *
+     * @param Job $job
+     */
+    private function isRetryWithoutAuthNeeded(array $job, Response $response): bool
+    {
+        if (
+            $response->getStatusCode() !== 403
+            || !$job['attributes']['retryAuthFailure']
+            || $job['attributes']['authRetries'] !== 0
+            || null !== $job['attributes']['authFailure']
+            || !in_array($job['origin'], $this->config->get('github-domains'), true)
+            || !$job['authenticated']
+        ) {
+            return false;
+        }
+
+        // a rate limit or a missing SSO authorization is reported by AuthHelper::promptAuthIfNeeded()
+        // secondary rate limits come with a Retry-After and quota left, the token is not their cause either
+        return $response->getHeader('x-ratelimit-remaining') !== '0'
+            && null === $response->getHeader('retry-after')
+            && !Preg::isMatch('{^required\b}i', (string) $response->getHeader('x-github-sso'));
+    }
+
+    /**
+     * @return string|null identifies the repository a GitHub API URL is about, or its owner
+     */
+    private static function getRepositoryKey(string $origin, string $url, bool $ownerOnly = false): ?string
+    {
+        if (Preg::isMatchStrictGroups('{^https?://[^/]+/(?:api/v3/)?repos/([^/]+)/([^/?]+)}', $url, $match)) {
+            return strtolower($origin.'/'.$match[1].($ownerOnly ? '' : '/'.$match[2]));
+        }
+
+        return null;
+    }
+
+    /**
      * @param  Job                                          $job
      * @return array{retry: bool, storeAuth: 'prompt'|bool}
      */
     private function isAuthenticatedRetryNeeded(array $job, Response $response): array
     {
+        // the request failed without credentials too, so report why GitHub refused the token
+        if (null !== $job['attributes']['authFailure'] && in_array($response->getStatusCode(), [401, 403, 404], true)) {
+            // unless the repository is known to be public, as its 404s are then about the file or ref
+            if ($response->getStatusCode() !== 404 || !isset($this->publicRepositories[self::getRepositoryKey($job['origin'], $job['url']) ?? ''])) {
+                $response = $job['attributes']['authFailure'];
+            }
+        }
+
         if (in_array($response->getStatusCode(), [401, 403]) && $job['attributes']['retryAuthFailure']) {
             $result = $this->authHelper->promptAuthIfNeeded($job['url'], $job['origin'], $response->getStatusCode(), $response->getStatusMessage(), $response->getHeaders(), $job['attributes']['authRetries'], $response->getBody());
 
@@ -923,7 +1008,7 @@ class CurlDownloader
      * @param  Job    $job
      * @param non-empty-string $url
      *
-     * @param  array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries?: int<1, max>, authRetries?: int<1, max>, ipResolve?: 4|6} $attributes
+     * @param  array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries?: int<1, max>, authRetries?: int<1, max>, ipResolve?: 4|6, authFailure?: Response|null} $attributes
      */
     private function restartJob(array $job, string $url, array $attributes = []): void
     {
@@ -933,6 +1018,10 @@ class CurlDownloader
 
         $attributes = array_merge($job['attributes'], $attributes);
         $origin = Url::getOrigin($this->config, $url);
+        if ($origin !== $job['origin']) {
+            // another origin did not refuse anything, and gets its own credentials
+            $attributes['authFailure'] = null;
+        }
 
         $this->initDownload($job['resolve'], $job['reject'], $origin, $url, $job['options'], $job['filename'], $attributes);
     }

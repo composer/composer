@@ -17,6 +17,7 @@ use Composer\Downloader\TransportException;
 use Composer\IO\BufferIO;
 use Composer\IO\IOInterface;
 use Composer\Test\TestCase;
+use Composer\Util\AuthHelper;
 use Composer\Util\Http\CurlDownloader;
 use Composer\Util\Http\Response;
 use Composer\Util\Platform;
@@ -24,6 +25,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 class CurlDownloaderTest extends TestCase
 {
+    private const FORBIDDEN_CLASSIC_TOKEN = '{"message":"`acme` forbids access via a personal access token (classic). Please use a GitHub App, OAuth App, or a personal access token with fine-grained permissions.","documentation_url":"https://docs.github.com/rest/repos/contents#download-a-repository-archive-zip","status":"403"}';
+
     /** @var list<resource> */
     private $sockets = [];
 
@@ -240,6 +243,250 @@ class CurlDownloaderTest extends TestCase
         self::expectException('Composer\Downloader\TransportException');
         self::expectExceptionMessage('Invalid credentials (HTTP 401)');
         self::callPrivate($this->createDownloader($this->createAuthenticatedIO()), 'isAuthenticatedRetryNeeded', $job, $this->createResponse(401, []));
+    }
+
+    public function testTokenWhichGitHubRefusedIsNotSentAgain(): void
+    {
+        $job = $this->createJob(0, 'github.com');
+        $job['attributes']['retryAuthFailure'] = true;
+        $job['authenticated'] = true;
+        $response = $this->createResponse(403, ['content-type: application/json'], self::FORBIDDEN_CLASSIC_TOKEN);
+
+        self::assertTrue(self::callPrivate($this->createDownloader($this->createAuthenticatedIO(), ['github.com']), 'isRetryWithoutAuthNeeded', $job, $response));
+    }
+
+    /**
+     * @dataProvider provideGitHubRefusalsWhichNeedTheToken
+     * @param list<string> $headers
+     */
+    public function testTokenIsKeptWhenGitHubAsksToFixIt(array $headers): void
+    {
+        $job = $this->createJob(0, 'github.com');
+        $job['attributes']['retryAuthFailure'] = true;
+        $job['authenticated'] = true;
+
+        self::assertFalse(self::callPrivate($this->createDownloader($this->createAuthenticatedIO(), ['github.com']), 'isRetryWithoutAuthNeeded', $job, $this->createResponse(403, $headers)));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>}>
+     */
+    public static function provideGitHubRefusalsWhichNeedTheToken(): iterable
+    {
+        yield 'rate limit' => [['X-RateLimit-Remaining: 0']];
+        yield 'secondary rate limit' => [['X-RateLimit-Remaining: 4987', 'Retry-After: 60']];
+        yield 'SSO' => [['X-GitHub-SSO: required; url=https://github.com/orgs/acme/sso?authorization_request=abc']];
+    }
+
+    public function testRequestIsRetriedWithoutTheTokenOnlyOnce(): void
+    {
+        $downloader = $this->createDownloader($this->createAuthenticatedIO(), ['github.com']);
+        $response = $this->createResponse(403, [], self::FORBIDDEN_CLASSIC_TOKEN);
+
+        $job = $this->createJob(1, 'github.com');
+        $job['attributes']['retryAuthFailure'] = true;
+        $job['attributes']['authFailure'] = $response;
+        self::assertFalse(self::callPrivate($downloader, 'isRetryWithoutAuthNeeded', $job, $response));
+
+        $job = $this->createJob(2, 'github.com');
+        $job['attributes']['retryAuthFailure'] = true;
+        $job['authenticated'] = true;
+        $job['attributes']['authRetries'] = 1;
+        self::assertFalse(self::callPrivate($downloader, 'isRetryWithoutAuthNeeded', $job, $response));
+    }
+
+    public function testRequestWhichCarriedNoCredentialsIsNotRetriedWithoutThem(): void
+    {
+        $downloader = $this->createDownloader($this->createAuthenticatedIO(), ['github.com']);
+        $authHelper = $this->getMockBuilder(AuthHelper::class)->disableOriginalConstructor()->getMock();
+        // a GitHub token is only sent to the API
+        $authHelper->method('addAuthenticationOptions')->willReturnCallback(static function (array $options, string $origin, string $url): array {
+            if (str_starts_with($url, 'https://api.github.com/')) {
+                $options['http']['header'][] = 'Authorization: token abc';
+            }
+
+            return $options;
+        });
+        $this->writeProperty($downloader, 'authHelper', $authHelper);
+
+        $noop = static function (): void {
+        };
+        self::callPrivate($downloader, 'initDownload', $noop, $noop, 'github.com', 'https://api.github.com/repos/acme/sdk/zipball/abc', []);
+        self::callPrivate($downloader, 'initDownload', $noop, $noop, 'github.com', 'https://github.com/acme/sdk/archive/abc.zip', []);
+
+        $response = $this->createResponse(403, [], self::FORBIDDEN_CLASSIC_TOKEN);
+        $jobs = array_values($this->readProperty($downloader, 'jobs'));
+        self::assertTrue(self::callPrivate($downloader, 'isRetryWithoutAuthNeeded', $jobs[0], $response));
+        self::assertFalse(self::callPrivate($downloader, 'isRetryWithoutAuthNeeded', $jobs[1], $response));
+    }
+
+    public function testRequestRetriedWithoutTheTokenIsSentWithoutCredentials(): void
+    {
+        $downloader = $this->createDownloader($this->createAuthenticatedIO(), ['github.com']);
+        $authHelper = $this->getMockBuilder(AuthHelper::class)->disableOriginalConstructor()->getMock();
+        $authHelper->expects($this->never())->method('addAuthenticationOptions');
+        $this->writeProperty($downloader, 'authHelper', $authHelper);
+
+        self::callPrivate($downloader, 'initDownload', static function (): void {
+        }, static function (): void {
+        }, 'github.com', 'https://api.github.com/repos/acme/sdk/zipball/abc', [], null, ['authFailure' => $this->createResponse(403, [], self::FORBIDDEN_CLASSIC_TOKEN)]);
+    }
+
+    public function testRefusedTokenIsForgottenWhenARedirectLeavesTheOrigin(): void
+    {
+        $downloader = $this->createDownloader(null, ['github.com']);
+        $job = $this->createJob(0, 'github.com');
+        $job['attributes']['authFailure'] = $this->createResponse(403, [], self::FORBIDDEN_CLASSIC_TOKEN);
+
+        self::callPrivate($downloader, 'restartJob', $job, 'https://api.github.com/repos/acme/sdk/zipball/abc');
+        self::callPrivate($downloader, 'restartJob', $job, 'https://codeload.github.com/acme/sdk/legacy.zip/abc');
+
+        $jobs = array_values($this->readProperty($downloader, 'jobs'));
+        self::assertSame($job['attributes']['authFailure'], $jobs[0]['attributes']['authFailure']);
+        self::assertNull($jobs[1]['attributes']['authFailure']);
+    }
+
+    public function testReasonWhyGitHubRefusedTheTokenIsReportedWhenTheRequestFailsWithoutItToo(): void
+    {
+        $job = $this->createJob(1, 'github.com');
+        $job['url'] = 'https://api.github.com/repos/acme/sdk/zipball/abc';
+        $job['attributes']['retryAuthFailure'] = true;
+        // the refused attempt counts as an auth retry, so the token is not sent again
+        $job['attributes']['authRetries'] = 1;
+        $job['attributes']['authFailure'] = $this->createResponse(403, ['content-type: application/json'], self::FORBIDDEN_CLASSIC_TOKEN);
+
+        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io->method('isInteractive')->willReturn(false);
+        $io->method('hasAuthentication')->willReturn(true);
+
+        self::expectException('Composer\Downloader\TransportException');
+        self::expectExceptionMessage('`acme` forbids access via a personal access token (classic).');
+        self::callPrivate($this->createDownloader($io, ['github.com']), 'isAuthenticatedRetryNeeded', $job, $this->createResponse(404, []));
+    }
+
+    public function testRefusedTokenIsNotSentAgainWhenTheRequestFailsWithoutItToo(): void
+    {
+        $server = $this->createLocalServer();
+        $origin = (string) stream_socket_get_name($server, false);
+        $io = new BufferIO();
+        $io->setAuthentication($origin, 'abc', 'x-oauth-basic');
+        $downloader = $this->createDownloader($io, [$origin]);
+
+        $errors = [];
+        $downloader->download(
+            static function (): void {
+            },
+            static function (\Throwable $e) use (&$errors): void {
+                $errors[] = $e;
+            },
+            $origin,
+            'http://'.$origin.'/api/v3/repos/acme/sdk/zipball/abc',
+            []
+        );
+
+        $authenticated = [];
+        $clients = [];
+        $this->tickUntil($downloader, function () use ($server, &$clients, &$authenticated, &$errors): bool {
+            $this->serveRequests($server, $clients, static function (string $request) use (&$authenticated): string {
+                $authenticated[] = false !== stripos($request, "\r\nAuthorization:");
+                if (end($authenticated)) {
+                    return "HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: ".strlen(self::FORBIDDEN_CLASSIC_TOKEN)."\r\n\r\n".self::FORBIDDEN_CLASSIC_TOKEN;
+                }
+
+                return "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+            });
+
+            return count($errors) > 0;
+        });
+
+        self::assertSame([true, false], $authenticated);
+        self::assertStringContainsString('`acme` forbids access via a personal access token (classic).', $errors[0]->getMessage());
+    }
+
+    public function testTokenRefusedForAnOwnerIsLeftOutOfLaterRequestsForThatOwner(): void
+    {
+        $server = $this->createLocalServer();
+        $origin = (string) stream_socket_get_name($server, false);
+        $io = new BufferIO();
+        $io->setAuthentication($origin, 'abc', 'x-oauth-basic');
+        $downloader = $this->createDownloader($io, [$origin]);
+
+        $requests = [];
+        $clients = [];
+        $done = 0;
+        foreach (['acme/public', 'acme/other-public', 'acme/private', 'other/public'] as $i => $repo) {
+            $downloader->download(
+                static function () use (&$done): void {
+                    $done++;
+                },
+                static function (\Throwable $e): void {
+                    throw $e;
+                },
+                $origin,
+                'http://'.$origin.'/api/v3/repos/'.$repo.'/zipball/abc',
+                []
+            );
+
+            // the token only works for the private repository
+            $this->tickUntil($downloader, function () use ($server, &$clients, &$requests, &$done, $i): bool {
+                $this->serveRequests($server, $clients, static function (string $request) use (&$requests): string {
+                    $authenticated = false !== stripos($request, "\r\nAuthorization:");
+                    $private = str_contains($request, '/private/');
+                    $requests[] = explode('/', $request)[5].($authenticated ? ' with token' : '');
+                    if ($authenticated !== $private && str_contains($request, '/acme/')) {
+                        return $private ? "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n" : "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n";
+                    }
+
+                    return "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+                });
+
+                return $done > $i;
+            });
+        }
+
+        self::assertSame(['public with token', 'public', 'other-public', 'private', 'private with token', 'public with token'], $requests);
+    }
+
+    public function testMissingFileInARepositoryKnownToBePublicIsNotReportedAsARefusedToken(): void
+    {
+        $server = $this->createLocalServer();
+        $origin = (string) stream_socket_get_name($server, false);
+        $io = new BufferIO();
+        $io->setAuthentication($origin, 'abc', 'x-oauth-basic');
+        $downloader = $this->createDownloader($io, [$origin]);
+
+        $requests = [];
+        $clients = [];
+        $results = [];
+        foreach (['', '/contents/composer.json?ref=abc'] as $i => $path) {
+            $downloader->download(
+                static function () use (&$results): void {
+                    $results[] = 200;
+                },
+                static function (\Throwable $e) use (&$results): void {
+                    $results[] = $e->getCode();
+                },
+                $origin,
+                'http://'.$origin.'/api/v3/repos/acme/sdk'.$path,
+                []
+            );
+
+            $this->tickUntil($downloader, function () use ($server, &$clients, &$requests, &$results, $i): bool {
+                $this->serveRequests($server, $clients, static function (string $request) use (&$requests): string {
+                    $requests[] = $authenticated = false !== stripos($request, "\r\nAuthorization:");
+                    if ($authenticated) {
+                        return "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n";
+                    }
+
+                    return str_contains($request, '/contents/') ? "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n" : "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+                });
+
+                return count($results) > $i;
+            });
+        }
+
+        self::assertSame([true, false, false], $requests);
+        self::assertSame([200, 404], $results);
     }
 
     public function testRetryWaitsForTheLatestRetryAfterOfItsOrigin(): void
@@ -654,11 +901,11 @@ class CurlDownloaderTest extends TestCase
     /**
      * @param list<string> $headers
      */
-    private function createResponse(int $statusCode, array $headers): Response
+    private function createResponse(int $statusCode, array $headers, string $body = ''): Response
     {
         array_unshift($headers, 'HTTP/1.1 '.$statusCode.' Status');
 
-        return new Response(['url' => 'https://example.org/packages.json'], $statusCode, $headers, '');
+        return new Response(['url' => 'https://example.org/packages.json'], $statusCode, $headers, $body);
     }
 
     /**
@@ -669,10 +916,11 @@ class CurlDownloaderTest extends TestCase
         return [
             'url' => 'https://'.$origin.'/packages.json',
             'origin' => $origin,
-            'attributes' => ['retryAuthFailure' => false, 'redirects' => 0, 'retries' => $retries, 'authRetries' => 0, 'storeAuth' => false, 'ipResolve' => null],
+            'attributes' => ['retryAuthFailure' => false, 'redirects' => 0, 'retries' => $retries, 'authRetries' => 0, 'storeAuth' => false, 'ipResolve' => null, 'authFailure' => null],
             'options' => [],
             'filename' => null,
             'curlHandle' => curl_init(),
+            'authenticated' => false,
             'resolve' => static function (): void {
             },
             'reject' => static function (): void {
@@ -680,13 +928,19 @@ class CurlDownloaderTest extends TestCase
         ];
     }
 
-    private function createDownloader(?IOInterface $io = null): CurlDownloader
+    /**
+     * @param list<string> $gitHubDomains
+     */
+    private function createDownloader(?IOInterface $io = null, array $gitHubDomains = []): CurlDownloader
     {
         $config = $this->getMockBuilder('Composer\Config')->getMock();
         $config->expects($this->any())
             ->method('get')
-            ->will($this->returnCallback(static function ($key) {
-                if ($key === 'github-domains' || $key === 'gitlab-domains') {
+            ->will($this->returnCallback(static function ($key) use ($gitHubDomains) {
+                if ($key === 'github-domains') {
+                    return $gitHubDomains;
+                }
+                if ($key === 'gitlab-domains') {
                     return [];
                 }
 
@@ -832,6 +1086,31 @@ class CurlDownloaderTest extends TestCase
         $this->sockets[] = $client;
 
         return $client;
+    }
+
+    /**
+     * Answers the requests which were received in full, and closes their connection
+     *
+     * @param resource                         $server
+     * @param array<int, array{resource, string}> $clients connections still sending their request
+     * @param callable(string): string         $respond
+     */
+    private function serveRequests($server, array &$clients, callable $respond): void
+    {
+        while (null !== ($client = $this->acceptClient($server))) {
+            stream_set_blocking($client, false);
+            $clients[] = [$client, ''];
+        }
+
+        foreach ($clients as $i => [$client, $request]) {
+            $request .= fread($client, 8192);
+            $clients[$i][1] = $request;
+            if (str_contains($request, "\r\n\r\n")) {
+                fwrite($client, $respond($request));
+                fclose($client);
+                unset($clients[$i]);
+            }
+        }
     }
 
     /**
