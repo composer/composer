@@ -194,8 +194,22 @@ class PathRepository extends ArrayRepository implements ConfigurableRepositoryIn
             }
 
             $output = '';
-            if (is_dir($path . DIRECTORY_SEPARATOR . '.git') && 0 === $this->process->execute('git log -n1 --pretty=%H'.GitUtil::getNoShowSignatureFlag($this->process), $output, $path)) {
-                $package['dist']['reference'] = trim($output);
+            if (is_dir($path . DIRECTORY_SEPARATOR . '.git')) {
+                // reading the local HEAD must not fetch missing objects from a promisor remote
+                $lazyFetch = GitUtil::disableLazyFetch();
+                try {
+                    $exitCode = $this->process->execute('git log -n1 --pretty=%H'.GitUtil::getNoShowSignatureFlag($this->process), $output, $path);
+                } catch (\Exception $e) {
+                    GitUtil::restoreLazyFetch($lazyFetch);
+                    throw $e;
+                } catch (\Throwable $e) {
+                    GitUtil::restoreLazyFetch($lazyFetch);
+                    throw $e;
+                }
+                GitUtil::restoreLazyFetch($lazyFetch);
+                if (0 === $exitCode) {
+                    $package['dist']['reference'] = trim($output);
+                }
             }
 
             if (!isset($package['version'])) {

@@ -416,6 +416,33 @@ class Git
     }
 
     /**
+     * Stops git from fetching objects missing in a partial clone from its promisor remote
+     *
+     * @return string|false Previous state to pass to restoreLazyFetch() once done
+     */
+    public static function disableLazyFetch()
+    {
+        $previous = Platform::getEnv('GIT_NO_LAZY_FETCH');
+        Platform::putEnv('GIT_NO_LAZY_FETCH', '1');
+
+        return $previous;
+    }
+
+    /**
+     * @param string|false $previous
+     *
+     * @return void
+     */
+    public static function restoreLazyFetch($previous)
+    {
+        if ($previous === false) {
+            Platform::clearEnv('GIT_NO_LAZY_FETCH');
+        } else {
+            Platform::putEnv('GIT_NO_LAZY_FETCH', $previous);
+        }
+    }
+
+    /**
      * @return void
      */
     public static function cleanEnv()

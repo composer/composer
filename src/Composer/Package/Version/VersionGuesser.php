@@ -129,6 +129,31 @@ class VersionGuesser
     private function guessGitVersion(array $packageConfig, $path)
     {
         GitUtil::cleanEnv();
+
+        // guessing only reads local data, so a partial clone must not fetch missing objects from its promisor remote
+        $lazyFetch = GitUtil::disableLazyFetch();
+        try {
+            $result = $this->doGuessGitVersion($packageConfig, $path);
+        } catch (\Exception $e) {
+            GitUtil::restoreLazyFetch($lazyFetch);
+            throw $e;
+        } catch (\Throwable $e) {
+            GitUtil::restoreLazyFetch($lazyFetch);
+            throw $e;
+        }
+        GitUtil::restoreLazyFetch($lazyFetch);
+
+        return $result;
+    }
+
+    /**
+     * @param array<string, mixed> $packageConfig
+     * @param string               $path
+     *
+     * @return array{version: string|null, commit: string|null, pretty_version: string|null, feature_version?: string|null, feature_pretty_version?: string|null}
+     */
+    private function doGuessGitVersion(array $packageConfig, $path)
+    {
         $commit = null;
         $version = null;
         $prettyVersion = null;
