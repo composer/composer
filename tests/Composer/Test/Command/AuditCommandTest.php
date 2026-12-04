@@ -49,14 +49,20 @@ class AuditCommandTest extends TestCase
 
     public function testAuditPackageWithNoSecurityVulnerabilities(): void
     {
-        $this->initTempComposer();
-        $packages = [self::getPackage()];
-        $this->createInstalledJson($packages);
-        $this->createComposerLock($packages);
+        $package = ['name' => 'dummy/pkg', 'version' => '1.0.0'];
+        $this->initTempComposer(['repositories' => [[
+            'type' => 'package',
+            'package' => $package,
+            'security-advisories' => [
+                'dummy/pkg' => [['advisoryId' => 'test-advisory', 'affectedVersions' => '<1.0.0']],
+            ],
+        ]]]);
+        $this->createComposerLockWithPackages([$package]);
 
         $appTester = $this->getApplicationTester();
         $appTester->run(['command' => 'audit', '--locked' => true]);
 
+        $appTester->assertCommandIsSuccessful();
         self::assertStringContainsString(
             'No security vulnerability advisories found.',
             trim($appTester->getDisplay(true))
@@ -283,7 +289,7 @@ class AuditCommandTest extends TestCase
 
     public function testAbandonedReplacementIsPrintedLiterally(): void
     {
-        $this->initTempComposer();
+        $this->initTempComposer(['repositories' => ['packagist.org' => false]]);
         $package = self::getPackage('vendor/pkg');
         $package->setAbandoned('<fg=foo>new/pkg</>');
         $this->createInstalledJson([$package]);
