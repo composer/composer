@@ -12,9 +12,13 @@
 
 namespace Composer\DependencyResolver;
 
+use Composer\Exception\SecurityException;
 use Composer\Package\AliasPackage;
 use Composer\Package\BasePackage;
 use Composer\Package\Package;
+use Composer\Pcre\Preg;
+use Composer\Repository\ComposerRepository;
+use Composer\Util\Filesystem;
 
 /**
  * @author Nils Adermann <naderman@naderman.de>
@@ -55,7 +59,46 @@ class LockTransaction extends Transaction
         $this->unlockableMap = $unlockableMap;
 
         $this->setResultPackages($pool, $decisions);
+        foreach ($this->resultPackages['all'] as $package) {
+            self::validateLocalPaths($package);
+        }
         parent::__construct($this->presentMap, $this->resultPackages['all']);
+    }
+
+    /**
+     * Local paths are only meant for packages from local repositories, and once in the lock file
+     * the package's origin is lost, so remote ones are refused before they are locked.
+     *
+     * @internal
+     * @throws SecurityException
+     * @return void
+     */
+    public static function validateLocalPaths(BasePackage $package)
+    {
+        $repo = $package->getRepository();
+        if ($package instanceof AliasPackage || !$repo instanceof ComposerRepository) {
+            return;
+        }
+        $repoConfig = $repo->getRepoConfig();
+        if (!Preg::isMatch('{^https?://}i', $repoConfig['url'])) {
+            return;
+        }
+
+        if (strtolower(trim((string) $package->getDistType())) === 'path') {
+            throw new SecurityException($package->getPrettyName().' from '.$repo->getRepoName().' has a path dist, which is only allowed in local repositories.');
+        }
+
+        $urls = array('source.url' => $package->getSourceUrl(), 'dist.url' => $package->getDistUrl());
+        foreach (array('source' => $package->getSourceMirrors(), 'dist' => $package->getDistMirrors()) as $type => $mirrors) {
+            foreach ((array) $mirrors as $mirror) {
+                $urls[$type.' mirror'] = $mirror['url'];
+            }
+        }
+        foreach ($urls as $field => $url) {
+            if ($url !== null && (0 === stripos(trim($url), 'file:') || Filesystem::isLocalPath(trim($url)))) {
+                throw new SecurityException($package->getPrettyName().' from '.$repo->getRepoName().' has a '.$field.' pointing to a local path, which is only allowed in local repositories: '.$url);
+            }
+        }
     }
 
     // TODO make this a bit prettier instead of the two text indexes?

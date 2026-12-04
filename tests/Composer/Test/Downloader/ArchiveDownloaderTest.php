@@ -12,12 +12,75 @@
 
 namespace Composer\Test\Downloader;
 
+use Composer\Downloader\ArchiveDownloader;
+use Composer\Package\Package;
+use Composer\Package\PackageInterface;
 use Composer\Test\TestCase;
+use Composer\Util\Filesystem;
+use Composer\Util\HttpDownloader;
+use Composer\Util\Loop;
+use Composer\Util\ProcessExecutor;
 
 class ArchiveDownloaderTest extends TestCase
 {
     /** @var \Composer\Config&\PHPUnit\Framework\MockObject\MockObject */
     protected $config;
+
+    /**
+     * @dataProvider provideSymlinkedDirArchives
+     * @requires function symlink
+     *
+     * @param bool $merge
+     */
+    public function testInstallRefusesSymlinkedDirectories($merge)
+    {
+        $testDir = self::getUniqueTmpDirectory();
+        $path = $testDir.'/target';
+        $outsideDir = $testDir.'/outside';
+        mkdir($outsideDir.'/sub', 0777, true);
+        file_put_contents($outsideDir.'/sub/file', 'foo');
+        $vendorDir = $merge ? $path.'/vendor' : $testDir.'/vendor';
+        mkdir($vendorDir, 0777, true);
+        if ($merge) {
+            mkdir($path.'/sub', 0777, true);
+        }
+
+        $config = $this->getMockBuilder('Composer\Config')->getMock();
+        $config->expects($this->any())->method('get')->will($this->returnValue($vendorDir));
+        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+
+        $httpDownloader = new HttpDownloader($io, $config);
+        $process = new ProcessExecutor($io);
+        $downloader = new SymlinkingArchiveDownloader($io, $config, $httpDownloader, null, null, new Filesystem($process), $process);
+        $downloader->outsideDir = $outsideDir;
+        $downloader->merge = $merge;
+
+        $package = new Package('foo/bar', '1.0.0.0', '1.0.0');
+        $package->setDistUrl('https://example.org/foo.zip');
+
+        $e = null;
+        try {
+            $loop = new Loop($httpDownloader, $process);
+            $loop->wait(array($downloader->install($package, $path, false)));
+        } catch (\RuntimeException $e) {
+        }
+        $isLink = is_link($path);
+        $fileKept = file_exists($outsideDir.'/sub/file');
+        $fs = new Filesystem();
+        $fs->removeDirectory($testDir);
+
+        $this->assertInstanceOf('RuntimeException', $e);
+        $this->assertFalse($isLink);
+        $this->assertTrue($fileKept);
+    }
+
+    public function provideSymlinkedDirArchives()
+    {
+        return array(
+            'single top-level symlink' => array(false),
+            'nested symlink merged into existing dir' => array(true),
+        );
+    }
 
     public function testGetFileName()
     {
@@ -176,5 +239,25 @@ class ArchiveDownloaderTest extends TestCase
                 new \Composer\Util\HttpDownloader($io, $this->config),
             )
         );
+    }
+}
+
+class SymlinkingArchiveDownloader extends ArchiveDownloader
+{
+    /** @var string */
+    public $outsideDir = '';
+    /** @var bool */
+    public $merge = false;
+
+    protected function extract(PackageInterface $package, $file, $path)
+    {
+        if ($this->merge) {
+            mkdir($path.'/pkg', 0777, true);
+            symlink($this->outsideDir.'/sub', $path.'/pkg/sub');
+        } else {
+            symlink($this->outsideDir, $path.'/pkg');
+        }
+
+        return \React\Promise\resolve();
     }
 }
