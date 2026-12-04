@@ -49,7 +49,7 @@ class AuditCommandTest extends TestCase
 
     public function testAuditPackageWithNoSecurityVulnerabilities(): void
     {
-        $this->initTempComposer();
+        $this->initTempComposer(['repositories' => []]);
         $packages = [self::getPackage()];
         $this->createInstalledJson($packages);
         $this->createComposerLock($packages);
@@ -283,7 +283,7 @@ class AuditCommandTest extends TestCase
 
     public function testAbandonedReplacementIsPrintedLiterally(): void
     {
-        $this->initTempComposer();
+        $this->initTempComposer(['repositories' => []]);
         $package = self::getPackage('vendor/pkg');
         $package->setAbandoned('<fg=foo>new/pkg</>');
         $this->createInstalledJson([$package]);
