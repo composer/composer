@@ -126,7 +126,8 @@ class BinaryInstaller
             }
             // a symlinked install dir (path repositories) points at files Composer does not own, so leave their mode alone
             if (is_link(rtrim($installPath, '/\\'))) {
-                if (!is_executable($binPath)) {
+                // php bins are included by their proxy, so only other bins need to be executable
+                if (!is_executable($binPath) && !Preg::isMatch('{^(#!.*\r?\n)?[\r\n\t ]*<\?php}', (string) file_get_contents($binPath, false, null, 0, 500))) {
                     $this->io->writeError('    <warning>Bin '.$bin.' for package '.$package->getName().' is not executable, and Composer does not change the permissions of a symlinked package\'s files. Make it executable in its source directory.</warning>');
                 }
                 continue;
