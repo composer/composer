@@ -456,6 +456,21 @@ class Git
             Platform::putEnv('GIT_ASKPASS', 'echo');
         }
 
+        // honored by git 2.31+, makes sure no fsmonitor command configured in a repository is run
+        $count = (int) Platform::getEnv('GIT_CONFIG_COUNT');
+        $configured = false;
+        for ($i = 0; $i < $count; $i++) {
+            if (Platform::getEnv('GIT_CONFIG_KEY_'.$i) === 'core.fsmonitor') {
+                $configured = true;
+                break;
+            }
+        }
+        if (!$configured) {
+            Platform::putEnv('GIT_CONFIG_KEY_'.$count, 'core.fsmonitor');
+            Platform::putEnv('GIT_CONFIG_VALUE_'.$count, 'false');
+            Platform::putEnv('GIT_CONFIG_COUNT', (string) ($count + 1));
+        }
+
         // clean up rogue git env vars in case this is running in a git hook
         if (Platform::getEnv('GIT_DIR')) {
             Platform::clearEnv('GIT_DIR');
