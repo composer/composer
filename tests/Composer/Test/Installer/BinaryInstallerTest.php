@@ -119,6 +119,37 @@ class BinaryInstallerTest extends TestCase
         self::assertSame($modeBefore, fileperms($victim), 'A bin symlink escaping the package dir must not be chmod\'d');
     }
 
+    /**
+     * @requires function symlink
+     */
+    public function testInstallBinaryDoesNotChmodFilesOfSymlinkedPackage(): void
+    {
+        $package = $this->createPackageMock();
+        $package->expects($this->any())
+            ->method('getBinaries')
+            ->willReturn(['script.sh']);
+
+        $sourceDir = $this->rootDir.'/source';
+        self::ensureDirectoryExistsAndClear($sourceDir);
+        file_put_contents($sourceDir.'/script.sh', "#!/bin/sh\necho foo\n");
+        chmod($sourceDir.'/script.sh', 0600);
+        clearstatcache();
+        $modeBefore = fileperms($sourceDir.'/script.sh');
+
+        self::ensureDirectoryExistsAndClear($this->vendorDir.'/foo');
+        $installPath = $this->vendorDir.'/foo/bar';
+        if (!@symlink($sourceDir, $installPath)) {
+            $this->markTestSkipped('Symbolic links are not supported on this platform');
+        }
+
+        $installer = new BinaryInstaller($this->io, $this->binDir, 'auto', $this->fs);
+        $installer->installBinaries($package, $installPath);
+
+        self::assertFileExists($this->binDir.'/script.sh');
+        clearstatcache();
+        self::assertSame($modeBefore, fileperms($sourceDir.'/script.sh'));
+    }
+
     public function testInstallBinaryRejectsTraversingBinPath(): void
     {
         // ".." bin metadata can reach BinaryInstaller without passing through the solver-time
