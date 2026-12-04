@@ -34,13 +34,14 @@ class VersionGuesserTest extends TestCase
     public function testHgGuessVersionReturnsData()
     {
         $branch = 'default';
+        $dir = self::getUniqueTmpDirectory();
+        mkdir($dir.'/.hg');
 
         $process = new ProcessExecutorMock;
         $process->expects(array(
             array('cmd' => 'git branch -a --no-color --no-abbrev -v', 'return' => 128),
             array('cmd' => 'git describe --exact-match --tags', 'return' => 128),
             array('cmd' => 'git log --pretty="%H" -n1 HEAD'.GitUtil::getNoShowSignatureFlag($process), 'return' => 128),
-            array('cmd' => 'hg branch', 'return' => 0, 'stdout' => $branch),
             array('cmd' => 'hg branches', 'return' => 0),
             array('cmd' => 'hg bookmarks', 'return' => 0),
         ), true);
@@ -50,11 +51,42 @@ class VersionGuesserTest extends TestCase
         $config = new Config;
         $config->merge(array('repositories' => array('packagist' => false)));
         $guesser = new VersionGuesser($config, $process, new VersionParser());
-        $versionArray = $guesser->guessVersion(array(), 'dummy/path');
+        $versionArray = $guesser->guessVersion(array(), $dir);
+        $fs = new Filesystem();
+        $fs->removeDirectory($dir);
 
+        $this->assertFalse(Platform::getEnv('HGRCSKIPREPO'));
         $this->assertEquals("dev-".$branch, $versionArray['version']);
         $this->assertEquals("dev-".$branch, $versionArray['pretty_version']);
         $this->assertEmpty($versionArray['commit']);
+
+        $process->assertComplete($this);
+    }
+
+    public function testHgGuessVersionReadsNamedBranchFromParentDirectory()
+    {
+        $dir = self::getUniqueTmpDirectory();
+        mkdir($dir.'/.hg');
+        mkdir($dir.'/sub');
+        file_put_contents($dir.'/.hg/branch', "1.5\n");
+
+        $process = new ProcessExecutorMock;
+        $process->expects(array(
+            array('cmd' => 'git branch -a --no-color --no-abbrev -v', 'return' => 128),
+            array('cmd' => 'git describe --exact-match --tags', 'return' => 128),
+            array('cmd' => 'git log --pretty="%H" -n1 HEAD'.GitUtil::getNoShowSignatureFlag($process), 'return' => 128),
+        ), true);
+
+        GitUtil::getVersion(new ProcessExecutor);
+
+        $config = new Config;
+        $config->merge(array('repositories' => array('packagist' => false)));
+        $guesser = new VersionGuesser($config, $process, new VersionParser());
+        $versionArray = $guesser->guessVersion(array(), $dir.'/sub');
+        $fs = new Filesystem();
+        $fs->removeDirectory($dir);
+
+        $this->assertSame(array('version' => '1.5.9999999.9999999-dev', 'commit' => null, 'pretty_version' => '1.5.x-dev'), $versionArray);
 
         $process->assertComplete($this);
     }
