@@ -18,6 +18,7 @@ use Composer\Package\BasePackage;
 use Composer\Package\Loader\ArrayLoader;
 use Composer\Package\Loader\LoaderInterface;
 use Composer\Util\Platform;
+use Composer\Util\SafeMode;
 use Composer\Util\Tar;
 use Composer\Util\Zip;
 
@@ -48,6 +49,7 @@ class ArtifactRepository extends ArrayRepository implements ConfigurableReposito
 
         $this->loader = new ArrayLoader();
         $this->lookup = Platform::expandPath($repoConfig['url']);
+        SafeMode::assertInsideProject($this->lookup, 'The artifact repository');
         $this->io = $io;
         $this->repoConfig = $repoConfig;
     }

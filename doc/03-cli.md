@@ -35,7 +35,8 @@ The following options are available with every command:
 * **--no-scripts:** Skips execution of scripts defined in `composer.json`.
 * **--safe:** Enables safe mode, which is meant for running Composer on projects
   you do not trust. It disables plugins and scripts like `--no-plugins --no-scripts`
-  do, and prevents Composer from executing any version control system. See
+  do, prevents Composer from executing any version control system, and restricts
+  what the project's configuration can do. See
   [COMPOSER_SAFE_MODE](#composer_safe_mode) for details.
 * **--no-cache:** Disables the use of the cache directory. Same as setting the COMPOSER_CACHE_DIR
   env var to /dev/null (or NUL on Windows).
@@ -1422,9 +1423,9 @@ directory other than `vendor`.
 
 ### COMPOSER_SAFE_MODE
 
-If set to 1 (or any value other than 0 or an empty string), Composer runs in safe mode, which is the same as passing the
-`--safe` option to every command. Use it when running Composer on a project you
-do not trust. In safe mode:
+If set to 1 (or any value other than 0, `lax` or an empty string), Composer runs
+in safe mode, which is the same as passing the `--safe` option to every command.
+Use it when running Composer on a project you do not trust. In safe mode:
 
 - Plugins and scripts are disabled, as with `--no-plugins --no-scripts`.
 - The `exec` and `run-script` commands, and scripts run as commands, are refused.
@@ -1436,8 +1437,25 @@ do not trust. In safe mode:
   removed, and the root package version is not guessed from the project's
   repository. Set [COMPOSER_ROOT_VERSION](#composer_root_version) if you need
   to define it.
+- Only config options which define how the project is installed are read from
+  the project's `composer.json`, for example `platform`, `preferred-install`,
+  `allow-plugins` or the autoloader options. Others are ignored with a warning,
+  notably `secure-http`, `disable-tls`, `cafile`, the cache directories,
+  `github-domains`, `gitlab-domains` and all authentication options. An
+  `auth.json` file in the project is ignored too. Set these in the global
+  config or [COMPOSER_AUTH](#composer_auth) instead.
 - The [vendor-dir](06-config.md#vendor-dir) and [bin-dir](06-config.md#bin-dir)
   config options must point inside the project directory.
+- `path` and `artifact` repositories must be located inside the project
+  directory, and so must files referenced by `file://` URLs or local paths.
+  Other URLs have to be http(s) ones.
+
+If set to `lax`, plugins and scripts stay enabled and the first two points do
+not apply, while all the other restrictions do. This does not make it safe to
+run Composer on a project you do not trust, as the project's scripts and plugins
+can run any code. It limits what package metadata and project configuration can
+make Composer itself do, which makes it suitable as a default in your
+environment. The `--safe` option enables the full safe mode regardless.
 
 The variable is inherited by nested Composer processes.
 

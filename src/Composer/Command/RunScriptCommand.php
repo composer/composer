@@ -107,7 +107,7 @@ EOT
             return $this->listScripts($output);
         }
 
-        if (Platform::isSafeMode()) {
+        if (Platform::isStrictSafeMode()) {
             throw new \RuntimeException('The run-script command can not be used in safe mode (--safe option or COMPOSER_SAFE_MODE env var) as it executes code from the project.');
         }
 

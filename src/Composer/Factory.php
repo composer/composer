@@ -26,6 +26,7 @@ use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 use Composer\Util\HttpDownloader;
 use Composer\Util\Loop;
+use Composer\Util\SafeMode;
 use Composer\Util\Silencer;
 use Composer\Plugin\PluginEvents;
 use Composer\EventDispatcher\Event;
@@ -283,7 +284,7 @@ class Factory
      */
     public function createComposer(IOInterface $io, $localConfig = null, $disablePlugins = false, ?string $cwd = null, bool $fullLoad = true, bool $disableScripts = false)
     {
-        if (Platform::isSafeMode()) {
+        if (Platform::isStrictSafeMode()) {
             $disablePlugins = true;
             $disableScripts = true;
         }
@@ -338,6 +339,15 @@ class Factory
             $io->writeError('<warning>Ignoring the "home" config set in '.($localConfigSource === Config::SOURCE_UNKNOWN ? 'the root package' : $localConfigSource).', use the COMPOSER_HOME env var to change it.</warning>');
             unset($localConfig['config']['home']);
         }
+        // the global composer.json is as trusted as the global config
+        $restrictProjectConfig = Platform::isSafeMode() && !$isGlobal;
+        if ($restrictProjectConfig && isset($localConfig['config']) && is_array($localConfig['config'])) {
+            $ignored = array_diff(array_keys($localConfig['config']), SafeMode::PROJECT_CONFIG_KEYS);
+            if (count($ignored) > 0) {
+                $io->writeError('<warning>Ignoring the "'.implode('", "', $ignored).'" config set in '.($localConfigSource === Config::SOURCE_UNKNOWN ? 'the root package' : $localConfigSource).' due to '.SafeMode::HINT.', set it in the global config instead if you need it.</warning>');
+                $localConfig['config'] = array_diff_key($localConfig['config'], array_flip($ignored));
+            }
+        }
         $config->merge($localConfig, $localConfigSource);
 
         if (isset($composerFile)) {
@@ -345,7 +355,9 @@ class Factory
             $config->setConfigSource(new JsonConfigSource(new JsonFile(realpath($composerFile), null, $io)));
 
             $localAuthFile = new JsonFile(dirname(realpath($composerFile)) . '/auth.json', null, $io);
-            if ($localAuthFile->exists()) {
+            if ($restrictProjectConfig && $localAuthFile->exists()) {
+                $io->writeError('<warning>Ignoring '.$localAuthFile->getPath().' due to '.SafeMode::HINT.', use the global auth.json or the COMPOSER_AUTH env var instead.</warning>');
+            } elseif ($localAuthFile->exists()) {
                 $io->writeError('Loading config file ' . $localAuthFile->getPath(), true, IOInterface::DEBUG);
                 self::validateJsonSchema($io, $localAuthFile, JsonFile::AUTH_SCHEMA);
                 $config->merge(['config' => self::filterAuthConfig($localAuthFile->read(), $localAuthFile->getPath(), $io)], $localAuthFile->getPath());
@@ -360,8 +372,8 @@ class Factory
 
         if (Platform::isSafeMode()) {
             foreach (['vendor-dir', 'bin-dir'] as $key) {
-                if (!self::isInsideDirectory($config->get($key), $cwd)) {
-                    throw new \RuntimeException('The '.$key.' config option points outside of the project directory ('.$config->get($key).'), which is not allowed in safe mode.');
+                if (!SafeMode::isInsideDirectory($config->get($key), $cwd)) {
+                    throw new \RuntimeException('The '.$key.' config option points outside of the project directory ('.$config->get($key).'), which is not allowed in '.SafeMode::HINT.'.');
                 }
             }
         }
@@ -481,36 +493,6 @@ class Factory
         }
 
         return $composer;
-    }
-
-    /**
-     * Checks where a possibly not yet existing path is located once symlinks are resolved
-     */
-    private static function isInsideDirectory(string $path, string $directory): bool
-    {
-        $fs = new Filesystem();
-        $path = $fs->normalizePath($path);
-        $directory = realpath($directory);
-        if (false === $directory) {
-            return false;
-        }
-
-        $suffix = '';
-        while (!file_exists($path) && !is_link($path)) {
-            $parent = dirname($path);
-            if ($parent === $path) {
-                return false;
-            }
-            $suffix = '/'.basename($path).$suffix;
-            $path = $parent;
-        }
-
-        $path = realpath($path);
-        if (false === $path) {
-            return false;
-        }
-
-        return str_starts_with($fs->normalizePath($path.$suffix).'/', rtrim($fs->normalizePath($directory), '/').'/');
     }
 
     /**

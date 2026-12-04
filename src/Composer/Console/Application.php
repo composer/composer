@@ -204,7 +204,7 @@ class Application extends BaseApplication
         if ($input->hasParameterOption('--safe')) {
             Platform::putEnv('COMPOSER_SAFE_MODE', '1');
         }
-        $safeMode = Platform::isSafeMode();
+        $safeMode = Platform::isStrictSafeMode();
 
         $this->disablePluginsByDefault = $safeMode || $input->hasParameterOption('--no-plugins');
         $this->disableScriptsByDefault = $safeMode || $input->hasParameterOption('--no-scripts');
@@ -838,7 +838,7 @@ class Application extends BaseApplication
         $definition->addOption(new InputOption('--profile', null, InputOption::VALUE_NONE, 'Display timing and memory usage information'));
         $definition->addOption(new InputOption('--no-plugins', null, InputOption::VALUE_NONE, 'Whether to disable plugins.'));
         $definition->addOption(new InputOption('--no-scripts', null, InputOption::VALUE_NONE, 'Skips the execution of all scripts defined in composer.json file.'));
-        $definition->addOption(new InputOption('--safe', null, InputOption::VALUE_NONE, 'Safe mode for untrusted projects: disables plugins, scripts and the use of version control systems.'));
+        $definition->addOption(new InputOption('--safe', null, InputOption::VALUE_NONE, 'Safe mode for untrusted projects: disables plugins, scripts, version control systems and restricts what the project can configure.'));
         $definition->addOption(new InputOption('--working-dir', '-d', InputOption::VALUE_REQUIRED, 'If specified, use the given directory as working directory.'));
         $definition->addOption(new InputOption('--no-cache', null, InputOption::VALUE_NONE, 'Prevent use of the cache'));
 

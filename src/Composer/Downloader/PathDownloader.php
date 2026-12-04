@@ -20,6 +20,7 @@ use Composer\Package\Version\VersionGuesser;
 use Composer\Package\Version\VersionParser;
 use Composer\Util\Platform;
 use Composer\Util\Filesystem;
+use Composer\Util\SafeMode;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem as SymfonyFilesystem;
 use Composer\DependencyResolver\Operation\InstallOperation;
@@ -55,6 +56,7 @@ class PathDownloader extends FileDownloader implements VcsCapableDownloaderInter
                 $package->getName()
             ));
         }
+        SafeMode::assertInsideProject($realUrl, 'The source path of '.$package->getName());
 
         if (realpath($path) === $realUrl) {
             return \React\Promise\resolve(null);

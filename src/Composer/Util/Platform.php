@@ -597,6 +597,14 @@ class Platform
         return (bool) self::getEnv('COMPOSER_SAFE_MODE');
     }
 
+    /**
+     * Whether safe mode also disables plugins and scripts, which the "lax" value of COMPOSER_SAFE_MODE keeps enabled
+     */
+    public static function isStrictSafeMode(): bool
+    {
+        return self::isSafeMode() && 'lax' !== strtolower((string) self::getEnv('COMPOSER_SAFE_MODE'));
+    }
+
     public static function workaroundFilesystemIssues(): void
     {
         if (self::isVirtualBoxGuest()) {
