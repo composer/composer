@@ -18,7 +18,6 @@ use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 use Composer\Util\Git as GitUtil;
-use Composer\Util\Filesystem;
 use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 
@@ -107,6 +106,18 @@ class VersionGuesserTest extends TestCase
         self::assertIsArray($versionArray);
         self::assertSame('1.5.9999999.9999999-dev', $versionArray['version']);
         self::assertSame('1.5.x-dev', $versionArray['pretty_version']);
+    }
+
+    public function testDisabledVcsAreNotExecuted(): void
+    {
+        $process = $this->getProcessExecutorMock();
+        $process->expects([], true);
+
+        $config = new Config;
+        $config->merge(['config' => ['allow-vcs' => ['git' => false, 'hg' => false, 'fossil' => false, 'svn' => false]]]);
+        $guesser = new VersionGuesser($config, $process, new VersionParser());
+
+        self::assertNull($guesser->guessVersion([], 'dummy/path'));
     }
 
     public function testGuessVersionReturnsData(): void

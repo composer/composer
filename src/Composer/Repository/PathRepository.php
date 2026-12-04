@@ -26,6 +26,7 @@ use Composer\Util\ProcessExecutor;
 use Composer\Util\Filesystem;
 use Composer\Util\Url;
 use Composer\Util\Git as GitUtil;
+use Composer\Util\VcsAccess;
 
 /**
  * This repository allows installing local packages that are not necessarily under their own VCS.
@@ -98,6 +99,11 @@ class PathRepository extends ArrayRepository implements ConfigurableRepositoryIn
     private $process;
 
     /**
+     * @var bool
+     */
+    private $gitAllowed;
+
+    /**
      * @var array{symlink?: bool, reference?: string, relative?: bool, versions?: array<string, string>}
      */
     private $options;
@@ -116,6 +122,7 @@ class PathRepository extends ArrayRepository implements ConfigurableRepositoryIn
         $this->loader = new ArrayLoader(null, true);
         $this->url = Platform::expandPath($repoConfig['url']);
         $this->process = $process ?? new ProcessExecutor($io);
+        $this->gitAllowed = VcsAccess::isAllowed($config, 'git');
         $this->versionGuesser = new VersionGuesser($config, $this->process, new VersionParser(), $io);
         $this->repoConfig = $repoConfig;
         $this->options = $repoConfig['options'] ?? [];
@@ -194,7 +201,7 @@ class PathRepository extends ArrayRepository implements ConfigurableRepositoryIn
             }
 
             // carry over the root package version if this path repo is in the same git repository as root package
-            if (!isset($package['version']) && ($rootVersion = Platform::getEnv('COMPOSER_ROOT_VERSION'))) {
+            if ($this->gitAllowed && !isset($package['version']) && ($rootVersion = Platform::getEnv('COMPOSER_ROOT_VERSION'))) {
                 if (
                     0 === $this->process->execute(['git', 'rev-parse', 'HEAD'], $ref1, $path)
                     && 0 === $this->process->execute(['git', 'rev-parse', 'HEAD'], $ref2)
@@ -204,9 +211,9 @@ class PathRepository extends ArrayRepository implements ConfigurableRepositoryIn
                 }
             }
 
-            $output = '';
-            $command = GitUtil::buildRevListCommand($this->process, array_merge(['-n1', '--format=%H', 'HEAD'], GitUtil::getNoShowSignatureFlags($this->process)));
-            if ('auto' === $reference && is_dir($path . DIRECTORY_SEPARATOR . '.git')) {
+            if ($this->gitAllowed && 'auto' === $reference && is_dir($path . DIRECTORY_SEPARATOR . '.git')) {
+                $output = '';
+                $command = GitUtil::buildRevListCommand($this->process, array_merge(['-n1', '--format=%H', 'HEAD'], GitUtil::getNoShowSignatureFlags($this->process)));
                 // reading the local HEAD must not fetch missing objects from a promisor remote
                 $lazyFetch = GitUtil::disableLazyFetch();
                 try {

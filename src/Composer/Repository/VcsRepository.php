@@ -31,6 +31,7 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 use Composer\Semver\Constraint\Constraint;
 use Composer\IO\IOInterface;
 use Composer\Config;
+use Composer\Util\VcsAccess;
 
 /**
  * @author Jordi Boggiano <j.boggiano@seld.be>
@@ -149,7 +150,14 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
             return $this->driver;
         }
 
-        foreach ($this->drivers as $driver) {
+        // detection may execute the version control system, so disabled ones are not considered at all
+        $drivers = array_filter($this->drivers, function (string $driver): bool {
+            $type = VcsAccess::getDriverType($driver);
+
+            return $type === null || VcsAccess::isAllowed($this->config, $type);
+        });
+
+        foreach ($drivers as $driver) {
             if ($driver::supports($this->io, $this->config, $this->url)) {
                 $this->driver = new $driver($this->repoConfig, $this->io, $this->config, $this->httpDownloader, $this->processExecutor);
                 $this->driver->initialize();
@@ -158,7 +166,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
             }
         }
 
-        foreach ($this->drivers as $driver) {
+        foreach ($drivers as $driver) {
             if ($driver::supports($this->io, $this->config, $this->url, true)) {
                 $this->driver = new $driver($this->repoConfig, $this->io, $this->config, $this->httpDownloader, $this->processExecutor);
                 $this->driver->initialize();
@@ -200,7 +208,14 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
 
         $driver = $this->getDriver();
         if (!$driver) {
-            throw new \InvalidArgumentException('No driver found to handle VCS repository '.Url::sanitize($this->url));
+            $message = 'No driver found to handle VCS repository '.Url::sanitize($this->url);
+            foreach (array_unique(array_map([VcsAccess::class, 'getDriverType'], $this->drivers)) as $type) {
+                if (null !== $type && !VcsAccess::isAllowed($this->config, $type)) {
+                    $message .= PHP_EOL.VcsAccess::getDisabledMessage($type);
+                }
+            }
+
+            throw new \InvalidArgumentException($message);
         }
 
         $this->versionParser = new VersionParser;

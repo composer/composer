@@ -12,6 +12,7 @@
 
 namespace Composer\Package;
 
+use Composer\Config;
 use Composer\Json\JsonFile;
 use Composer\Installer\InstallationManager;
 use Composer\Pcre\Preg;
@@ -28,6 +29,7 @@ use Composer\Plugin\PluginInterface;
 use Composer\Util\Git as GitUtil;
 use Composer\IO\IOInterface;
 use Seld\JsonLint\ParsingException;
+use Composer\Util\VcsAccess;
 
 /**
  * Reads/writes project lockfile (composer.lock).
@@ -59,6 +61,8 @@ class Locker
     private $virtualFileWritten = false;
     /** @var ?RepositoryManager */
     private $repositoryManager = null;
+    /** @var ?Config */
+    private $config;
 
     /**
      * Initializes packages locker.
@@ -66,9 +70,11 @@ class Locker
      * @param JsonFile            $lockFile             lockfile loader
      * @param InstallationManager $installationManager  installation manager instance
      * @param string              $composerFileContents The contents of the composer file
+     * @param Config|null         $config               used to check which version control systems may be executed
      */
-    public function __construct(IOInterface $io, JsonFile $lockFile, InstallationManager $installationManager, string $composerFileContents, ?ProcessExecutor $process = null)
+    public function __construct(IOInterface $io, JsonFile $lockFile, InstallationManager $installationManager, string $composerFileContents, ?ProcessExecutor $process = null, ?Config $config = null)
     {
+        $this->config = $config;
         $this->io = $io;
         $this->lockFile = $lockFile;
         $this->installationManager = $installationManager;
@@ -583,7 +589,7 @@ class Locker
         $sourceType = $package->getSourceType();
         $datetime = null;
 
-        if ($path && in_array($sourceType, ['git', 'hg'])) {
+        if ($path && in_array($sourceType, ['git', 'hg']) && ($this->config === null || VcsAccess::isAllowed($this->config, (string) $sourceType))) {
             $sourceRef = (string) ($package->getSourceReference() ?: $package->getDistReference());
             // a reference starting with a dash could be parsed as an option by the commands below
             if (isset($sourceRef[0]) && $sourceRef[0] === '-') {
