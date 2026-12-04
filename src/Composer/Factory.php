@@ -26,6 +26,7 @@ use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 use Composer\Util\HttpDownloader;
 use Composer\Util\Loop;
+use Composer\Util\SafeMode;
 use Composer\Util\Silencer;
 use Composer\Plugin\PluginEvents;
 use Composer\EventDispatcher\Event;
@@ -41,6 +42,7 @@ use Composer\Json\JsonValidationException;
 use Composer\Repository\InstalledRepositoryInterface;
 use UnexpectedValueException;
 use ZipArchive;
+use Composer\Util\VcsAccess;
 
 /**
  * Creates a configured instance of composer.
@@ -282,6 +284,11 @@ class Factory
      */
     public function createComposer(IOInterface $io, $localConfig = null, $disablePlugins = false, ?string $cwd = null, bool $fullLoad = true, bool $disableScripts = false)
     {
+        if (Platform::isStrictSafeMode()) {
+            $disablePlugins = true;
+            $disableScripts = true;
+        }
+
         // if a custom composer.json path is given, we change the default cwd to be that file's directory
         if (is_string($localConfig) && is_file($localConfig) && null === $cwd) {
             $cwd = dirname($localConfig);
@@ -332,6 +339,15 @@ class Factory
             $io->writeError('<warning>Ignoring the "home" config set in '.($localConfigSource === Config::SOURCE_UNKNOWN ? 'the root package' : $localConfigSource).', use the COMPOSER_HOME env var to change it.</warning>');
             unset($localConfig['config']['home']);
         }
+        // the global composer.json is as trusted as the global config
+        $restrictProjectConfig = Platform::isSafeMode() && !$isGlobal;
+        if ($restrictProjectConfig && isset($localConfig['config']) && is_array($localConfig['config'])) {
+            $ignored = array_diff(array_keys($localConfig['config']), SafeMode::PROJECT_CONFIG_KEYS);
+            if (count($ignored) > 0) {
+                $io->writeError('<warning>Ignoring the "'.implode('", "', $ignored).'" config set in '.($localConfigSource === Config::SOURCE_UNKNOWN ? 'the root package' : $localConfigSource).' due to '.SafeMode::HINT.', set it in the global config instead if you need it.</warning>');
+                $localConfig['config'] = array_diff_key($localConfig['config'], array_flip($ignored));
+            }
+        }
         $config->merge($localConfig, $localConfigSource);
 
         if (isset($composerFile)) {
@@ -339,7 +355,9 @@ class Factory
             $config->setConfigSource(new JsonConfigSource(new JsonFile(realpath($composerFile), null, $io)));
 
             $localAuthFile = new JsonFile(dirname(realpath($composerFile)) . '/auth.json', null, $io);
-            if ($localAuthFile->exists()) {
+            if ($restrictProjectConfig && $localAuthFile->exists()) {
+                $io->writeError('<warning>Ignoring '.$localAuthFile->getPath().' due to '.SafeMode::HINT.', use the global auth.json or the COMPOSER_AUTH env var instead.</warning>');
+            } elseif ($localAuthFile->exists()) {
                 $io->writeError('Loading config file ' . $localAuthFile->getPath(), true, IOInterface::DEBUG);
                 self::validateJsonSchema($io, $localAuthFile, JsonFile::AUTH_SCHEMA);
                 $config->merge(['config' => self::filterAuthConfig($localAuthFile->read(), $localAuthFile->getPath(), $io)], $localAuthFile->getPath());
@@ -351,6 +369,14 @@ class Factory
         self::loadComposerAuthEnv($config, $io);
 
         $vendorDir = $config->get('vendor-dir');
+
+        if (Platform::isSafeMode()) {
+            foreach (['vendor-dir', 'bin-dir'] as $key) {
+                if (!SafeMode::isInsideDirectory($config->get($key), $cwd)) {
+                    throw new \RuntimeException('The '.$key.' config option points outside of the project directory ('.$config->get($key).'), which is not allowed in '.SafeMode::HINT.'.');
+                }
+            }
+        }
 
         // initialize composer
         $composer = $fullLoad ? new Composer() : new PartialComposer();
@@ -432,11 +458,11 @@ class Factory
                 $io->writeError('<warning>'.$lockFile.' is present but ignored as the "lock" config option is disabled.</warning>');
             }
 
-            $locker = new Package\Locker($io, new JsonFile($config->get('lock') ? $lockFile : Platform::getDevNull(), null, $io), $im, file_get_contents($composerFile), $process);
+            $locker = new Package\Locker($io, new JsonFile($config->get('lock') ? $lockFile : Platform::getDevNull(), null, $io), $im, file_get_contents($composerFile), $process, $config);
             $locker->setRepositoryManager($rm);
             $composer->setLocker($locker);
         } elseif ($composer instanceof Composer) {
-            $locker = new Package\Locker($io, new JsonFile(Platform::getDevNull(), null, $io), $im, JsonFile::encode($localConfig), $process);
+            $locker = new Package\Locker($io, new JsonFile(Platform::getDevNull(), null, $io), $im, JsonFile::encode($localConfig), $process, $config);
             $locker->setRepositoryManager($rm);
             $composer->setLocker($locker);
         }
@@ -540,11 +566,16 @@ class Factory
             $dm->setPreferences($preferred);
         }
 
-        $dm->setDownloader('git', new Downloader\GitDownloader($io, $config, $process, $fs));
-        $dm->setDownloader('svn', new Downloader\SvnDownloader($io, $config, $process, $fs));
-        $dm->setDownloader('fossil', new Downloader\FossilDownloader($io, $config, $process, $fs));
-        $dm->setDownloader('hg', new Downloader\HgDownloader($io, $config, $process, $fs));
-        $dm->setDownloader('perforce', new Downloader\PerforceDownloader($io, $config, $process, $fs));
+        $vcsDownloaders = [
+            'git' => Downloader\GitDownloader::class,
+            'svn' => Downloader\SvnDownloader::class,
+            'fossil' => Downloader\FossilDownloader::class,
+            'hg' => Downloader\HgDownloader::class,
+            'perforce' => Downloader\PerforceDownloader::class,
+        ];
+        foreach ($vcsDownloaders as $type => $class) {
+            $dm->setDownloader($type, VcsAccess::isAllowed($config, $type) ? new $class($io, $config, $process, $fs) : new Downloader\DisabledVcsDownloader($type));
+        }
         $dm->setDownloader('zip', new Downloader\ZipDownloader($io, $config, $httpDownloader, $eventDispatcher, $cache, $fs, $process));
         $dm->setDownloader('rar', new Downloader\RarDownloader($io, $config, $httpDownloader, $eventDispatcher, $cache, $fs, $process));
         $dm->setDownloader('tar', new Downloader\TarDownloader($io, $config, $httpDownloader, $eventDispatcher, $cache, $fs, $process));

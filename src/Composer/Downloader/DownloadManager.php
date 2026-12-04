@@ -421,6 +421,10 @@ class DownloadManager
             $sources[] = 'source';
         }
         if ($distType) {
+            // a source which can not be used is only kept if there is no dist, to report why the package can not be installed
+            if (null !== $sourceType && ($this->downloaders[strtolower($sourceType)] ?? null) instanceof DisabledVcsDownloader) {
+                $sources = [];
+            }
             $sources[] = 'dist';
         }
 
