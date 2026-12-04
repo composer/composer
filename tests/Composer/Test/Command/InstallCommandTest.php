@@ -113,6 +113,7 @@ OUTPUT
     public function testInstallFromEmptyVendor(): void
     {
         $this->initTempComposer([
+            'repositories' => [],
             'require' => [
                 'root/req' => '1.*',
             ],
@@ -143,6 +144,7 @@ Generating autoload files', trim($appTester->getDisplay(true)));
     public function testInstallFromEmptyVendorNoDev(): void
     {
         $this->initTempComposer([
+            'repositories' => [],
             'require' => [
                 'root/req' => '1.*',
             ],
@@ -172,6 +174,7 @@ Generating autoload files', trim($appTester->getDisplay(true)));
     public function testInstallNewPackagesWithExistingPartialVendor(): void
     {
         $this->initTempComposer([
+            'repositories' => [],
             'require' => [
                 'root/req' => '1.*',
                 'root/another' => '1.*',
@@ -198,7 +201,7 @@ Generating autoload files', trim($appTester->getDisplay(true)));
 
     public function testAbandonedReplacementIsPrintedLiterally(): void
     {
-        $this->initTempComposer(['require' => ['vendor/pkg' => '1.*']]);
+        $this->initTempComposer(['repositories' => [], 'require' => ['vendor/pkg' => '1.*']]);
 
         $package = self::getPackage('vendor/pkg');
         $package->setType('metapackage');

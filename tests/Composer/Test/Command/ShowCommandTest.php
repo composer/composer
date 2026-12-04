@@ -352,6 +352,7 @@ Everything up to date", trim($appTester->getDisplay(true)));
     public function testOutdatedStrictFailsForPackagesMissingFromAllRepositories(): void
     {
         $this->initTempComposer([
+            'repositories' => [],
             'require' => ['vendor/removed' => '^1.0'],
         ]);
 
@@ -840,6 +841,7 @@ OUTPUT;
     public function testNotExistingPackage(string $package, array $options, string $expected): void
     {
         $dir = $this->initTempComposer([
+            'repositories' => [],
             'require' => [
                 'vendor/package' => '1.0.0',
             ],

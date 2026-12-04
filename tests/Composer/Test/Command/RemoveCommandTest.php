@@ -44,7 +44,7 @@ class RemoveCommandTest extends TestCase
 
     public function testWarningWhenRemovingNonExistentPackage(): void
     {
-        $this->initTempComposer();
+        $this->initTempComposer(['repositories' => []]);
         $this->createInstalledJson();
 
         $appTester = $this->getApplicationTester();
@@ -394,6 +394,7 @@ Lock file operations: 0 installs, 0 updates, 2 removals
     public function testPackageStillPresentErrorWhenNoInstallFlagUsed(): void
     {
         $this->initTempComposer([
+            'repositories' => [],
             'require' => [
                 'root/req' => '1.*',
             ],
@@ -410,7 +411,7 @@ Lock file operations: 0 installs, 0 updates, 2 removals
         self::assertStringContainsString('- Removing root/req (1.0.0)', $appTester->getDisplay(true));
         self::assertStringContainsString('Writing lock file', $appTester->getDisplay(true));
         self::assertStringContainsString('Removal failed, root/req is still present, it may be required by another package. See `composer why root/req`', $appTester->getDisplay(true));
-        self::assertEmpty((new JsonFile('./composer.json'))->read());
+        self::assertSame(['repositories' => [['packagist.org' => false]]], (new JsonFile('./composer.json'))->read());
         self::assertEmpty((new JsonFile('./composer.lock'))->read()['packages']);
         self::assertEquals([['name' => 'root/req', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'library', 'install-path' => '../root/req']], (new JsonFile('./vendor/composer/installed.json'))->read()['packages']);
     }
