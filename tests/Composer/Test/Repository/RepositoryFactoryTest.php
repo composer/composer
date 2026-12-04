@@ -12,8 +12,10 @@
 
 namespace Composer\Test\Repository;
 
+use Composer\Config;
 use Composer\Repository\RepositoryFactory;
 use Composer\Test\TestCase;
+use Composer\Util\Filesystem;
 
 class RepositoryFactoryTest extends TestCase
 {
@@ -73,5 +75,23 @@ class RepositoryFactoryTest extends TestCase
             ['example.org', ['url' => 'https://example.org/repository'], [], 'example.org'],
             ['example.org', ['url' => 'https://example.org/repository'], ['example.org' => []], 'example.org2'],
         ];
+    }
+
+    public function testConfigFromStringWithPackagesJsonPathOrFileUrl(): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        $file = $dir.'/packages.json';
+        file_put_contents($file, '{"packages": {"foo/bar": {"1.0.0": {"name": "foo/bar", "version": "1.0.0"}}}}');
+        $url = 'file://'.strtr((string) realpath($file),'\\', '/');
+
+        try {
+            $io = $this->getIOMock();
+            $config = new Config(false);
+
+            self::assertSame(['type' => 'composer', 'url' => $url], RepositoryFactory::configFromString($io, $config, $file));
+            self::assertSame(['type' => 'composer', 'url' => $url], RepositoryFactory::configFromString($io, $config, $url));
+        } finally {
+            (new Filesystem())->removeDirectory($dir);
+        }
     }
 }
