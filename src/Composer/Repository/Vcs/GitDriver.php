@@ -65,7 +65,7 @@ class GitDriver extends VcsDriver
                 throw new \RuntimeException('Can not clone '.Url::sanitize($this->url).' to access package information. The "'.dirname($this->repoDir).'" directory is not writable by the current user.');
             }
 
-            if (Preg::isMatch('{^ssh://[^@]+@[^:]+:[^0-9]+}', $this->url)) {
+            if (Preg::isMatch('{^ssh://[^@]+@(?:\[[^\]]*\]|[^\[:/]+):[^0-9]+}', $this->url)) {
                 throw new \InvalidArgumentException('The source URL '.Url::sanitize($this->url).' is invalid, ssh URLs should have a port number after ":".'."\n".'Use ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port.');
             }
 
