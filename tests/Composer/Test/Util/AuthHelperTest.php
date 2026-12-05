@@ -126,14 +126,56 @@ class AuthHelperTest extends TestCase
             'local_pk' => 'key value',
             'passphrase' => 'passphrase value',
         ];
-        $auth = [
-            'username' => 'client-certificate',
-            'password' => (string) json_encode($certificateConfiguration),
-        ];
-        $this->expectsAuthentication($origin, $auth);
+        $this->config->method('get')->willReturnMap([
+            ['client-certificate', 0, [$origin => $certificateConfiguration]],
+        ]);
+        $this->io->method('hasAuthentication')->willReturn(false);
+        $this->io->expects($this->once())
+            ->method('writeError')
+            ->with('Using SSL client certificate', true, IOInterface::DEBUG);
+
         $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
 
         self::assertSame($certificateConfiguration, $options['ssl']);
+    }
+
+    public function testAddAuthenticationOptionsForClientCertificateAndGitlabToken(): void
+    {
+        $options = [];
+        $origin = 'gitlab.example.org';
+        $url = 'https://gitlab.example.org/api/v4/group/acme/-/packages/composer/packages.json';
+        $certificateConfiguration = [
+            'local_cert' => '/path/to/certificate.pem',
+            'local_pk' => '/path/to/key.pem',
+        ];
+        $this->config->method('get')->willReturnMap([
+            ['client-certificate', 0, [$origin => $certificateConfiguration]],
+            ['gitlab-domains', 0, [$origin]],
+        ]);
+        $this->expectsAuthentication($origin, ['username' => 'my-token', 'password' => 'private-token']);
+
+        $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+
+        self::assertSame($certificateConfiguration, $options['ssl']);
+        self::assertSame(['PRIVATE-TOKEN: my-token'], $options['http']['header']);
+    }
+
+    public function testAddAuthenticationOptionsIgnoresClientCertificateWithoutLocalCert(): void
+    {
+        $origin = 'example.org';
+        $url = 'https://example.org/packages.json';
+        $this->config->method('get')->willReturnMap([
+            ['client-certificate', 0, [$origin => ['local_pk' => '/path/to/key.pem']]],
+        ]);
+        $this->io->method('hasAuthentication')->willReturn(false);
+        $this->io->expects($this->once())
+            ->method('writeError')
+            ->with('<warning>Warning: Client certificate configuration is missing key `local_cert` for example.org.</warning>');
+
+        $options = $this->authHelper->addAuthenticationOptions([], $origin, $url);
+        $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+
+        self::assertArrayNotHasKey('ssl', $options);
     }
 
     /**
@@ -178,10 +220,10 @@ class AuthHelperTest extends TestCase
 
         $this->expectsAuthentication($origin, $auth);
 
-        $this->config->expects($this->once())
-            ->method('get')
-            ->with('gitlab-domains')
-            ->willReturn([$origin]);
+        $this->config->method('get')->willReturnMap([
+            ['client-certificate', 0, []],
+            ['gitlab-domains', 0, [$origin]],
+        ]);
 
         $this->io->expects($this->once())
             ->method('writeError')

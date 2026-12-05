@@ -32,6 +32,8 @@ class AuthHelper
     private $displayedOriginAuthentications = [];
     /** @var array<string, true> Map of origins already warned about invalid custom headers */
     private $warnedInvalidCustomHeaders = [];
+    /** @var array<string, true> Map of origins whose client certificate was already reported */
+    private $reportedClientCertificates = [];
     /** @var array<string, bool> Map of URLs and whether they already retried with authentication from Bitbucket */
     private $bitbucketRetry = [];
 
@@ -287,6 +289,11 @@ class AuthHelper
         if (!isset($options['http']['header'])) {
             $options['http']['header'] = [];
         }
+        $sslOptions = $this->getClientCertificateOptions($origin);
+        if ($sslOptions !== []) {
+            $options['ssl'] = array_merge($options['ssl'] ?? [], $sslOptions);
+        }
+
         $authOrigin = self::findAuthOrigin($this->io, $origin);
         if ($authOrigin === null) {
             return $options;
@@ -377,14 +384,50 @@ class AuthHelper
             return 'Using Bitbucket OAuth token authentication';
         }
 
-        if ('client-certificate' === $auth['username']) {
-            $options['ssl'] = array_merge($options['ssl'] ?? [], json_decode((string) $auth['password'], true));
-            return 'Using SSL client certificate';
-        }
-
         $headers[] = 'Authorization: Basic '.base64_encode($auth['username'].':'.$auth['password']);
 
         return 'Using HTTP basic authentication with username "'.Url::sanitizeUsername((string) $auth['username']).'"';
+    }
+
+    /**
+     * Client certificates are read from config rather than the IO credentials so they can be combined with a token
+     *
+     * @return array<string, string> ssl context options, empty if no usable certificate is configured for the origin
+     */
+    private function getClientCertificateOptions(string $origin): array
+    {
+        $certificates = $this->config->get('client-certificate');
+        if (!is_array($certificates) || !isset($certificates[$origin]) || !is_array($certificates[$origin])) {
+            return [];
+        }
+
+        $cred = $certificates[$origin];
+        $sslOptions = array_filter(
+            [
+                'local_cert' => $cred['local_cert'] ?? null,
+                'local_pk' => $cred['local_pk'] ?? null,
+                'passphrase' => $cred['passphrase'] ?? null,
+            ],
+            static function (?string $value): bool {
+                return $value !== null;
+            }
+        );
+
+        if (!isset($sslOptions['local_cert'])) {
+            if (!isset($this->reportedClientCertificates[$origin])) {
+                $this->io->writeError('<warning>Warning: Client certificate configuration is missing key `local_cert` for '.$origin.'.</warning>');
+                $this->reportedClientCertificates[$origin] = true;
+            }
+
+            return [];
+        }
+
+        if (!isset($this->reportedClientCertificates[$origin])) {
+            $this->io->writeError('Using SSL client certificate', true, IOInterface::DEBUG);
+            $this->reportedClientCertificates[$origin] = true;
+        }
+
+        return $sslOptions;
     }
 
     /**
