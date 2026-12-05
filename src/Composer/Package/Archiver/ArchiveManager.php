@@ -210,28 +210,26 @@ class ArchiveManager
         $target = realpath($targetDir).'/'.$packageName.'.'.$format;
         $filesystem->ensureDirectoryExists(dirname($target));
 
-        if (!$this->overwriteFiles && file_exists($target)) {
-            return $target;
+        if ($this->overwriteFiles || !file_exists($target)) {
+            // Create the archive
+            $tempTarget = sys_get_temp_dir().'/composer_archive'.bin2hex(random_bytes(5)).'.'.$format;
+            $filesystem->ensureDirectoryExists(dirname($tempTarget));
+
+            $archivePath = $usableArchiver->archive(
+                $sourcePath,
+                $tempTarget,
+                $format,
+                array_merge($excludePatterns, $package->getArchiveExcludes()),
+                $ignoreFilters
+            );
+            $filesystem->rename($archivePath, $target);
+            $filesystem->remove($tempTarget);
         }
-
-        // Create the archive
-        $tempTarget = sys_get_temp_dir().'/composer_archive'.bin2hex(random_bytes(5)).'.'.$format;
-        $filesystem->ensureDirectoryExists(dirname($tempTarget));
-
-        $archivePath = $usableArchiver->archive(
-            $sourcePath,
-            $tempTarget,
-            $format,
-            array_merge($excludePatterns, $package->getArchiveExcludes()),
-            $ignoreFilters
-        );
-        $filesystem->rename($archivePath, $target);
 
         // cleanup temporary download
         if (!$package instanceof RootPackageInterface) {
             $filesystem->removeDirectory($sourcePath);
         }
-        $filesystem->remove($tempTarget);
 
         return $target;
     }
