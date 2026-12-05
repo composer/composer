@@ -13,21 +13,75 @@
 namespace Composer\Test\Repository;
 
 use Composer\Advisory\SecurityAdvisory;
+use Composer\Cache;
+use Composer\Config;
+use Composer\Downloader\TransportException;
+use Composer\EventDispatcher\EventDispatcher;
 use Composer\FilterList\FilterListEntry;
 use Composer\IO\BufferIO;
 use Composer\IO\NullIO;
+use Composer\Package\BasePackage;
 use Composer\Package\Package;
+use Composer\PartialComposer;
 use Composer\Json\JsonFile;
+use Composer\Plugin\PluginEvents;
+use Composer\Plugin\PreFileDownloadEvent;
 use Composer\Repository\ComposerRepository;
 use Composer\Repository\RepositoryInterface;
 use Composer\Semver\Constraint\Constraint;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\Mock\FactoryMock;
+use Composer\Test\Mock\HttpDownloaderMock;
 use Composer\Test\TestCase;
 use Composer\Package\Loader\ArrayLoader;
+use Composer\Util\Http\Response;
+use Composer\Util\HttpDownloader;
+use Composer\Util\Platform;
+use React\Promise\Deferred;
+use React\Promise\PromiseInterface;
+use Symfony\Component\Process\PhpExecutableFinder;
+use Symfony\Component\Process\Process;
 
 class ComposerRepositoryTest extends TestCase
 {
+    private const METADATA_URL = 'https://example.org/p2/%package%.json';
+    private const FOO_URL = 'https://example.org/p2/foo/bar.json';
+    private const MODIFIED = 'Tue, 01 Jan 2030 00:00:00 GMT';
+    private const UPDATED = 'Wed, 02 Jan 2030 00:00:00 GMT';
+    private const CONDITIONAL = 'If-Modified-Since: '.self::MODIFIED;
+    private const FILTER_ROOT = ['filter' => [
+        'metadata' => true,
+        'api-url' => 'https://example.org/filter-api.json',
+        'lists' => ['malware' => ['enabled' => true]],
+    ]];
+
+    /** @var list<string> */
+    private $tempHomes = [];
+    /** @var ComposerRepository */
+    private $metadataRepo;
+    /** @var Cache */
+    private $metadataCache;
+    /** @var EventDispatcher */
+    private $metadataEvents;
+    /** @var BufferIO */
+    private $metadataIO;
+    /** @var MetadataHttpDownloader|null */
+    private $metadataHttp;
+
+    protected function tearDown(): void
+    {
+        try {
+            if (null !== $this->metadataHttp) {
+                $this->metadataHttp->assertComplete();
+            }
+        } finally {
+            foreach ($this->tempHomes as $dir) {
+                self::removeTestDirectory($dir);
+            }
+
+            parent::tearDown();
+        }
+    }
     /**
      * @dataProvider loadDataProvider
      *
@@ -1387,5 +1441,1020 @@ class ComposerRepositoryTest extends TestCase
 
         $repository = new ComposerRepository(['url' => 'https://example.org', 'require-published-time' => false], new NullIO, $config, $httpDownloader);
         self::assertFalse($repository->requiresPublishedTime());
+    }
+
+    public function testStartCachedAsyncDownloadDefersJsonDecodeAndAvoidsPinningArraysInFlight(): void
+    {
+        $config = $this->createTrackedConfig();
+        $lastModified = 'Tue, 01 Jan 2030 00:00:00 GMT';
+        $packageCount = 15;
+
+        $cacheDir = $config->get('home').'/peak-cache-repo';
+        $cache = new Cache(new NullIO(), $cacheDir, 'a-z0-9.$~_');
+        $statuses = [];
+        for ($i = 0; $i < $packageCount; $i++) {
+            $pkgName = 'vendor/pkg'.$i;
+            $statuses[$pkgName] = $i % 2 === 0 ? 304 : 200;
+            $versions = [];
+            for ($v = 1; $v <= 250; $v++) {
+                $versions[] = [
+                    'name' => $pkgName,
+                    'version' => '1.0.'.$v,
+                    'description' => 'Cached package metadata entry '.$v,
+                    'require' => ['php' => '>=7.2.5', 'psr/log' => '^1.0 || ^2.0 || ^3.0', 'symfony/console' => '^5.4 || ^6.4'],
+                    'autoload' => ['psr-4' => ['Vendor\\Pkg'.$i.'\\' => 'src/']],
+                    'dist' => ['type' => 'zip', 'url' => 'https://example.org/dist/'.$pkgName.'/1.0.'.$v.'.zip', 'shasum' => str_repeat('a', 40)],
+                ];
+            }
+            $payload = JsonFile::encode([
+                'packages' => [$pkgName => $versions],
+                'last-modified' => $lastModified,
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            self::assertTrue($cache->write('provider-'.strtr($pkgName, '/', '~').'.json', $payload));
+        }
+
+        [$eager, $load] = $this->measureCacheMemory($cacheDir, $statuses, $lastModified);
+        self::assertSame(array_fill_keys(array_keys($statuses), 250), $eager['counts']);
+        self::assertSame($packageCount, $load['sampled']);
+        foreach ($statuses as $name => $status) {
+            if ($status === 304) {
+                self::assertCount(250, $load['versions'][$name]);
+            } else {
+                self::assertSame(['2.0.0.0'], $load['versions'][$name]);
+            }
+        }
+
+        if ($eager['zendAlloc'] === true && $load['zendAlloc'] === true) {
+            self::assertGreaterThan(1024 * 1024, $eager['decodedBytes']);
+            self::assertLessThan((int) ($eager['decodedBytes'] * 0.4), $load['pendingBytes']);
+        }
+        if (!function_exists('proc_open')) {
+            self::markTestSkipped('A fresh process is required to measure peak allocations');
+        }
+        if ($eager['zendAlloc'] === true && $load['zendAlloc'] === true) {
+            self::assertGreaterThan(1024 * 1024, $eager['peakDelta']);
+            self::assertGreaterThanOrEqual(0, $load['dispatchDelta']);
+            self::assertLessThan((int) ($eager['peakDelta'] * 0.4), $load['dispatchDelta']);
+        }
+    }
+
+    /**
+     * @dataProvider provideCanonicalZeroDecodePayloads
+     */
+    public function testCanonicalCacheZeroDecodePeakMemoryOnHttp200(bool $includeUnicodeEscape): void
+    {
+        if (!function_exists('proc_open')) {
+            self::markTestSkipped('A fresh process is required to measure peak allocations');
+        }
+
+        $config = $this->createTrackedConfig();
+        $lastModified = 'Tue, 01 Jan 2030 00:00:00 GMT';
+
+        // Generate a genuine >1 MB (>= 1,050,000 bytes) canonical cached payload
+        $versions = [];
+        for ($v = 1; $v <= 3300; $v++) {
+            $versions[] = [
+                'name' => 'vendor/large',
+                'version' => '1.0.'.$v,
+                'description' => ($includeUnicodeEscape ? 'Package caf__ESC__ metadata entry ' : 'Package plain metadata entry ').$v,
+                'require' => ['php' => '>=7.2.5', 'psr/log' => '^1.0 || ^2.0 || ^3.0', 'symfony/console' => '^5.4 || ^6.4'],
+                'dist' => ['type' => 'zip', 'url' => 'https://example.org/dist/vendor/large/1.0.'.$v.'.zip', 'shasum' => str_repeat('a', 40)],
+            ];
+        }
+        $rawPayload = JsonFile::encode([
+            'packages' => ['vendor/large' => $versions],
+            'last-modified' => $lastModified,
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($includeUnicodeEscape) {
+            $rawPayload = str_replace('__ESC__', '\\u00e9', $rawPayload);
+            self::assertStringContainsString('\\u00e9', $rawPayload);
+        } else {
+            self::assertStringNotContainsString('\\u', $rawPayload);
+        }
+        self::assertGreaterThanOrEqual(1050000, Platform::strlen($rawPayload));
+
+        $cacheDir = $config->get('home').'/cache-repo';
+        $cache = new Cache(new NullIO(), $cacheDir, 'a-z0-9.$~_');
+        self::assertTrue($cache->write('provider-vendor~large.json', $rawPayload));
+        [$decode, $load] = $this->measureCacheMemory($cacheDir, ['vendor/large' => 200], $lastModified);
+        self::assertSame(['vendor/large' => 3300], $decode['counts']);
+        self::assertSame(['vendor/large'], $load['namesFound']);
+        self::assertSame(['2.0.0.0'], $load['versions']['vendor/large']);
+        if ($decode['zendAlloc'] !== true || $load['zendAlloc'] !== true) {
+            self::markTestSkipped('Zend memory allocation tracking is unavailable');
+        }
+
+        self::assertGreaterThan(4 * 1024 * 1024, $decode['peakDelta']);
+        self::assertLessThan((int) ($decode['peakDelta'] * 0.4), $load['peakDelta']);
+        self::assertLessThan($decode['peak'], $load['peak']);
+    }
+
+    /**
+     * @param array<string, int> $statuses
+     * @return array{array<string, mixed>, array<string, mixed>}
+     */
+    private function measureCacheMemory(string $cacheDir, array $statuses, string $lastModified): array
+    {
+        $probe = __DIR__.'/../Fixtures/Repository/cache-metadata-memory.php';
+        $metrics = [];
+        foreach (['decode', 'load'] as $mode) {
+            if (function_exists('proc_open')) {
+                $php = array_merge([PHP_BINARY], (new PhpExecutableFinder())->findArguments());
+                $process = new Process(array_merge($php, ['-d', 'memory_limit=-1', $probe, $mode, $cacheDir, JsonFile::encode($statuses)]));
+                $process->mustRun();
+                $metrics[$mode] = json_decode($process->getOutput(), true);
+            } else {
+                $measure = require $probe;
+                $metrics[$mode] = $measure($mode, $cacheDir, $statuses);
+            }
+            self::assertIsArray($metrics[$mode], $mode.' probe returned invalid JSON');
+        }
+        self::assertSame(1, $metrics['load']['rootFetches']);
+        self::assertSame('', $metrics['load']['output']);
+        self::assertEqualsCanonicalizing(array_keys($statuses), array_keys($metrics['load']['options']));
+        foreach ($metrics['load']['options'] as $options) {
+            self::assertSame(['http' => ['header' => ['If-Modified-Since: '.$lastModified]]], $options);
+        }
+
+        return [$metrics['decode'], $metrics['load']];
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function provideCanonicalZeroDecodePayloads(): array
+    {
+        return [
+            'plain canonical >1MB' => [false],
+            'canonical with unrelated unicode escape >1MB' => [true],
+        ];
+    }
+
+    /**
+     * @dataProvider provideSnapshotResponses
+     */
+    public function testConditionalResponseServesCapturedSnapshotAfterCacheEvictionAndReplacement(int $status): void
+    {
+        $otherUrl = 'https://example.org/p2/baz/qux.json';
+        $http = $this->initMetadataRepository([
+            self::transfer(self::FOO_URL, $status, [self::CONDITIONAL]),
+            self::transfer($otherUrl, $status, [self::CONDITIONAL]),
+        ]);
+        $snapshot = self::packageMetadata('foo/bar', '1.0.0', self::MODIFIED);
+        $this->seedMetadata('foo/bar', $snapshot);
+        $this->seedMetadata('baz/qux', self::packageMetadata('baz/qux', '1.0.0', self::MODIFIED));
+
+        $changed = [];
+        $this->metadataEvents->addListener(PluginEvents::PRE_FILE_DOWNLOAD, function (PreFileDownloadEvent $event) use ($otherUrl, &$changed): void {
+            $url = $event->getProcessedUrl();
+            if ($url === self::FOO_URL) {
+                self::assertTrue($this->metadataCache->remove('provider-foo~bar.json'));
+                $changed[] = $url;
+            } elseif ($url === $otherUrl) {
+                $this->seedMetadata('baz/qux', self::packageMetadata('baz/qux', '9.9.9', self::MODIFIED));
+                $changed[] = $url;
+            }
+        });
+
+        $this->assertLoads(['foo/bar' => ['1.0.0.0'], 'baz/qux' => ['1.0.0.0']], 'foo/bar', 'baz/qux');
+        self::assertSame([self::FOO_URL, $otherUrl], $changed);
+        self::assertSame(2, $http->attempts);
+        if ($status === 304) {
+            $this->seedMetadata('foo/bar', $snapshot);
+            self::assertSame(
+                [json_decode($snapshot, true), 'cached file (provider-foo~bar.json originating from '.self::FOO_URL.')'],
+                self::cachedDownload($this->metadataRepo, 'foo/bar')
+            );
+            self::assertSame('', $this->metadataIO->getOutput());
+        } else {
+            self::assertStringContainsString('could not be fully loaded', $this->metadataIO->getOutput());
+        }
+    }
+
+    /** @return array<string, array{int}> */
+    public static function provideSnapshotResponses(): array
+    {
+        return ['not modified' => [304], 'degraded fallback' => [503]];
+    }
+
+    /**
+     * @dataProvider provideNonCanonicalLastModifiedCases
+     */
+    public function testStartCachedAsyncDownloadNonCanonicalCachedJsonExtractsLastModifiedAndServes304(string $cachedJson, ?string $expectedHeaderValue): void
+    {
+        $conditional = null !== $expectedHeaderValue;
+        $this->initMetadataRepository([
+            $conditional
+                ? self::transfer(self::FOO_URL, 304, ['If-Modified-Since: '.$expectedHeaderValue])
+                : self::transfer(self::FOO_URL, 200, [], self::packageMetadata('foo/bar', '2.0.0')),
+        ]);
+        $this->seedMetadata('foo/bar', $cachedJson);
+
+        $this->assertLoads(['foo/bar' => [$conditional ? '1.0.0.0' : '2.0.0.0']], 'foo/bar');
+        self::assertSame('', $this->metadataIO->getOutput());
+    }
+
+    /**
+     * @return array<string, array{string, ?string}>
+     */
+    public static function provideNonCanonicalLastModifiedCases(): array
+    {
+        $lm = 'Tue, 01 Jan 2030 00:00:00 GMT';
+
+        return [
+            'non-tail last-modified' => [
+                '{"last-modified":"'.$lm.'","packages":{"foo/bar":[{"name":"foo/bar","version":"1.0.0"}]}}',
+                $lm,
+            ],
+            'escaped slash in value' => [
+                '{"packages":{"foo/bar":[{"name":"foo/bar","version":"1.0.0"}]},"last-modified":"Tue, 01 Jan 2030 00:00:00 \\/ GMT"}',
+                'Tue, 01 Jan 2030 00:00:00 / GMT',
+            ],
+            'pretty-printed with spaces' => [
+                '{"packages": {"foo/bar": [{"name": "foo/bar", "version": "1.0.0"}]}, "last-modified": "'.$lm.'"}',
+                $lm,
+            ],
+            'unicode-escaped key' => [
+                '{"packages":{"foo/bar":[{"name":"foo/bar","version":"1.0.0"}]},"last\\u002dmodified":"'.$lm.'"}',
+                $lm,
+            ],
+            'nested last-modified only' => [
+                '{"packages":{"foo/bar":[{"name":"foo/bar","version":"1.0.0","extra":{"last-modified":"'.$lm.'"}}]}}',
+                null,
+            ],
+            'crlf injection rejected' => [
+                JsonFile::encode(['packages' => ['foo/bar' => [['name' => 'foo/bar', 'version' => '1.0.0']]], 'last-modified' => $lm."\r\nX-Injected: 1"], 0),
+                null,
+            ],
+            'trailing lf rejected' => [
+                JsonFile::encode(['packages' => ['foo/bar' => [['name' => 'foo/bar', 'version' => '1.0.0']]], 'last-modified' => $lm."\n"], 0),
+                null,
+            ],
+            'del control char rejected' => [
+                '{"packages":{"foo/bar":[{"name":"foo/bar","version":"1.0.0"}]},"last-modified":"'.$lm."\x7f".'"}',
+                null,
+            ],
+            'without last-modified' => [
+                '{"packages":{"foo/bar":[{"name":"foo/bar","version":"1.0.0"}]}}',
+                null,
+            ],
+        ];
+    }
+
+    public function testCorruptCacheWithValidLastModifiedTailSelfHealsOn304(): void
+    {
+        $http = $this->initMetadataRepository([
+            self::transfer(self::FOO_URL, 304, [self::CONDITIONAL]),
+            self::transfer(self::FOO_URL, 200, [], self::packageMetadata('foo/bar', '2.0.0'), ['Last-Modified: '.self::UPDATED]),
+        ]);
+        $this->seedMetadata('foo/bar', self::corruptMetadata());
+
+        $this->assertLoads(['foo/bar' => ['2.0.0.0']], 'foo/bar');
+        self::assertSame(2, $http->attempts);
+        $repaired = $this->metadataCache->read('provider-foo~bar.json');
+        self::assertIsString($repaired);
+        self::assertSame('2.0.0', json_decode($repaired, true)['packages']['foo/bar'][0]['version']);
+
+        $this->assertLoads(['foo/bar' => ['2.0.0.0']], 'foo/bar');
+        self::assertSame('', $this->metadataIO->getOutput());
+    }
+
+    public function testKnown404ShortCircuitsBeforeCacheRead(): void
+    {
+        $url = 'https://example.org/p2/foo/missing.json';
+        $this->initMetadataRepository([self::transfer($url, 404)]);
+        $this->assertLoads([], 'foo/missing');
+
+        $cache = $this->getMockBuilder(Cache::class)->disableOriginalConstructor()->getMock();
+        $cache->expects($this->never())->method('read');
+        $this->setRepositoryCache($this->metadataRepo, $cache);
+        self::assertSame([null, 'downloaded file ('.$url.')'], self::cachedDownload($this->metadataRepo, 'foo/missing'));
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function provide404Modes(): array
+    {
+        return [
+            '404 response' => [false],
+            '404 TransportException' => [true],
+        ];
+    }
+
+    public function testUnicodeEscapedLastModifiedKeyDegradedFallbackOn503(): void
+    {
+        $this->initMetadataRepository([self::transfer(self::FOO_URL, 503, [self::CONDITIONAL])]);
+        $this->seedMetadata('foo/bar', '{"packages":{"foo/bar":[{"name":"foo/bar","version":"1.0.0"}]},"last\u002dmodified":"'.self::MODIFIED.'"}');
+
+        $this->assertLoads(['foo/bar' => ['1.0.0.0']], 'foo/bar');
+        self::assertStringContainsString('could not be fully loaded', $this->metadataIO->getOutput());
+    }
+
+    public function testPluginConditionalHeader304WithoutCachedLastModifiedDecodesValidAndReturnsEmptyOnCorrupt(): void
+    {
+        $headers = ['If-None-Match: "etag-1"', 'Authorization: Bearer plugin-token'];
+        $http = $this->initMetadataRepository([
+            self::transfer('https://mirror.example.org/p2/foo/bar.json', 304, $headers),
+            self::transfer('https://mirror.example.org/p2/baz/corrupt.json', 304, $headers),
+        ]);
+        $this->metadataEvents->addListener(PluginEvents::PRE_FILE_DOWNLOAD, static function (PreFileDownloadEvent $event) use ($headers): void {
+            if (0 === strpos($event->getProcessedUrl(), 'https://example.org/p2/')) {
+                $event->setProcessedUrl(str_replace('https://example.org/p2/', 'https://mirror.example.org/p2/', $event->getProcessedUrl()));
+                $event->setTransportOptions(['http' => ['header' => $headers]]);
+            }
+        });
+        $this->seedMetadata('foo/bar', self::packageMetadata('foo/bar', '1.0.0'));
+        $this->seedMetadata('baz/corrupt', '{corrupt json');
+
+        $this->assertLoads(['foo/bar' => ['1.0.0.0']], 'foo/bar');
+        self::assertSame(1, $http->attempts);
+        $this->assertLoads([], 'baz/corrupt');
+        self::assertSame('', $this->metadataIO->getOutput());
+    }
+
+    /**
+     * @param array<string, array{int, bool, bool, int, int}> $cases
+     * @dataProvider provideDecodeProbeCases
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testJsonDecodeCallCountsInSeparateProcess(array $cases): void
+    {
+        self::assertFalse(class_exists(ComposerRepository::class, false));
+        self::assertFalse(class_exists(JsonFile::class, false));
+        $counter = require __DIR__.'/../Fixtures/Repository/cache-decode-functions.php';
+
+        $method = new \ReflectionMethod(ComposerRepository::class, 'startCachedAsyncDownload');
+        $file = $method->getFileName();
+        self::assertIsString($file);
+        $lines = file($file);
+        self::assertIsArray($lines);
+        $start = $method->getStartLine();
+        $end = $method->getEndLine();
+        self::assertIsInt($start);
+        self::assertIsInt($end);
+        $source = implode('', array_slice($lines, $start - 1, $end - $start + 1));
+        self::assertSame(0, preg_match('/\\\\json_decode\s*\(|\b(?:parseJson|decodeJson)\s*\(/i', $source), 'The cache decode must be visible to the namespace probe');
+
+        $lastModified = 'Tue, 01 Jan 2030 00:00:00 GMT';
+        $root = 'https://example.org/packages.json';
+        $http = new class extends HttpDownloaderMock {
+            /** @var int[] */
+            public $dispatchErrors = [];
+
+            public function add(string $url, array $options = []): PromiseInterface
+            {
+                $this->dispatchErrors[] = \json_last_error();
+
+                return parent::add($url, $options);
+            }
+        };
+        $io = new BufferIO();
+        $config = $this->createTrackedConfig();
+        $repo = new ComposerRepository(['url' => $root], $io, $config, $http);
+        $cache = new Cache(new NullIO(), $config->get('home').'/cache-repo', 'a-z0-9.$~_');
+        $this->setRepositoryCache($repo, $cache);
+        $expectations = [['url' => $root, 'body' => JsonFile::encode(['metadata-url' => 'https://example.org/p2/%package%.json'])]];
+        $payloads = [];
+        foreach ($cases as $name => [$status, $canonical, $escaped]) {
+            $description = $escaped ? ',"description":"caf\\u00e9"' : '';
+            $packages = '"packages":{"'.$name.'":[{"name":"'.$name.'","version":"1.0.0"'.$description.'}]}';
+            $tail = '"last-modified":"'.$lastModified.'"';
+            $payload = '{'.($canonical ? $packages.','.$tail : $tail.','.$packages).'}';
+            self::assertTrue($cache->write('provider-'.strtr($name, '/', '~').'.json', $payload));
+            $payloads[$name] = $payload;
+            $counter->seeded[$payload] = true;
+            $expectations[] = [
+                'url' => 'https://example.org/p2/'.$name.'.json',
+                'options' => ['http' => ['header' => ['If-Modified-Since: '.$lastModified]]],
+                'status' => $status,
+                'headers' => $status === 200 ? ['Last-Modified: Wed, 02 Jan 2030 00:00:00 GMT'] : [],
+                'body' => $status === 200 ? JsonFile::encode(['packages' => [$name => [['name' => $name, 'version' => '2.0.0']]]]) : '',
+            ];
+        }
+        $http->expects($expectations, true);
+        $stability = ['stable' => BasePackage::STABILITY_STABLE];
+        $repo->loadPackages([], $stability, []);
+        $counter->jsonCalls = 0;
+
+        foreach ($cases as $name => [$status, , , $expectedCalls, $dispatchError]) {
+            $counter->repositoryCalls = $counter->cacheCalls = 0;
+            self::primeJsonError();
+            $result = $repo->loadPackages([$name => null], $stability, []);
+            $postError = \json_last_error();
+
+            self::assertSame([$dispatchError], $http->dispatchErrors, $name);
+            $http->dispatchErrors = [];
+            self::assertSame($expectedCalls, $counter->repositoryCalls, $name);
+            self::assertSame($expectedCalls, $counter->cacheCalls, $name);
+            if ($status === 304) {
+                self::assertSame(JSON_ERROR_NONE, $postError, $name);
+            }
+            $package = reset($result['packages']);
+            self::assertNotFalse($package);
+            self::assertSame($status === 200 ? '2.0.0.0' : '1.0.0.0', $package->getVersion(), $name);
+        }
+
+        self::assertGreaterThan(0, $counter->jsonCalls);
+        $counter->cacheCalls = 1;
+        ($counter->decodeFromRepository)($payloads['foo/canonical304']);
+        self::assertSame(2, $counter->cacheCalls);
+        JsonFile::parseJson($payloads['foo/canonical304']);
+        self::assertSame(3, $counter->cacheCalls);
+        $http->assertComplete();
+        self::assertSame('', $io->getOutput());
+    }
+
+    /**
+     * @return array<string, array{array<string, array{int, bool, bool, int, int}>}>
+     */
+    public static function provideDecodeProbeCases(): array
+    {
+        if (!function_exists('proc_open')) {
+            self::markTestSkipped('Installing the namespace probe requires an isolated process');
+        }
+
+        $cases = [
+            // HTTP status, canonical tail, escaped description, decode calls, JSON error at dispatch.
+            'foo/canonical200' => [200, true, false, 0, JSON_ERROR_SYNTAX],
+            'foo/unicode200' => [200, true, true, 0, JSON_ERROR_SYNTAX],
+            'foo/noncanonical304' => [304, false, false, 1, JSON_ERROR_NONE],
+            'foo/canonical304' => [304, true, false, 1, JSON_ERROR_SYNTAX],
+            'foo/unicode304' => [304, true, true, 1, JSON_ERROR_SYNTAX],
+        ];
+        return ['ordered metadata requests' => [$cases]];
+    }
+
+    private static function primeJsonError(): void
+    {
+        \json_decode('{');
+        self::assertSame(JSON_ERROR_SYNTAX, \json_last_error());
+    }
+
+    public function testCorruptCacheWithValidLastModifiedTailPropagates503(): void
+    {
+        $this->initMetadataRepository([
+            self::transfer(self::FOO_URL, 503, [self::CONDITIONAL]),
+            self::transfer(self::FOO_URL, 503),
+        ]);
+        $this->seedMetadata('foo/bar', self::corruptMetadata());
+
+        $this->assertLoadFailsWith503();
+        self::assertSame([], self::repositoryProperty('freshMetadataUrls')->getValue($this->metadataRepo));
+        self::assertStringContainsString('could not be fully loaded', $this->metadataIO->getOutput());
+    }
+
+    /**
+     * @dataProvider provideLastModifiedZeroPayloads
+     */
+    public function testLastModifiedZeroRejectedAndPropagates503(string $cachedJson): void
+    {
+        $this->initMetadataRepository([self::transfer(self::FOO_URL, 503)]);
+        $this->seedMetadata('foo/bar', $cachedJson);
+        $this->assertLoadFailsWith503();
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideLastModifiedZeroPayloads(): array
+    {
+        return [
+            'canonical tail last-modified zero' => [
+                '{"packages":{"foo/bar":[{"name":"foo/bar","version":"1.0.0"}]},"last-modified":"0"}',
+            ],
+            'non-canonical last-modified zero' => [
+                '{"last-modified":"0","packages":{"foo/bar":[{"name":"foo/bar","version":"1.0.0"}]}}',
+            ],
+        ];
+    }
+
+    public function testCorruptCacheOffline499OnRecoveryDoesNotNegativeCacheAndRecoversAfterDiskRepair(): void
+    {
+        $http = $this->initMetadataRepository([
+            self::transfer(self::FOO_URL, 304, [self::CONDITIONAL]),
+            self::transfer(self::FOO_URL, 499),
+            self::transfer(self::FOO_URL, 304, ['If-Modified-Since: '.self::UPDATED]),
+        ]);
+        $this->seedMetadata('foo/bar', self::corruptMetadata());
+
+        $this->assertLoads([], 'foo/bar');
+        self::assertSame(2, $http->attempts);
+        $this->assertMetadataCaches([], []);
+        $this->seedMetadata('foo/bar', self::packageMetadata('foo/bar', '2.0.0', self::UPDATED));
+        $this->assertLoads(['foo/bar' => ['2.0.0.0']], 'foo/bar');
+    }
+
+    public function testCorruptCacheRecoveryWithNetworkDisabled(): void
+    {
+        if (!HttpDownloader::isCurlEnabled()) {
+            $this->markTestSkipped('Needs the cURL HTTP downloader.');
+        }
+
+        $prior = Platform::getEnv('COMPOSER_DISABLE_NETWORK');
+        Platform::putEnv('COMPOSER_DISABLE_NETWORK', '1');
+        try {
+            $config = $this->createTrackedConfig();
+            $io = new BufferIO();
+            $settlements = [];
+            $http = $this->createSettlementSpyHttpDownloader($io, $config, $settlements);
+            $this->metadataRepo = new ComposerRepository(['url' => 'https://example.org/packages.json'], $io, $config, $http);
+            $this->metadataCache = $this->installCache($this->metadataRepo, $config->get('home').'/cache-repo');
+            $this->seedMetadata('foo/bar', self::corruptMetadata());
+            self::repositoryProperty('rootData')->setValue($this->metadataRepo, ['metadata-url' => self::METADATA_URL]);
+            self::repositoryProperty('lazyProvidersUrl')->setValue($this->metadataRepo, self::METADATA_URL);
+
+            $this->assertLoads([], 'foo/bar');
+            self::assertSame([['fulfilled', 304], ['rejected', 499]], $settlements);
+            $this->assertMetadataCaches([], []);
+        } finally {
+            if (false === $prior) {
+                Platform::clearEnv('COMPOSER_DISABLE_NETWORK');
+            } else {
+                Platform::putEnv('COMPOSER_DISABLE_NETWORK', $prior);
+            }
+        }
+    }
+
+    /**
+     * @dataProvider provideForced304RetryBodies
+     */
+    public function testCorruptCacheWithPluginConditionalHeaderReturning304OnRetryIsBoundedAndDoesNotMarkFresh(string $retryBody): void
+    {
+        $etag = 'If-None-Match: "etag-1"';
+        $this->initMetadataRepository([
+            self::transfer(self::FOO_URL, 304, [$etag, self::CONDITIONAL]),
+            self::transfer(self::FOO_URL, 304, [$etag], $retryBody),
+        ]);
+        $this->setPluginHeaders([$etag]);
+        $this->seedMetadata('foo/bar', self::corruptMetadata());
+
+        $this->assertLoads([], 'foo/bar');
+        $this->assertMetadataCaches([], []);
+        self::assertSame('', $this->metadataIO->getOutput());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideForced304RetryBodies(): array
+    {
+        return [
+            'empty 304 body' => [''],
+            'non-empty 304 body' => ['not-json'],
+        ];
+    }
+
+    /**
+     * @dataProvider provide404Modes
+     */
+    public function test200WithoutLastModifiedFollowedBy404PreservesFreshMetadataUrlsForGetFilter(bool $rejectWithException): void
+    {
+        $http = $this->initMetadataRepository([
+            self::transfer(self::FOO_URL, 200, [], self::packageMetadata('foo/bar', '1.0.0')),
+            self::transfer(self::FOO_URL, 404),
+        ], self::FILTER_ROOT);
+        $http->fulfillHttpErrors = !$rejectWithException;
+
+        $this->assertLoads(['foo/bar' => ['1.0.0.0']], 'foo/bar');
+        $this->assertLoads([], 'foo/bar');
+        $this->assertMetadataCaches([self::FOO_URL => true], [self::FOO_URL => true]);
+        $this->assertEmptyMalwareFilter();
+        self::assertSame('', $this->metadataIO->getOutput());
+    }
+
+    public function testReadOnly200FollowedByCorruptCacheRecovery404PreservesGetFilterRouting(): void
+    {
+        $http = $this->initMetadataRepository([
+            self::transfer(self::FOO_URL, 200, [self::CONDITIONAL], self::packageMetadata('foo/bar', '1.0.0'), ['Last-Modified: '.self::UPDATED]),
+            self::transfer(self::FOO_URL, 404),
+        ], self::FILTER_ROOT);
+        $http->fulfillHttpErrors = true;
+        $this->seedMetadata('foo/bar', self::corruptMetadata());
+        $this->metadataCache->setReadOnly(true);
+
+        $this->assertLoads(['foo/bar' => ['1.0.0.0']], 'foo/bar');
+        $this->assertMetadataCaches([self::FOO_URL => true], []);
+        $this->assertLoads([], 'foo/bar');
+        $this->assertMetadataCaches(['' => true], [self::FOO_URL => true]);
+        $this->assertEmptyMalwareFilter();
+        self::assertSame('', $this->metadataIO->getOutput());
+    }
+
+    public function testCorruptCache304OnMirrorAWithRetrySwitchedToMirrorB404InvalidatesMirrorA(): void
+    {
+        $mirrorA = 'https://mirror-a.example.org/p2/foo/bar.json';
+        $mirrorB = 'https://mirror-b.example.org/p2/foo/bar.json';
+        $http = $this->initMetadataRepository([
+            self::transfer($mirrorA, 304, [self::CONDITIONAL]),
+            self::transfer($mirrorB, 404),
+            self::transfer($mirrorA, 200, [self::CONDITIONAL], self::packageMetadata('foo/bar', '2.0.0'), ['Last-Modified: '.self::UPDATED]),
+        ]);
+        $dispatches = 0;
+        $this->metadataEvents->addListener(PluginEvents::PRE_FILE_DOWNLOAD, static function (PreFileDownloadEvent $event) use (&$dispatches, $mirrorA, $mirrorB): void {
+            if (self::FOO_URL === $event->getProcessedUrl()) {
+                $event->setProcessedUrl(++$dispatches === 2 ? $mirrorB : $mirrorA);
+            }
+        });
+        $this->seedMetadata('foo/bar', self::corruptMetadata());
+
+        $this->assertLoads([], 'foo/bar');
+        self::assertSame(2, $http->attempts);
+        $this->assertMetadataCaches([], [$mirrorB => true]);
+        $this->assertLoads(['foo/bar' => ['2.0.0.0']], 'foo/bar');
+        self::assertSame('', $this->metadataIO->getOutput());
+    }
+
+    public function testConcurrent200AndCorrupt304SharingRewrittenUrlPreservesFreshMetadataForGetFilter(): void
+    {
+        $mirror = 'https://mirror.example.org/p2/shared.json';
+        $entryUrl = 'https://example.org/foo/ok/filters.json';
+        $metadata = JsonFile::encode([
+            'packages' => ['foo/ok' => [['name' => 'foo/ok', 'version' => '1.0.0']]],
+            'filter' => ['malware' => [['constraint' => '*', 'url' => $entryUrl, 'reason' => 'Cached shared malware entry', 'id' => 'ID-shared-malware']]],
+        ]);
+        $http = $this->initMetadataRepository([
+            self::transfer($mirror, 200, [], $metadata, ['Last-Modified: '.self::UPDATED]),
+            self::transfer($mirror, 304, [self::CONDITIONAL]),
+            self::transfer($mirror, 404),
+            self::transfer($mirror, 304, ['If-Modified-Since: '.self::UPDATED]),
+        ], self::FILTER_ROOT);
+        $http->deferFirstPair = true;
+        $http->fulfillHttpErrors = true;
+        $this->rewriteMetadataUrl($mirror);
+        $this->seedMetadata('foo/corrupt', self::corruptMetadata('foo/corrupt'));
+
+        $this->assertLoads(['foo/ok' => ['1.0.0.0']], 'foo/ok', 'foo/corrupt');
+        self::assertSame(3, $http->attempts);
+        $this->assertMetadataCaches([$mirror => true], [$mirror => true]);
+
+        ['filter' => $filter] = $this->metadataRepo->getFilter(['foo/ok' => new Constraint('=', '1.0.0.0')], ['malware']);
+        $constraint = new MatchAllConstraint();
+        $constraint->setPrettyString('*');
+        self::assertEquals(
+            ['malware' => [new FilterListEntry('foo/ok', $constraint, 'malware', $entryUrl, 'Cached shared malware entry', 'ID-shared-malware')]],
+            $filter
+        );
+        self::assertSame('', $this->metadataIO->getOutput());
+    }
+
+    /**
+     * @dataProvider provideSameUrlRecoveryCases
+     * @param non-empty-string|null $mirror
+     */
+    public function testConcurrentSameUrlCaseVariants200ThenCorrupt304PreservesFreshness(bool $readOnly, ?int $recoveryStatus, ?string $mirror = null): void
+    {
+        $url = $mirror ?? self::FOO_URL;
+        $requests = [
+            self::transfer($url, 200, [self::CONDITIONAL], self::packageMetadata('foo/bar', '1.0.0'), ['Last-Modified: '.self::UPDATED]),
+            self::transfer($url, 304, [self::CONDITIONAL]),
+        ];
+        if (null !== $recoveryStatus) {
+            $requests[] = self::transfer($url, $recoveryStatus);
+        }
+        $http = $this->initMetadataRepository($requests, self::FILTER_ROOT);
+        $http->deferFirstPair = true;
+        $http->fulfillHttpErrors = true;
+        if (null !== $mirror) {
+            $this->rewriteMetadataUrl($mirror);
+        }
+        $this->seedMetadata('foo/bar', self::corruptMetadata());
+        $this->metadataCache->setReadOnly($readOnly);
+
+        $this->assertLoads(['foo/bar' => $readOnly ? ['1.0.0.0'] : ['1.0.0.0', '1.0.0.0']], 'Foo/Bar', 'foo/bar');
+        self::assertSame(count($requests), $http->attempts);
+        $this->assertMetadataCaches([$url => true], $recoveryStatus === 404 ? [$url => true] : []);
+        if (!$readOnly && null === $mirror) {
+            $this->assertLoads(['foo/bar' => ['1.0.0.0']], 'foo/bar');
+        } elseif ($recoveryStatus === 404) {
+            $this->assertEmptyMalwareFilter();
+        }
+        self::assertSame('', $this->metadataIO->getOutput());
+    }
+
+    /** @return array<string, array{bool, ?int, 2?: non-empty-string}> */
+    public static function provideSameUrlRecoveryCases(): array
+    {
+        return [
+            'writable cache repaired by concurrent 200' => [false, null],
+            'writable cache repaired through a rewritten URL' => [false, null, 'https://mirror-a.example.org/p2/foo/bar.json'],
+            'read-only cache recovery 304' => [true, 304],
+            'read-only cache recovery 404' => [true, 404],
+        ];
+    }
+
+    public function testCorruptCacheDegraded503WithPluginEtag304OnRetryPropagates503(): void
+    {
+        $etag = 'If-None-Match: "etag-1"';
+        $this->initMetadataRepository([
+            self::transfer(self::FOO_URL, 503, [$etag, self::CONDITIONAL]),
+            self::transfer(self::FOO_URL, 304, [$etag]),
+        ]);
+        $this->setPluginHeaders([$etag]);
+        $this->seedMetadata('foo/bar', self::corruptMetadata());
+
+        $this->assertLoadFailsWith503();
+        self::assertSame([], self::repositoryProperty('freshMetadataUrls')->getValue($this->metadataRepo));
+        self::assertStringContainsString('could not be fully loaded', $this->metadataIO->getOutput());
+    }
+
+    public function testCorruptCache503RecoveredBy200DoesNotEmitDegradedWarningOrEnterDegradedMode(): void
+    {
+        $this->initMetadataRepository([
+            self::transfer(self::FOO_URL, 503, [self::CONDITIONAL]),
+            self::transfer(self::FOO_URL, 200, [], self::packageMetadata('foo/bar', '2.0.0'), ['Last-Modified: '.self::UPDATED]),
+            self::transfer('https://example.org/p2/baz/qux.json', 503, [self::CONDITIONAL]),
+        ]);
+        $this->seedMetadata('foo/bar', self::corruptMetadata());
+        $this->seedMetadata('baz/qux', self::packageMetadata('baz/qux', '1.0.0', self::MODIFIED));
+
+        $this->assertLoads(['foo/bar' => ['2.0.0.0']], 'foo/bar');
+        self::assertSame('', $this->metadataIO->getOutput());
+        self::assertFalse(self::repositoryProperty('degradedMode')->getValue($this->metadataRepo));
+
+        $this->assertLoads(['baz/qux' => ['1.0.0.0']], 'baz/qux');
+        self::assertStringContainsString('could not be fully loaded', $this->metadataIO->getOutput());
+        self::assertTrue(self::repositoryProperty('degradedMode')->getValue($this->metadataRepo));
+    }
+
+    private function createTrackedConfig(): Config
+    {
+        $config = FactoryMock::createConfig();
+        $this->tempHomes[] = $config->get('home');
+
+        return $config;
+    }
+
+    private function createEventDispatcher(Config $config): EventDispatcher
+    {
+        $composer = new PartialComposer();
+        $composer->setConfig($config);
+        $composer->setPackage(self::getRootPackage());
+
+        return new EventDispatcher($composer, new NullIO(), $this->getProcessExecutorMock());
+    }
+
+    /**
+     * @param list<array{url: non-empty-string, options: array<mixed>, status: int, body: string, headers: list<string>}> $requests
+     * @param array<mixed> $root
+     */
+    private function initMetadataRepository(array $requests, array $root = []): MetadataHttpDownloader
+    {
+        $config = $this->createTrackedConfig();
+        $this->metadataHttp = new MetadataHttpDownloader();
+        $this->metadataIO = new BufferIO();
+        $this->metadataEvents = $this->createEventDispatcher($config);
+        $url = 'https://example.org/packages.json';
+        $this->metadataRepo = new ComposerRepository(['url' => $url], $this->metadataIO, $config, $this->metadataHttp, $this->metadataEvents);
+        $this->metadataCache = $this->installCache($this->metadataRepo, $config->get('home').'/cache-repo');
+        $this->metadataHttp->expectedAttempts = count($requests);
+        array_unshift($requests, ['url' => $url, 'body' => JsonFile::encode($root + ['metadata-url' => self::METADATA_URL])]);
+        $this->metadataHttp->expects($requests, true);
+
+        return $this->metadataHttp;
+    }
+
+    /**
+     * @param non-empty-string $url
+     * @param list<string> $requestHeaders
+     * @param list<string> $headers
+     * @return array{url: non-empty-string, options: array<mixed>, status: int, body: string, headers: list<string>}
+     */
+    private static function transfer(string $url, int $status, array $requestHeaders = [], string $body = '', array $headers = []): array
+    {
+        $options = $requestHeaders === [] ? [] : ['http' => ['header' => $requestHeaders]];
+
+        return ['url' => $url, 'options' => $options, 'status' => $status, 'body' => $body, 'headers' => $headers];
+    }
+
+    private static function packageMetadata(string $name, string $version, ?string $modified = null): string
+    {
+        $data = ['packages' => [$name => [['name' => $name, 'version' => $version]]]];
+        if (null !== $modified) {
+            $data['last-modified'] = $modified;
+        }
+
+        return JsonFile::encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private static function corruptMetadata(string $name = 'foo/bar'): string
+    {
+        return '{"packages":{"'.$name.'":[{"last-modified":"'.self::MODIFIED.'"}';
+    }
+
+    private function seedMetadata(string $name, string $bytes): void
+    {
+        self::assertTrue($this->metadataCache->write('provider-'.str_replace('/', '~', $name).'.json', $bytes));
+    }
+
+    /** @param array<string, list<string>> $expectedVersions */
+    private function assertLoads(array $expectedVersions, string ...$names): void
+    {
+        $result = $this->metadataRepo->loadPackages(array_fill_keys($names, null), ['stable' => BasePackage::STABILITY_STABLE], []);
+        $versions = [];
+        foreach ($result['packages'] as $package) {
+            $versions[$package->getName()][] = $package->getVersion();
+        }
+        self::assertSame(array_keys($expectedVersions), $result['namesFound']);
+        self::assertSame($expectedVersions, $versions);
+    }
+
+    /**
+     * @param array<string, bool> $fresh
+     * @param array<string, bool> $notFound
+     */
+    private function assertMetadataCaches(array $fresh, array $notFound): void
+    {
+        self::assertSame($fresh, self::repositoryProperty('freshMetadataUrls')->getValue($this->metadataRepo));
+        self::assertSame($notFound, self::repositoryProperty('packagesNotFoundCache')->getValue($this->metadataRepo));
+    }
+
+    private function assertLoadFailsWith503(): void
+    {
+        try {
+            $this->metadataRepo->loadPackages(['foo/bar' => null], ['stable' => BasePackage::STABILITY_STABLE], []);
+            self::fail('Expected a failed metadata download');
+        } catch (TransportException $e) {
+            self::assertSame(503, $e->getStatusCode());
+        }
+    }
+
+    private function assertEmptyMalwareFilter(): void
+    {
+        ['filter' => $filter] = $this->metadataRepo->getFilter(['foo/bar' => new Constraint('=', '1.0.0.0')], ['malware']);
+        self::assertSame([], $filter);
+    }
+
+    /** @param non-empty-string $url */
+    private function rewriteMetadataUrl(string $url): void
+    {
+        $this->metadataEvents->addListener(PluginEvents::PRE_FILE_DOWNLOAD, static function (PreFileDownloadEvent $event) use ($url): void {
+            if (0 === strpos($event->getProcessedUrl(), 'https://example.org/p2/')) {
+                $event->setProcessedUrl($url);
+            }
+        });
+    }
+
+    /** @param list<string> $headers */
+    private function setPluginHeaders(array $headers): void
+    {
+        $this->metadataEvents->addListener(PluginEvents::PRE_FILE_DOWNLOAD, static function (PreFileDownloadEvent $event) use ($headers): void {
+            if (self::FOO_URL === $event->getProcessedUrl()) {
+                $event->setTransportOptions(['http' => ['header' => $headers]]);
+            }
+        });
+    }
+
+    /** @return mixed */
+    private static function cachedDownload(ComposerRepository $repository, string $name)
+    {
+        $method = new \ReflectionMethod($repository, 'startCachedAsyncDownload');
+        if (\PHP_VERSION_ID < 80100) {
+            $method->setAccessible(true);
+        }
+        $resolved = null;
+        $method->invoke($repository, $name, $name)->then(static function ($spec) use (&$resolved): void {
+            $resolved = $spec;
+        });
+
+        return $resolved;
+    }
+
+    private static function repositoryProperty(string $name): \ReflectionProperty
+    {
+        $property = new \ReflectionProperty(ComposerRepository::class, $name);
+        if (\PHP_VERSION_ID < 80100) {
+            $property->setAccessible(true);
+        }
+
+        return $property;
+    }
+
+    private function installCache(ComposerRepository $repository, string $directory): Cache
+    {
+        $cache = new Cache(new NullIO(), $directory, 'a-z0-9.$~_');
+        $this->setRepositoryCache($repository, $cache);
+
+        return $cache;
+    }
+
+    /**
+     * @param list<array{string, int|null}> $settlements
+     */
+    private function createSettlementSpyHttpDownloader(BufferIO $io, Config $config, array &$settlements): HttpDownloader
+    {
+        return new class($io, $config, $settlements) extends HttpDownloader {
+            /** @var list<array{string, int|null}> */
+            private $settlements;
+
+            /**
+             * @param list<array{string, int|null}> $settlements
+             */
+            public function __construct(BufferIO $io, Config $config, array &$settlements)
+            {
+                parent::__construct($io, $config);
+                $this->settlements = &$settlements;
+            }
+
+            public function add($url, $options = []): PromiseInterface
+            {
+                $settlements = &$this->settlements;
+
+                return parent::add($url, $options)->then(
+                    static function (Response $response) use (&$settlements): Response {
+                        $settlements[] = ['fulfilled', $response->getStatusCode()];
+
+                        return $response;
+                    },
+                    static function ($e) use (&$settlements): PromiseInterface {
+                        $settlements[] = ['rejected', $e instanceof TransportException ? $e->getStatusCode() : null];
+
+                        return \React\Promise\reject($e);
+                    }
+                );
+            }
+        };
+    }
+
+    private function setRepositoryCache(ComposerRepository $repository, Cache $cache): void
+    {
+        self::repositoryProperty('cache')->setValue($repository, $cache);
+    }
+}
+
+final class MetadataHttpDownloader extends HttpDownloaderMock
+{
+    /** @var bool */
+    public $fulfillHttpErrors = false;
+    /** @var bool */
+    public $deferFirstPair = false;
+    /** @var int */
+    public $expectedAttempts = 0;
+    /** @var int */
+    public $attempts = 0;
+    /** @var int */
+    private $rootDownloads = 0;
+    /** @var list<array{Deferred<Response>, Response}> */
+    private $pending = [];
+
+    public function get($fileUrl, $options = []): Response
+    {
+        ++$this->rootDownloads;
+
+        return parent::get($fileUrl, $options);
+    }
+
+    public function add(string $url, array $options = []): PromiseInterface
+    {
+        assert('' !== $url);
+        ++$this->attempts;
+        try {
+            $response = parent::get($url, $options);
+        } catch (TransportException $e) {
+            $status = (int) $e->getCode();
+            if (!$this->fulfillHttpErrors) {
+                $e->setStatusCode($status);
+
+                return \React\Promise\reject($e);
+            }
+            $response = new Response(['url' => $url], $status, array_values($e->getHeaders() ?? []), $e->getResponse());
+        }
+
+        if ($this->deferFirstPair && $this->attempts <= 2) {
+            $deferred = new Deferred();
+            $this->pending[] = [$deferred, $response];
+
+            return $deferred->promise();
+        }
+
+        return \React\Promise\resolve($response);
+    }
+
+    public function addCopy(string $url, string $to, array $options = [])
+    {
+        ++$this->attempts;
+        \PHPUnit\Framework\Assert::fail('Unexpected download to '.$to.' from '.$url);
+    }
+
+    public function countActiveJobs(?int $index = null): int
+    {
+        if ([] !== $this->pending) {
+            \PHPUnit\Framework\Assert::assertCount(2, $this->pending, 'Both metadata requests must be in flight before the 200 response repairs the cache.');
+            $pending = $this->pending;
+            $this->pending = [];
+            foreach ($pending as [$deferred, $response]) {
+                $deferred->resolve($response);
+            }
+        }
+
+        return 0;
+    }
+
+    public function assertComplete(): void
+    {
+        parent::assertComplete();
+        \PHPUnit\Framework\Assert::assertSame(1, $this->rootDownloads);
+        \PHPUnit\Framework\Assert::assertSame($this->expectedAttempts, $this->attempts);
     }
 }
