@@ -12,6 +12,7 @@
 
 namespace Composer\Test\Util\Http;
 
+use Composer\Config;
 use Composer\Downloader\MaxFileSizeExceededException;
 use Composer\Downloader\TransportException;
 use Composer\IO\BufferIO;
@@ -20,7 +21,10 @@ use Composer\Test\TestCase;
 use Composer\Util\AuthHelper;
 use Composer\Util\Http\CurlDownloader;
 use Composer\Util\Http\Response;
+use Composer\Util\HttpDownloader;
+use Composer\Util\LoopWaitCoordinator;
 use Composer\Util\Platform;
+use Composer\Util\ProcessExecutor;
 use Symfony\Component\Console\Output\OutputInterface;
 
 class CurlDownloaderTest extends TestCase
@@ -185,6 +189,260 @@ class CurlDownloaderTest extends TestCase
         self::assertIsFloat($timeout);
         self::assertGreaterThan(0.0, $timeout);
         self::assertLessThanOrEqual(0.25, $timeout);
+    }
+
+    public function testAbortedDelayedRetryKeepsOriginHoldBoundedAndPrunesWhenExpired(): void
+    {
+        $downloader = $this->createDownloader();
+        $job = $this->createJob();
+        $this->scheduleRetry($downloader, $job, 2.0);
+        $downloader->abortRequest((int) $job['curlHandle']);
+
+        self::assertSame([], $this->readDelayedJobs($downloader));
+        self::assertTrue($downloader->isOriginOnHold('example.org'));
+
+        $timeout = self::callPrivate($downloader, 'getSelectTimeout');
+        self::assertIsFloat($timeout);
+        self::assertGreaterThan(0.0, $timeout);
+        self::assertLessThanOrEqual(2.0, $timeout);
+
+        $downloader->tick();
+        self::assertFalse(LoopWaitCoordinator::forDownloader($downloader)->lastTickWaited);
+
+        $this->letWaitsRunOut($downloader);
+        $downloader->tick();
+        self::assertFalse(LoopWaitCoordinator::forDownloader($downloader)->lastTickWaited);
+        // verify tick() itself pruned the expired hold before calling isOriginOnHold()
+        self::assertSame([], $this->readProperty($downloader, 'retryAfterOrigins'));
+        self::assertFalse($downloader->isOriginOnHold('example.org'));
+    }
+
+    public function testIsOriginOnHoldDoesNotPruneExpiredEntryBeforeSelectConsumesIt(): void
+    {
+        $downloader = $this->createDownloader();
+        $job = $this->createJob();
+        $this->scheduleRetry($downloader, $job, 30.0);
+        $downloader->abortRequest((int) $job['curlHandle']);
+
+        $this->letWaitsRunOut($downloader);
+
+        // isOriginOnHold() is read-only so another queued request for the same origin does not lose its zero-timeout wakeup
+        self::assertFalse($downloader->isOriginOnHold('example.org'));
+        $origins = $this->readProperty($downloader, 'retryAfterOrigins');
+        self::assertIsArray($origins);
+        self::assertArrayHasKey('example.org', $origins);
+
+        self::assertSame(0.0, self::callPrivate($downloader, 'getSelectTimeout'));
+        self::assertSame([], $this->readProperty($downloader, 'retryAfterOrigins'));
+        self::assertSame(5.0, self::callPrivate($downloader, 'getSelectTimeout'));
+    }
+
+    public function testAbortedOriginHoldRemainsBoundedAlongsideActiveTransfer(): void
+    {
+        LoopbackHttpServer::withEnvironment(function (): void {
+            $server = $this->createLocalServer();
+            $downloader = $this->createDownloader();
+            $activeId = $downloader->download(
+                static function (): void {
+                },
+                static function (): void {
+                },
+                '127.0.0.1',
+                'http://'.stream_socket_get_name($server, false).'/active',
+                []
+            );
+
+            try {
+                $abortedJob = $this->createJob();
+                $this->scheduleRetry($downloader, $abortedJob, 2.0);
+                $downloader->abortRequest((int) $abortedJob['curlHandle']);
+
+                // announcing while an unrelated transfer is active must not erase an unexpired origin hold
+                $this->announceRetryAfterWaits($downloader);
+                self::assertTrue($downloader->isOriginOnHold('example.org'));
+                $timeout = self::callPrivate($downloader, 'getSelectTimeout');
+                self::assertIsFloat($timeout);
+                self::assertGreaterThan(0.0, $timeout);
+                self::assertLessThanOrEqual(2.0, $timeout);
+
+                // once the hold expires, getSelectTimeout() wakes immediately once and prunes it
+                $this->letWaitsRunOut($downloader);
+                self::assertSame(0.0, self::callPrivate($downloader, 'getSelectTimeout'));
+                self::assertSame([], $this->readProperty($downloader, 'retryAfterOrigins'));
+                self::assertSame(5.0, self::callPrivate($downloader, 'getSelectTimeout'));
+            } finally {
+                $downloader->abortRequest($activeId);
+            }
+        });
+    }
+
+    public function testDelayedOnlyTickPrunesExpiredOriginHoldAndWakesImmediately(): void
+    {
+        $downloader = $this->createDownloader();
+        $this->scheduleRetry($downloader, $this->createJob(0, 'other.org'), 30.0);
+        $abortedJob = $this->createJob(0, 'example.org');
+        $this->scheduleRetry($downloader, $abortedJob, 30.0);
+        $downloader->abortRequest((int) $abortedJob['curlHandle']);
+
+        $origins = $this->readProperty($downloader, 'retryAfterOrigins');
+        self::assertIsArray($origins);
+        $origins['example.org']['until'] = 0.0;
+        $this->writeProperty($downloader, 'retryAfterOrigins', $origins);
+
+        $downloader->tick();
+
+        self::assertTrue(LoopWaitCoordinator::forDownloader($downloader)->lastTickWaited);
+        self::assertCount(1, $this->readDelayedJobs($downloader));
+        $remainingOrigins = $this->readProperty($downloader, 'retryAfterOrigins');
+        self::assertIsArray($remainingOrigins);
+        self::assertArrayNotHasKey('example.org', $remainingOrigins);
+        self::assertArrayHasKey('other.org', $remainingOrigins);
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testDelayedTickSleepsUntilTheNextRetryOrOriginDeadline(): void
+    {
+        require_once __DIR__.'/../../Fixtures/Util/Http/CurlDownloaderProbe.php';
+        $this->resetCurlProbe(null, 1000.0);
+        $downloader = $this->createDownloader();
+        $this->scheduleRetry($downloader, $this->createJob(3), null);
+        $state = LoopWaitCoordinator::forDownloader($downloader);
+
+        $downloader->tick();
+        self::assertSame([10000], $this->getCurlProbe()['usleepCalls']);
+        self::assertTrue($state->lastTickWaited);
+
+        $this->advanceCurlProbeClock(0.5 - 1 / 128);
+        $downloader->tick();
+        self::assertSame([10000, 7812], $this->getCurlProbe()['usleepCalls']);
+
+        $this->advanceCurlProbeClock(1 / 128 - 1 / 2048);
+        $downloader->tick();
+        self::assertSame([10000, 7812, 488], $this->getCurlProbe()['usleepCalls']);
+        self::assertFalse($state->lastTickWaited);
+
+        $this->resetCurlProbe(null, 1000.0);
+        $downloader = $this->createDownloader();
+        $this->scheduleRetry($downloader, $this->createJob(0, 'later.org'), 30.0);
+        $abortedJob = $this->createJob();
+        $this->scheduleRetry($downloader, $abortedJob, 2.0);
+        $downloader->abortRequest((int) $abortedJob['curlHandle']);
+
+        $this->advanceCurlProbeClock(2.0 - 1 / 256);
+        $downloader->tick();
+        self::assertSame([3906], $this->getCurlProbe()['usleepCalls']);
+        self::assertTrue(LoopWaitCoordinator::forDownloader($downloader)->lastTickWaited);
+
+        $this->advanceCurlProbeClock(1 / 256);
+        $downloader->tick();
+        self::assertSame([3906], $this->getCurlProbe()['usleepCalls']);
+        self::assertTrue(LoopWaitCoordinator::forDownloader($downloader)->lastTickWaited);
+        self::assertFalse($downloader->isOriginOnHold('example.org'));
+    }
+
+    /**
+     * @dataProvider provideSelectResults
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testActiveTickBackoff(int $result, float $elapsed, ?float $remainingHold, float $expectedTimeout, bool $waited): void
+    {
+        require_once __DIR__.'/../../Fixtures/Util/Http/CurlDownloaderProbe.php';
+
+        LoopbackHttpServer::withEnvironment(function () use ($result, $elapsed, $remainingHold, $expectedTimeout, $waited): void {
+            $this->resetCurlProbe(function () use ($result, $elapsed): int {
+                $this->advanceCurlProbeClock($elapsed);
+
+                return $result;
+            }, 1000.0);
+            $server = $this->createLocalServer();
+            $io = new BufferIO();
+            $config = new Config(false);
+            $config->merge(['config' => ['secure-http' => false]]);
+            $http = new HttpDownloader($io, $config);
+            $process = new ProcessExecutor($io);
+            $process->enableAsync();
+            $process->setMaxJobs(0);
+            $process->executeAsync([\PHP_BINARY, '-r', 'exit(0);']);
+            $property = new \ReflectionProperty(HttpDownloader::class, 'curl');
+            if (\PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $downloader = $property->getValue($http);
+            self::assertInstanceOf(CurlDownloader::class, $downloader);
+            $id = $downloader->download(
+                static function (): void {
+                },
+                static function (): void {
+                },
+                '127.0.0.1',
+                'http://'.stream_socket_get_name($server, false).'/active',
+                ['http' => ['method' => 'HEAD', 'timeout' => 8]]
+            );
+
+            try {
+                if (null !== $remainingHold) {
+                    $job = $this->createJob();
+                    $this->scheduleRetry($downloader, $job, 2.0);
+                    $downloader->abortRequest((int) $job['curlHandle']);
+                    $this->advanceCurlProbeClock(2.0 - $remainingHold);
+                }
+                $waitState = LoopWaitCoordinator::forDownloader($http);
+                $waitState->countHttpJobs($http, $process, 0);
+                self::assertSame([$expectedTimeout], $this->getCurlProbe()['selectTimeouts']);
+                self::assertSame($result === -1 ? [150] : [], $this->getCurlProbe()['usleepCalls']);
+                self::assertSame($waited, $waitState->lastTickWaited);
+            } finally {
+                $downloader->abortRequest($id);
+                fclose($server);
+            }
+        });
+    }
+
+    /** @return array<string, array{int, float, float|null, float, bool}> */
+    public static function provideSelectResults(): array
+    {
+        return [
+            'descriptor ready' => [1, 0.0, null, 0.05, true],
+            'immediate timeout' => [0, 0.0, null, 0.05, false],
+            'blocking timeout' => [0, 1 / 256, null, 0.05, true],
+            'select failure' => [-1, 1 / 256, null, 0.05, false],
+            'process cap before origin deadline' => [0, 0.0, 0.125, 0.05, false],
+            'submillisecond deadline' => [0, 1 / 256, 1 / 2048, 1 / 2048, false],
+            'expired hold' => [0, 0.0, 0.0, 0.0, true],
+            'expired hold despite select failure' => [-1, 0.0, 0.0, 0.0, true],
+        ];
+    }
+
+    private function resetCurlProbe(?callable $selectHandler = null, ?float $now = null): void
+    {
+        $GLOBALS['__composer_curl_probe'] = [
+            'now' => $now,
+            'usleepCalls' => [],
+            'selectTimeouts' => [],
+            'execHandler' => null,
+            'selectHandler' => $selectHandler,
+            'passthroughUsleep' => false,
+        ];
+    }
+
+    private function advanceCurlProbeClock(float $seconds): void
+    {
+        $GLOBALS['__composer_curl_probe']['now'] = (float) ($GLOBALS['__composer_curl_probe']['now'] ?? 0.0) + $seconds;
+    }
+
+    /**
+     * @return array{usleepCalls: list<int>, selectTimeouts: list<float>}
+     */
+    private function getCurlProbe(): array
+    {
+        return [
+            'usleepCalls' => $GLOBALS['__composer_curl_probe']['usleepCalls'],
+            'selectTimeouts' => $GLOBALS['__composer_curl_probe']['selectTimeouts'],
+        ];
     }
 
     public function testDueRetryIsStartedWhileALaterOneKeepsWaiting(): void
