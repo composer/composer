@@ -50,16 +50,37 @@ class GitExcludeFilter extends BaseExcludeFilter
      */
     public function parseGitAttributesLine(string $line): ?array
     {
-        $parts = Preg::split('#\s+#', $line);
+        $parts = Preg::split('#\s+#', $line, 2);
 
-        if (count($parts) === 2 && $parts[1] === 'export-ignore') {
-            return $this->generatePattern($parts[0]);
+        if (!isset($parts[1])) {
+            return null;
         }
 
-        if (count($parts) === 2 && $parts[1] === '-export-ignore') {
-            return $this->generatePattern('!'.$parts[0]);
+        [$pattern, $attributeList] = $parts;
+        if (Preg::isMatch('~^"((?:[^"\\\\]|\\\\(?:[abfnrtv"\\\\]|[0-3][0-7]{2}))*)"\s*(.*)$~D', $line, $matches)) {
+            $pattern = stripcslashes($matches[1]);
+            $attributeList = $matches[2];
         }
 
-        return null;
+        if ($pattern === '' || $pattern[0] === '!' || (strlen($pattern) > strlen('[attr]') && 0 === strpos($pattern, '[attr]'))) {
+            return null;
+        }
+
+        $exportIgnore = null;
+        foreach (Preg::split('#\s+#', $attributeList, -1, PREG_SPLIT_NO_EMPTY) as $attribute) {
+            if (!Preg::isMatch('{^([!-]?)(?!builtin_)([A-Za-z0-9_.][A-Za-z0-9_.-]*)(=.*)?$}D', $attribute, $matches)) {
+                return null;
+            }
+
+            if ($matches[2] === 'export-ignore') {
+                $exportIgnore = $matches[1] === '' && !isset($matches[3]);
+            }
+        }
+
+        if ($exportIgnore === null) {
+            return null;
+        }
+
+        return $this->generatePattern(($exportIgnore ? '' : '!').$pattern);
     }
 }
