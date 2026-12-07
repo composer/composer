@@ -110,10 +110,14 @@ class ArchiveManagerTest extends ArchiverTestCase
         $target = $this->getTargetName($package, 'tar');
         $this->filesystem->ensureDirectoryExists($this->targetDir);
         file_put_contents($target, 'existing archive');
+        touch($target, $mtime = time() - 3600);
 
         $result = $manager->archive($package, 'tar', $this->targetDir);
 
         self::assertSame(realpath($target), realpath($result));
+        self::assertStringEqualsFile($target, 'existing archive');
+        clearstatcache(true, $target);
+        self::assertSame($mtime, filemtime($target));
         self::assertCount(1, $sourcePaths);
         self::assertDirectoryDoesNotExist($sourcePaths[0]);
     }
