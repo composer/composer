@@ -76,15 +76,12 @@ class VersionParser extends SemverVersionParser
             return true;
         }
 
-        if (in_array($normalizedFrom, ['dev-master', 'dev-trunk', 'dev-default', 'dev-main'], true)) {
-            $normalizedFrom = VersionParser::DEFAULT_BRANCH_ALIAS;
-        }
-        if (in_array($normalizedTo, ['dev-master', 'dev-trunk', 'dev-default', 'dev-main'], true)) {
-            $normalizedTo = VersionParser::DEFAULT_BRANCH_ALIAS;
-        }
-
-        if (strpos($normalizedFrom, 'dev-') === 0 || strpos($normalizedTo, 'dev-') === 0) {
+        // dev branches cannot be ordered, so moving onto one is an upgrade and off one a downgrade
+        if (strpos($normalizedTo, 'dev-') === 0) {
             return true;
+        }
+        if (strpos($normalizedFrom, 'dev-') === 0) {
+            return false;
         }
 
         $sorted = Semver::sort([$normalizedTo, $normalizedFrom]);
