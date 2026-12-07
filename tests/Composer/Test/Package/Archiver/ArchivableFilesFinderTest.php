@@ -160,9 +160,24 @@ class ArchivableFilesFinderTest extends TestCase
     {
         $this->skipIfNotExecutable('git');
 
-        foreach (['quotedA.foo', 'L/keep.foo', 'L/drop.foo', 'M/sub/keep.foo', 'M/other.foo', 'N/test.foo', 'macroA.foo', 'macroB.foo', 'macroC.foo', 'macroD.foo'] as $relativePath) {
+        $extraFiles = [
+            'O/.gitattributes' => implode("\n", [
+                'docs export-ignore',
+                '/a.foo export-ignore',
+                'b.foo dist-ignore',
+                'nestedKeep.foo -export-ignore',
+                '/sub/deep.foo export-ignore',
+                '[attr]nested-macro export-ignore',
+                'x.foo nested-macro',
+            ]),
+            'O/sub/.gitattributes' => 'deep.foo -export-ignore',
+        ];
+        foreach (['quotedA.foo', 'L/keep.foo', 'L/drop.foo', 'M/sub/keep.foo', 'M/other.foo', 'N/test.foo', 'macroA.foo', 'macroB.foo', 'macroC.foo', 'macroD.foo', 'nestedKeep.foo', 'O/nestedKeep.foo', 'O/a.foo', 'O/b.foo', 'O/x.foo', 'O/docs/c.foo', 'O/sub/a.foo', 'O/sub/b.foo', 'O/sub/deep.foo', 'P/a.foo'] as $relativePath) {
+            $extraFiles[$relativePath] = '';
+        }
+        foreach ($extraFiles as $relativePath => $contents) {
             $this->fs->ensureDirectoryExists(dirname($this->sources.'/'.$relativePath));
-            file_put_contents($this->sources.'/'.$relativePath, '');
+            file_put_contents($this->sources.'/'.$relativePath, $contents);
         }
 
         file_put_contents($this->sources.'/.gitattributes', implode("\n", [
@@ -206,6 +221,7 @@ class ArchivableFilesFinderTest extends TestCase
             'macroC.foo export-ignore keep',
             'macroD.foo export-ignore -dist-ignore',
             '/N dist-ignore',
+            'nestedKeep.foo export-ignore',
         ]));
 
         $this->finder = new ArchivableFilesFinder($this->sources, []);
