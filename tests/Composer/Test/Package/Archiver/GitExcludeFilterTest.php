@@ -105,6 +105,10 @@ class GitExcludeFilterTest extends TestCase
                 "docs export-ignore\ndocs/sub -export-ignore\ndocs/sub/keep.md !export-ignore\n*.md export-ignore\nREADME.md -export-ignore\n",
                 ['/docs/sub/keep.md' => true, '/docs/sub' => true, '/src/README.md' => false, '/src/other.md' => true],
             ],
+            'macros expand in place' => [
+                "a dist-ignore\n[attr]dist-ignore export-ignore\n[attr]nested text dist-ignore\n[attr]keep -export-ignore\n[attr]loop loop export-ignore\nb nested\nc export-ignore keep\nd keep dist-ignore\ne export-ignore -dist-ignore\nf !nested\ng loop\n",
+                ['/a' => true, '/b' => true, '/c' => false, '/d' => true, '/e' => true, '/f' => false, '/g' => true],
+            ],
         ];
     }
 }
