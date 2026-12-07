@@ -468,4 +468,31 @@ Lock file operations: 0 installs, 0 updates, 2 removals
             'Running composer update root/req --with-dependencies',
         ];
     }
+
+    public function testRemovePathRepositoryPackageInstalledToItsSourceKeepsTheSource(): void
+    {
+        // the url is the package's install path, like a custom installer path pointing at the source, see https://github.com/composer/composer/pull/9116
+        $dir = $this->initTempComposer([
+            'repositories' => [['type' => 'path', 'url' => 'vendor/test/bar']],
+            'require' => ['test/bar' => '*'],
+        ]);
+        mkdir($dir.'/vendor/test/bar', 0777, true);
+        file_put_contents($dir.'/vendor/test/bar/composer.json', $source = '{"name": "test/bar", "version": "1.0.0"}');
+
+        $appTester = $this->getApplicationTester();
+        self::assertEquals(Command::SUCCESS, $appTester->run(['command' => 'install', '--no-interaction' => true]));
+        self::assertStringContainsString('- Installing test/bar (1.0.0): Source already present', $appTester->getDisplay(true));
+        self::assertStringEqualsFile($dir.'/vendor/test/bar/composer.json', $source);
+
+        file_put_contents($dir.'/vendor/test/bar/composer.json', $source = '{"name": "test/bar", "version": "1.0.1"}');
+        $appTester = $this->getApplicationTester();
+        self::assertEquals(Command::SUCCESS, $appTester->run(['command' => 'update', '--no-audit' => true, '--no-interaction' => true]));
+        self::assertStringContainsString('- Upgrading test/bar (1.0.0 => 1.0.1): Source already present', $appTester->getDisplay(true));
+        self::assertStringEqualsFile($dir.'/vendor/test/bar/composer.json', $source);
+
+        $appTester = $this->getApplicationTester();
+        self::assertEquals(Command::SUCCESS, $appTester->run(['command' => 'remove', 'packages' => ['test/bar'], '--no-audit' => true, '--no-interaction' => true]));
+        self::assertStringContainsString('- Removing test/bar (1.0.1), source is still present in ', $appTester->getDisplay(true));
+        self::assertStringEqualsFile($dir.'/vendor/test/bar/composer.json', $source);
+    }
 }

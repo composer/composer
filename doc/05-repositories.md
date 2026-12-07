@@ -834,6 +834,13 @@ monolithic repository.
 }
 ```
 
+If the package is installed to the directory the repository points to, for
+example through a
+[custom installer path](faqs/how-do-i-install-a-package-to-a-custom-path-for-my-framework.md),
+it is neither symlinked nor copied, and the console will read
+`Source already present`. Removing the package leaves the directory in place.
+This allows a package to be developed where it is installed.
+
 Leading tildes are expanded to the current user's home folder, and environment
 variables are parsed in both Windows and Linux/Mac notations. For example
 `~/git/mypackage` will automatically load the mypackage clone from
