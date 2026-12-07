@@ -437,7 +437,8 @@ class Locker
     /**
      * Updates the lock file's hash in-place from a given composer.json's JsonFile
      *
-     * This does not reload or require any packages.
+     * This does not reload or require any packages. If $vendorDir was up to date with the lock file,
+     * it is touched afterwards so it does not look older than the rewritten lock file.
      *
      * Use this only to update the lock file hash after updating a composer.json in ways that are guaranteed NOT to impact the dependency resolution.
      *
@@ -445,12 +446,17 @@ class Locker
      *
      * @param (callable(array<string, mixed>): array<string, mixed>)|null $dataProcessor Receives the lock data and can process it before it gets written to disk
      */
-    public function updateHash(JsonFile $composerJson, ?callable $dataProcessor = null): void
+    public function updateHash(JsonFile $composerJson, ?callable $dataProcessor = null, ?string $vendorDir = null): void
     {
         $contents = file_get_contents($composerJson->getPath());
         if (false === $contents) {
             throw new \RuntimeException('Unable to read '.$composerJson->getPath().' contents to update the lock file hash.');
         }
+
+        // a vendor dir older than the lock still needs an install, so leave it looking outdated
+        $vendorMtime = $vendorDir !== null && is_dir($vendorDir) ? filemtime($vendorDir) : false;
+        $lockMtime = filemtime($this->lockFile->getPath());
+        $vendorUpToDate = is_int($vendorMtime) && is_int($lockMtime) && $vendorMtime >= $lockMtime;
 
         $lockData = $this->lockFile->read();
         $lockData['content-hash'] = Locker::getContentHash($contents);
@@ -461,6 +467,11 @@ class Locker
         $this->lockFile->write($this->fixupJsonDataType($lockData));
         $this->lockDataCache = null;
         $this->virtualFileWritten = false;
+
+        // keeps make-style "vendor: composer.lock" rules from reinstalling, see #11405
+        if ($vendorUpToDate && $vendorDir !== null) {
+            @touch($vendorDir);
+        }
     }
 
     /**
