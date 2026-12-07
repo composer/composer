@@ -225,7 +225,7 @@ EOT
         }
 
         if (!$dryRun && $composer->getLocker()->isLocked() && $composer->getConfig()->get('lock') && $changeCount > 0) {
-            $composer->getLocker()->updateHash($composerJson);
+            $composer->getLocker()->updateHash($composerJson, null, $composer->getConfig()->get('vendor-dir'));
         }
 
         if ($dryRun && $changeCount > 0) {

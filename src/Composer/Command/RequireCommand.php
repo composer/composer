@@ -568,7 +568,7 @@ EOT
                     }
 
                     return $lockData;
-                });
+                }, $composer->getConfig()->get('vendor-dir'));
             }
         }
 

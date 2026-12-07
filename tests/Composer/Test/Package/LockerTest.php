@@ -242,6 +242,55 @@ class LockerTest extends TestCase
         self::assertSame(Locker::getContentHash(JsonFile::encode($base)), Locker::getContentHash(JsonFile::encode($withOtherConfig)));
     }
 
+    public function testUpdateHashKeepsTheNewLockMtimeAndTouchesAnUpToDateVendorDir(): void
+    {
+        [$lockPath, $vendorDir, $composerJson] = $this->setUpHashUpdate(time() - 30, time() - 20);
+
+        $locker = new Locker(new NullIO(), new JsonFile($lockPath), $this->createInstallationManagerMock(), $composerJson);
+        $locker->updateHash(new JsonFile(dirname($lockPath).'/composer.json'), null, $vendorDir);
+
+        clearstatcache();
+        $lock = json_decode((string) file_get_contents($lockPath), true);
+        self::assertIsArray($lock);
+        self::assertSame(Locker::getContentHash($composerJson), $lock['content-hash']);
+        self::assertGreaterThan(time() - 20, filemtime($lockPath));
+        self::assertGreaterThanOrEqual(filemtime($lockPath), filemtime($vendorDir));
+    }
+
+    public function testUpdateHashLeavesAnOutdatedVendorDirAlone(): void
+    {
+        $vendorMtime = time() - 30;
+        [$lockPath, $vendorDir, $composerJson] = $this->setUpHashUpdate(time() - 20, $vendorMtime);
+
+        $locker = new Locker(new NullIO(), new JsonFile($lockPath), $this->createInstallationManagerMock(), $composerJson);
+        $locker->updateHash(new JsonFile(dirname($lockPath).'/composer.json'), null, $vendorDir);
+
+        clearstatcache();
+        self::assertSame($vendorMtime, filemtime($vendorDir));
+    }
+
+    /**
+     * @return array{string, string, string} lock path, vendor dir and the new composer.json contents
+     */
+    private function setUpHashUpdate(int $lockMtime, int $vendorMtime): array
+    {
+        $dir = $this->initTempComposer(['require' => ['acme/foo' => '^1.0']], [], [
+            'content-hash' => 'stale',
+            'packages' => [],
+            'packages-dev' => [],
+            'stability-flags' => new \stdClass(),
+            'platform' => new \stdClass(),
+            'platform-dev' => new \stdClass(),
+        ]);
+        $composerJson = JsonFile::encode(['require' => ['acme/foo' => '^2.0']])."\n";
+        file_put_contents($dir.'/composer.json', $composerJson);
+        mkdir($dir.'/vendor');
+        touch($dir.'/composer.lock', $lockMtime);
+        touch($dir.'/vendor', $vendorMtime);
+
+        return [$dir.'/composer.lock', $dir.'/vendor', $composerJson];
+    }
+
     /**
      * @return \PHPUnit\Framework\MockObject\MockObject&JsonFile
      */
