@@ -419,6 +419,7 @@ class GitTest extends TestCase
             ['ssh://git@[::1]:2222/acme/repo.git'],
             ['ssh://git@[2001:db8::1]/acme/repo.git'],
             ['ssh://git@example.com/acme/re:po.git'],
+            ['ssh://example.com/acme/repo@v1:x.git'],
         ];
     }
 
@@ -443,6 +444,7 @@ class GitTest extends TestCase
         return [
             ['ssh://git@example.com:acme/repo.git'],
             ['ssh://git@[::1]:acme/repo.git'],
+            ['ssh://git@example.com:22abc/acme/repo.git'],
         ];
     }
 
