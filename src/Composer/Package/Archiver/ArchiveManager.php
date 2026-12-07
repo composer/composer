@@ -166,69 +166,74 @@ class ArchiveManager
 
         $filesystem = new Filesystem();
 
+        // Directory used to download the sources, null when archiving the root package in place
+        $tempSourcePath = null;
         if ($package instanceof RootPackageInterface) {
             $sourcePath = realpath('.');
         } else {
-            // Directory used to download the sources
-            $sourcePath = sys_get_temp_dir().'/composer_archive'.bin2hex(random_bytes(5));
-            $filesystem->ensureDirectoryExists($sourcePath);
-
-            try {
-                // Download sources
-                $promise = $this->downloadManager->download($package, $sourcePath);
-                SyncHelper::await($this->loop, $promise);
-                $promise = $this->downloadManager->install($package, $sourcePath);
-                SyncHelper::await($this->loop, $promise);
-            } catch (\Exception $e) {
-                $filesystem->removeDirectory($sourcePath);
-                throw  $e;
-            }
-
-            // Check exclude from downloaded composer.json
-            if (file_exists($composerJsonPath = $sourcePath.'/composer.json')) {
-                $jsonFile = new JsonFile($composerJsonPath);
-                $jsonData = $jsonFile->read();
-                if (!empty($jsonData['archive']['name'])) {
-                    $package->setArchiveName($jsonData['archive']['name']);
-                }
-                if (!empty($jsonData['archive']['exclude'])) {
-                    $package->setArchiveExcludes($jsonData['archive']['exclude']);
-                }
-            }
+            $sourcePath = $tempSourcePath = sys_get_temp_dir().'/composer_archive'.bin2hex(random_bytes(5));
+            $filesystem->ensureDirectoryExists($tempSourcePath);
         }
 
-        $supportedFormats = $this->getSupportedFormats();
-        $packageNameParts = null === $fileName ?
-            $this->getPackageFilenameParts($package)
-            : ['base' => $fileName];
+        try {
+            if (null !== $tempSourcePath) {
+                // Download sources
+                $promise = $this->downloadManager->download($package, $tempSourcePath);
+                SyncHelper::await($this->loop, $promise);
+                $promise = $this->downloadManager->install($package, $tempSourcePath);
+                SyncHelper::await($this->loop, $promise);
 
-        $packageName = $this->getPackageFilenameFromParts($packageNameParts);
-        $excludePatterns = $this->buildExcludePatterns($packageNameParts, $supportedFormats);
+                // Check exclude from downloaded composer.json
+                if (file_exists($composerJsonPath = $tempSourcePath.'/composer.json')) {
+                    $jsonFile = new JsonFile($composerJsonPath);
+                    $jsonData = $jsonFile->read();
+                    if (!empty($jsonData['archive']['name'])) {
+                        $package->setArchiveName($jsonData['archive']['name']);
+                    }
+                    if (!empty($jsonData['archive']['exclude'])) {
+                        $package->setArchiveExcludes($jsonData['archive']['exclude']);
+                    }
+                }
+            }
 
-        // Archive filename
-        $filesystem->ensureDirectoryExists($targetDir);
-        $target = realpath($targetDir).'/'.$packageName.'.'.$format;
-        $filesystem->ensureDirectoryExists(dirname($target));
+            $supportedFormats = $this->getSupportedFormats();
+            $packageNameParts = null === $fileName ?
+                $this->getPackageFilenameParts($package)
+                : ['base' => $fileName];
 
-        if ($this->overwriteFiles || !file_exists($target)) {
+            $packageName = $this->getPackageFilenameFromParts($packageNameParts);
+            $excludePatterns = $this->buildExcludePatterns($packageNameParts, $supportedFormats);
+
+            // Archive filename
+            $filesystem->ensureDirectoryExists($targetDir);
+            $target = realpath($targetDir).'/'.$packageName.'.'.$format;
+            $filesystem->ensureDirectoryExists(dirname($target));
+
+            if (!$this->overwriteFiles && file_exists($target)) {
+                return $target;
+            }
+
             // Create the archive
             $tempTarget = sys_get_temp_dir().'/composer_archive'.bin2hex(random_bytes(5)).'.'.$format;
             $filesystem->ensureDirectoryExists(dirname($tempTarget));
 
-            $archivePath = $usableArchiver->archive(
-                $sourcePath,
-                $tempTarget,
-                $format,
-                array_merge($excludePatterns, $package->getArchiveExcludes()),
-                $ignoreFilters
-            );
-            $filesystem->rename($archivePath, $target);
-            $filesystem->remove($tempTarget);
-        }
-
-        // cleanup temporary download
-        if (!$package instanceof RootPackageInterface) {
-            $filesystem->removeDirectory($sourcePath);
+            try {
+                $archivePath = $usableArchiver->archive(
+                    $sourcePath,
+                    $tempTarget,
+                    $format,
+                    array_merge($excludePatterns, $package->getArchiveExcludes()),
+                    $ignoreFilters
+                );
+                $filesystem->rename($archivePath, $target);
+            } finally {
+                $filesystem->remove($tempTarget);
+            }
+        } finally {
+            // cleanup temporary download
+            if (null !== $tempSourcePath) {
+                $filesystem->removeDirectory($tempSourcePath);
+            }
         }
 
         return $target;
