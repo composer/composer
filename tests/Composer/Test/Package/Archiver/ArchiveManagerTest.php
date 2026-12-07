@@ -13,6 +13,7 @@
 namespace Composer\Test\Package\Archiver;
 
 use Composer\IO\NullIO;
+use Composer\Downloader\DownloadManager;
 use Composer\Factory;
 use Composer\Package\Archiver\ArchiveManager;
 use Composer\Package\CompletePackage;
@@ -101,30 +102,20 @@ class ArchiveManagerTest extends ArchiverTestCase
 
     public function testArchiveWithoutOverwriteCleansUpDownloadedSources(): void
     {
-        $this->skipIfNotExecutable('git');
-
-        $this->setupGitRepo();
+        $sourcePaths = [];
+        $manager = $this->createManagerWithFakeDownloads($sourcePaths);
+        $manager->setOverwriteFiles(false);
 
         $package = $this->setupPackage();
-
-        $this->manager->archive($package, 'tar', $this->targetDir);
         $target = $this->getTargetName($package, 'tar');
-        self::assertFileExists($target);
+        $this->filesystem->ensureDirectoryExists($this->targetDir);
+        file_put_contents($target, 'existing archive');
 
-        $before = glob(sys_get_temp_dir().'/composer_archive*');
-        self::assertIsArray($before);
-
-        $this->manager->setOverwriteFiles(false);
-        $result = $this->manager->archive($package, 'tar', $this->targetDir);
+        $result = $manager->archive($package, 'tar', $this->targetDir);
 
         self::assertSame(realpath($target), realpath($result));
-
-        // the sources downloaded to build the archive must not be left behind when the archive already exists
-        $after = glob(sys_get_temp_dir().'/composer_archive*');
-        self::assertIsArray($after);
-        self::assertSame([], array_values(array_diff($after, $before)));
-
-        unlink($target);
+        self::assertCount(1, $sourcePaths);
+        self::assertDirectoryDoesNotExist($sourcePaths[0]);
     }
 
     public function testGetPackageFilenameParts(): void
@@ -149,6 +140,27 @@ class ArchiveManagerTest extends ArchiverTestCase
             'archivertest-archivertest-master-4f26ae',
             $this->manager->getPackageFilename($package)
         );
+    }
+
+    /**
+     * @param list<string> $sourcePaths receives the paths the sources were downloaded to
+     */
+    protected function createManagerWithFakeDownloads(array &$sourcePaths): ArchiveManager
+    {
+        $dm = $this->getMockBuilder(DownloadManager::class)->disableOriginalConstructor()->getMock();
+        $dm->method('download')->willReturnCallback(static function ($package, string $path) use (&$sourcePaths) {
+            $sourcePaths[] = $path;
+            file_put_contents($path.'/file.txt', 'content');
+
+            return \React\Promise\resolve(null);
+        });
+        $dm->method('install')->willReturn(\React\Promise\resolve(null));
+
+        $factory = new Factory();
+        $io = new NullIO;
+        $loop = new Loop($factory->createHttpDownloader($io, FactoryMock::createConfig()));
+
+        return $factory->createArchiveManager($factory->createConfig(), $dm, $loop);
     }
 
     protected function getTargetName(CompletePackage $package, string $format, ?string $fileName = null): string
