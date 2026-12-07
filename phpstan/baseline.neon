@@ -602,11 +602,6 @@ parameters:
 			path: ../src/Composer/Command/ShowCommand.php
 
 		-
-			message: "#^Cannot call method getInstallationManager\\(\\) on Composer\\\\Composer\\|null\\.$#"
-			count: 2
-			path: ../src/Composer/Command/ShowCommand.php
-
-		-
 			message: "#^Foreach overwrites \\$packages with its value variable\\.$#"
 			count: 1
 			path: ../src/Composer/Command/ShowCommand.php

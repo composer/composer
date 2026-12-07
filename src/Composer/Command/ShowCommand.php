@@ -366,9 +366,7 @@ EOT
             }
             if ($input->getOption('path')) {
                 $io->write($package->getName(), false);
-                $path = $composer->getInstallationManager()->getInstallPath($package);
-                // realpath() fails for packages which are locked but not installed
-                $path = is_string($path) ? realpath($path) : false;
+                $path = $this->getInstalledPath($package);
                 if (is_string($path)) {
                     $io->write(' ' . strtok($path, "\r\n"));
                 } else {
@@ -628,14 +626,8 @@ EOT
                             $packageViewData['description'] = $package->getDescription();
                         }
                         if ($writePath) {
-                            $path = $composer->getInstallationManager()->getInstallPath($package);
-                            // realpath() fails for packages which are locked but not installed
-                            $path = is_string($path) ? realpath($path) : false;
-                            if (is_string($path)) {
-                                $packageViewData['path'] = strtok($path, "\r\n");
-                            } else {
-                                $packageViewData['path'] = null;
-                            }
+                            $path = $this->getInstalledPath($package);
+                            $packageViewData['path'] = is_string($path) ? strtok($path, "\r\n") : null;
                         }
 
                         $packageIsAbandoned = false;
@@ -950,6 +942,21 @@ EOT
     }
 
     /**
+     * Returns null for packages without an install path, or locked packages which are not installed
+     */
+    private function getInstalledPath(PackageInterface $package): ?string
+    {
+        $path = $this->requireComposer()->getInstallationManager()->getInstallPath($package);
+        if (!is_string($path)) {
+            return null;
+        }
+
+        $path = realpath($path);
+
+        return $path === false ? null : $path;
+    }
+
+    /**
      * Prints package metadata.
      *
      * @param array<string, string>    $versions
@@ -987,12 +994,8 @@ EOT
         $io->write('<info>source</info>   : ' . OutputFormatter::escape(sprintf('[%s] ', $package->getSourceType())) . '<comment>' . OutputFormatter::escape((string) $package->getSourceUrl()) . '</comment> ' . OutputFormatter::escape((string) $package->getSourceReference()));
         $io->write('<info>dist</info>     : ' . OutputFormatter::escape(sprintf('[%s] ', $package->getDistType())) . '<comment>' . OutputFormatter::escape((string) $package->getDistUrl()) . '</comment> ' . OutputFormatter::escape((string) $package->getDistReference()));
         if ($isInstalledPackage) {
-            $path = $this->requireComposer()->getInstallationManager()->getInstallPath($package);
-            if (is_string($path)) {
-                $io->write('<info>path</info>     : ' . realpath($path));
-            } else {
-                $io->write('<info>path</info>     : null');
-            }
+            $path = $this->getInstalledPath($package);
+            $io->write('<info>path</info>     : ' . ($path ?? 'null'));
         }
         $io->write('<info>names</info>    : ' . OutputFormatter::escape(implode(', ', $package->getNames())));
 

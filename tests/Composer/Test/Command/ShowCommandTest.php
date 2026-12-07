@@ -669,6 +669,11 @@ OUTPUT;
         $appTester->run(['command' => 'show', '--locked' => true, '--path' => true, 'package' => 'vendor/locked']);
         self::assertSame(0, $appTester->getStatusCode());
         self::assertSame('vendor/locked null', trim($appTester->getDisplay(true)));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, 'package' => 'vendor/locked']);
+        self::assertSame(0, $appTester->getStatusCode());
+        self::assertStringContainsString("\npath     : null\n", $appTester->getDisplay(true));
     }
 
     public function testInvalidOptionCombinations(): void
@@ -761,7 +766,7 @@ OUTPUT;
             'homepage' => '',
             'source' => '[]  ',
             'dist' => '[]  ',
-            'path' => '',
+            'path' => 'null',
             'names' => 'vendor/package',
         ];
         $expectedString = implode(
