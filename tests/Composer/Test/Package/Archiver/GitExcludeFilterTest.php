@@ -97,6 +97,10 @@ class GitExcludeFilterTest extends TestCase
                 '"escaped\040file" export-ignore',
                 ['/escaped file' => true],
             ],
+            'quoted path without a space before the attributes' => [
+                '"plain"export-ignore',
+                ['/plain' => true],
+            ],
         ];
     }
 }

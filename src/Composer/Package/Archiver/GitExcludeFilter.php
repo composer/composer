@@ -50,16 +50,13 @@ class GitExcludeFilter extends BaseExcludeFilter
      */
     public function parseGitAttributesLine(string $line): ?array
     {
-        $parts = Preg::split('#\s+#', $line, 2);
-
-        if (!isset($parts[1])) {
-            return null;
-        }
-
-        [$pattern, $attributeList] = $parts;
-        if (Preg::isMatch('~^"((?:[^"\\\\]|\\\\(?:[abfnrtv"\\\\]|[0-3][0-7]{2}))*)"\s*(.*)$~D', $line, $matches)) {
+        if (Preg::isMatch('~^"((?:[^"\\\\]|\\\\(?:[abfnrtv"\\\\]|[0-3][0-7]{2}))*)"(.*)$~D', $line, $matches)) {
             $pattern = stripcslashes($matches[1]);
             $attributeList = $matches[2];
+        } else {
+            $parts = Preg::split('#\s+#', $line, 2);
+            $pattern = $parts[0];
+            $attributeList = $parts[1] ?? '';
         }
 
         if ($pattern === '' || $pattern[0] === '!' || (strlen($pattern) > strlen('[attr]') && 0 === strpos($pattern, '[attr]'))) {
