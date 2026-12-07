@@ -160,7 +160,7 @@ class ArchivableFilesFinderTest extends TestCase
     {
         $this->skipIfNotExecutable('git');
 
-        foreach (['quotedA.foo'] as $relativePath) {
+        foreach (['quotedA.foo', 'L/keep.foo', 'L/drop.foo', 'M/sub/keep.foo', 'M/other.foo'] as $relativePath) {
             $this->fs->ensureDirectoryExists(dirname($this->sources.'/'.$relativePath));
             file_put_contents($this->sources.'/'.$relativePath, '');
         }
@@ -193,6 +193,11 @@ class ArchivableFilesFinderTest extends TestCase
             '\!important!.txt export-ignore',
             '\#* export-ignore',
             '"quotedA.foo"export-ignore',
+            '/L export-ignore',
+            '/L/keep.foo -export-ignore',
+            'M export-ignore',
+            'M/sub -export-ignore',
+            'M/sub/keep.foo !export-ignore',
         ]));
 
         $this->finder = new ArchivableFilesFinder($this->sources, []);

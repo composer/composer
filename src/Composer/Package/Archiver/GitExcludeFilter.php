@@ -24,6 +24,11 @@ use Composer\Pcre\Preg;
 class GitExcludeFilter extends BaseExcludeFilter
 {
     /**
+     * @var array<string, bool>
+     */
+    private $excludedDirs = [];
+
+    /**
      * Parses .gitattributes if it exists
      */
     public function __construct(string $sourcePath)
@@ -39,6 +44,30 @@ class GitExcludeFilter extends BaseExcludeFilter
                 )
             );
         }
+    }
+
+    /**
+     * git archive skips export-ignored directories without looking inside,
+     * so a later rule cannot re-include anything below them
+     */
+    public function filter(string $relativePath, bool $exclude): bool
+    {
+        $pos = strrpos($relativePath, '/');
+        if ($pos > 0 && $this->isExcludedDir(substr($relativePath, 0, $pos))) {
+            return true;
+        }
+
+        return parent::filter($relativePath, $exclude);
+    }
+
+    private function isExcludedDir(string $dir): bool
+    {
+        if (!isset($this->excludedDirs[$dir])) {
+            $pos = strrpos($dir, '/');
+            $this->excludedDirs[$dir] = ($pos > 0 && $this->isExcludedDir(substr($dir, 0, $pos))) || parent::filter($dir, false);
+        }
+
+        return $this->excludedDirs[$dir];
     }
 
     /**

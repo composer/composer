@@ -101,6 +101,10 @@ class GitExcludeFilterTest extends TestCase
                 '"plain"export-ignore',
                 ['/plain' => true],
             ],
+            'nothing below an excluded directory is re-included' => [
+                "docs export-ignore\ndocs/sub -export-ignore\ndocs/sub/keep.md !export-ignore\n*.md export-ignore\nREADME.md -export-ignore\n",
+                ['/docs/sub/keep.md' => true, '/docs/sub' => true, '/src/README.md' => false, '/src/other.md' => true],
+            ],
         ];
     }
 }
