@@ -15,6 +15,7 @@ namespace Composer\Command;
 use Composer\Cache;
 use Composer\Composer;
 use Composer\Config;
+use Composer\Factory;
 use Composer\DependencyResolver\DefaultPolicy;
 use Composer\Filter\PlatformRequirementFilter\PlatformRequirementFilterInterface;
 use Composer\IO\IOInterface;
@@ -24,6 +25,7 @@ use Composer\Package\CompletePackageInterface;
 use Composer\Package\Link;
 use Composer\Package\AliasPackage;
 use Composer\Package\PackageInterface;
+use Composer\Package\RootPackageInterface;
 use Composer\Package\Version\VersionParser;
 use Composer\Package\Version\VersionSelector;
 use Composer\Policy\CooldownPolicyConfig;
@@ -366,9 +368,9 @@ EOT
             }
             if ($input->getOption('path')) {
                 $io->write($package->getName(), false);
-                $path = $composer->getInstallationManager()->getInstallPath($package);
+                $path = $this->getInstalledPath($package);
                 if (is_string($path)) {
-                    $io->write(' ' . strtok(realpath($path), "\r\n"));
+                    $io->write(' ' . strtok($path, "\r\n"));
                 } else {
                     $io->write(' null');
                 }
@@ -626,12 +628,8 @@ EOT
                             $packageViewData['description'] = $package->getDescription();
                         }
                         if ($writePath) {
-                            $path = $composer->getInstallationManager()->getInstallPath($package);
-                            if (is_string($path)) {
-                                $packageViewData['path'] = strtok(realpath($path), "\r\n");
-                            } else {
-                                $packageViewData['path'] = null;
-                            }
+                            $path = $this->getInstalledPath($package);
+                            $packageViewData['path'] = is_string($path) ? strtok($path, "\r\n") : null;
                         }
 
                         $packageIsAbandoned = false;
@@ -946,6 +944,27 @@ EOT
     }
 
     /**
+     * Returns null for packages without an install path, or locked packages which are not installed
+     */
+    private function getInstalledPath(PackageInterface $package): ?string
+    {
+        if ($package instanceof RootPackageInterface) {
+            $composerFile = realpath(Factory::getComposerFile());
+
+            return $composerFile === false ? null : dirname($composerFile);
+        }
+
+        $path = $this->requireComposer()->getInstallationManager()->getInstallPath($package);
+        if (!is_string($path)) {
+            return null;
+        }
+
+        $path = realpath($path);
+
+        return $path === false ? null : $path;
+    }
+
+    /**
      * Prints package metadata.
      *
      * @param array<string, string>    $versions
@@ -983,12 +1002,8 @@ EOT
         $io->write('<info>source</info>   : ' . OutputFormatter::escape(sprintf('[%s] ', $package->getSourceType())) . '<comment>' . OutputFormatter::escape((string) $package->getSourceUrl()) . '</comment> ' . OutputFormatter::escape((string) $package->getSourceReference()));
         $io->write('<info>dist</info>     : ' . OutputFormatter::escape(sprintf('[%s] ', $package->getDistType())) . '<comment>' . OutputFormatter::escape((string) $package->getDistUrl()) . '</comment> ' . OutputFormatter::escape((string) $package->getDistReference()));
         if ($isInstalledPackage) {
-            $path = $this->requireComposer()->getInstallationManager()->getInstallPath($package);
-            if (is_string($path)) {
-                $io->write('<info>path</info>     : ' . realpath($path));
-            } else {
-                $io->write('<info>path</info>     : null');
-            }
+            $path = $this->getInstalledPath($package);
+            $io->write('<info>path</info>     : ' . ($path ?? 'null'));
         }
         $io->write('<info>names</info>    : ' . OutputFormatter::escape(implode(', ', $package->getNames())));
 
@@ -1154,15 +1169,7 @@ EOT
         }
 
         if (!PlatformRepository::isPlatformPackage($package->getName()) && $installedRepo->hasPackage($package)) {
-            $path = $this->requireComposer()->getInstallationManager()->getInstallPath($package);
-            if (is_string($path)) {
-                $path = realpath($path);
-                if ($path !== false) {
-                    $json['path'] = $path;
-                }
-            } else {
-                $json['path'] = null;
-            }
+            $json['path'] = $this->getInstalledPath($package);
 
             if ($package->getReleaseDate() !== null) {
                 $json['released'] = $package->getReleaseDate()->format(DATE_ATOM);
