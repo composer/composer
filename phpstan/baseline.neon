@@ -1697,11 +1697,6 @@ parameters:
 			path: ../src/Composer/Package/Archiver/BaseExcludeFilter.php
 
 		-
-			message: "#^Parameter \\#1 \\$lines of method Composer\\\\Package\\\\Archiver\\\\BaseExcludeFilter\\:\\:parseLines\\(\\) expects array\\<string\\>, array\\<int, string\\>\\|false given\\.$#"
-			count: 1
-			path: ../src/Composer/Package/Archiver/GitExcludeFilter.php
-
-		-
 			message: "#^Only numeric types are allowed in \\-, int\\<0, max\\>\\|false given on the left side\\.$#"
 			count: 1
 			path: ../src/Composer/Package/Archiver/PharArchiver.php
