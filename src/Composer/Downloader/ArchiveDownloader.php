@@ -150,7 +150,7 @@ abstract class ArchiveDownloader extends FileDownloader
                 foreach ($contentDir as $file) {
                     $file = (string) $file;
                     if (is_dir($to . '/' . basename($file))) {
-                        if (!is_dir($file)) {
+                        if (!is_dir($file) || is_link($file)) {
                             throw new \RuntimeException('Installing '.$package.' would lead to overwriting the '.$to.'/'.basename($file).' directory with a file from the package, invalid operation.');
                         }
                         $renameRecursively($file, $to . '/' . basename($file));
@@ -176,6 +176,10 @@ abstract class ArchiveDownloader extends FileDownloader
             // metadata siblings must not prevent unwrapping a single top-level dir
             $contentDir = $getFolderContent($temporaryDir, true);
             $singleDirAtTopLevel = 1 === count($contentDir) && is_dir((string) reset($contentDir));
+            // unwrapping a symlink would make the package dir point anywhere on the filesystem
+            if ($singleDirAtTopLevel && is_link((string) reset($contentDir))) {
+                throw new \RuntimeException('Installing '.$package.' failed as its archive contains a single top-level symlink instead of a directory, invalid package.');
+            }
 
             if ($renameAsOne) {
                 // if the target $path is clear, we can rename the whole package in one go instead of looping over the contents
