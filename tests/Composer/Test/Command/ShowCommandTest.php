@@ -18,6 +18,7 @@ use Composer\Pcre\Preg;
 use Composer\Pcre\Regex;
 use Composer\Repository\PlatformRepository;
 use Composer\Test\TestCase;
+use Composer\Util\Platform;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
@@ -773,7 +774,7 @@ OUTPUT;
             'homepage' => '',
             'source' => '[]  ',
             'dist' => '[]  ',
-            'path' => 'null',
+            'path' => getcwd(),
             'names' => 'vendor/package',
         ];
         $expectedString = implode(
@@ -788,6 +789,42 @@ OUTPUT;
         ) . "\n";
 
         self::assertSame($expectedString, $appTester->getDisplay(true));
+    }
+
+    public function testSelfPathIsWorkingDir(): void
+    {
+        $this->initTempComposer(['name' => 'vendor/package', 'version' => '1.2.3']);
+        $this->createComposerLock([static::getPackage('vendor/locked', '3.0.0')]);
+        $cwd = getcwd();
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--self' => true, '--path' => true]);
+        self::assertSame('vendor/package ' . $cwd, trim($appTester->getDisplay(true)));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--self' => true, '--format' => 'json']);
+        self::assertSame($cwd, json_decode($appTester->getDisplay(true), true)['path']);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, '--self' => true, '--path' => true]);
+        self::assertSame("vendor/locked null\nvendor/package $cwd", trim($appTester->getDisplay(true)));
+    }
+
+    public function testSelfPathFollowsComposerEnv(): void
+    {
+        $this->initTempComposer();
+        mkdir('sub');
+        file_put_contents('sub/composer.json', '{"name": "vendor/sub"}');
+        $expected = realpath('sub');
+
+        Platform::putEnv('COMPOSER', 'sub/composer.json');
+        try {
+            $appTester = $this->getApplicationTester();
+            $appTester->run(['command' => 'show', '--self' => true, '--path' => true]);
+        } finally {
+            Platform::clearEnv('COMPOSER');
+        }
+        self::assertSame('vendor/sub ' . $expected, trim($appTester->getDisplay(true)));
     }
 
     public function testNotInstalledError(): void

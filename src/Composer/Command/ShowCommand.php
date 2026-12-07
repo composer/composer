@@ -15,6 +15,7 @@ namespace Composer\Command;
 use Composer\Cache;
 use Composer\Composer;
 use Composer\Config;
+use Composer\Factory;
 use Composer\DependencyResolver\DefaultPolicy;
 use Composer\Filter\PlatformRequirementFilter\PlatformRequirementFilterInterface;
 use Composer\IO\IOInterface;
@@ -24,6 +25,7 @@ use Composer\Package\CompletePackageInterface;
 use Composer\Package\Link;
 use Composer\Package\AliasPackage;
 use Composer\Package\PackageInterface;
+use Composer\Package\RootPackageInterface;
 use Composer\Package\Version\VersionParser;
 use Composer\Package\Version\VersionSelector;
 use Composer\Policy\CooldownPolicyConfig;
@@ -946,6 +948,12 @@ EOT
      */
     private function getInstalledPath(PackageInterface $package): ?string
     {
+        if ($package instanceof RootPackageInterface) {
+            $composerFile = realpath(Factory::getComposerFile());
+
+            return $composerFile === false ? null : dirname($composerFile);
+        }
+
         $path = $this->requireComposer()->getInstallationManager()->getInstallPath($package);
         if (!is_string($path)) {
             return null;
