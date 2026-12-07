@@ -668,6 +668,8 @@ class PoolBuilder
                 $this->io->writeError('<warning>Pattern "' . $pattern . '" listed for update matches platform packages, but these cannot be updated by Composer.</warning>');
             } elseif (strpos($pattern, '*') !== false) {
                 $this->io->writeError('<warning>Pattern "' . $pattern . '" listed for update does not match any locked packages.</warning>');
+            } elseif (Preg::isMatch('{^([^@]+)@(v?\d.*)$}', $pattern, $match)) {
+                $this->io->writeError('<warning>Package "' . $pattern . '" listed for update is not locked. Did you mean "' . $match[1] . ':' . $match[2] . '"?</warning>');
             } else {
                 $this->io->writeError('<warning>Package "' . $pattern . '" listed for update is not locked.</warning>');
             }
