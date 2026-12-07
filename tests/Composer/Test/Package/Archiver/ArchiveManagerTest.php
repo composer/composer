@@ -123,6 +123,24 @@ class ArchiveManagerTest extends ArchiverTestCase
         self::assertDirectoryDoesNotExist($sourcePaths[0]);
     }
 
+    public function testArchiveWithoutOverwriteSkipsDownloadForExistingCustomFileName(): void
+    {
+        $dm = $this->getMockBuilder(DownloadManager::class)->disableOriginalConstructor()->getMock();
+        $dm->expects($this->never())->method('download');
+        $dm->expects($this->never())->method('install');
+        $manager = (new Factory())->createArchiveManager(Factory::createConfig(), $dm, new Loop(Factory::createHttpDownloader(new NullIO, FactoryMock::createConfig())));
+        $manager->setOverwriteFiles(false);
+
+        $target = $this->targetDir.'/custom-name.tar';
+        $this->filesystem->ensureDirectoryExists($this->targetDir);
+        file_put_contents($target, 'existing archive');
+
+        $result = $manager->archive($this->setupPackage(), 'tar', $this->targetDir, 'custom-name');
+
+        self::assertSame(realpath($target), realpath($result));
+        self::assertStringEqualsFile($target, 'existing archive');
+    }
+
     public function testArchiveFailureCleansUpDownloadedSourcesAndTempArchive(): void
     {
         $tempTargets = [];

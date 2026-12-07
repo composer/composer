@@ -164,6 +164,14 @@ class ArchiveManager
             throw new \RuntimeException(sprintf('No archiver found to support %s format', $format));
         }
 
+        // with an explicit file name the target does not depend on the downloaded sources, so skip downloading them
+        if (null !== $fileName && !$this->overwriteFiles) {
+            $realTargetDir = realpath($targetDir);
+            if (false !== $realTargetDir && file_exists($target = $realTargetDir.'/'.$fileName.'.'.$format)) {
+                return $target;
+            }
+        }
+
         $filesystem = new Filesystem();
 
         // Directory used to download the sources, null when archiving the root package in place
