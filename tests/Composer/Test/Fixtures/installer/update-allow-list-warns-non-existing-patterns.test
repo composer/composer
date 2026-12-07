@@ -40,12 +40,13 @@ Verify that partial updates warn about using patterns in the argument which have
     "platform-dev": {}
 }
 --RUN--
-update b/b foo/bar baz/* --with-dependencies
+update b/b foo/bar baz/* foo/baz@1.2.3 --with-dependencies
 
 --EXPECT-OUTPUT--
 Loading composer repositories with package information
 <warning>Package "foo/bar" listed for update is not locked.</warning>
 <warning>Pattern "baz/*" listed for update does not match any locked packages.</warning>
+<warning>Package "foo/baz@1.2.3" listed for update is not locked. Did you mean "foo/baz:1.2.3"?</warning>
 Updating dependencies
 Lock file operations: 0 installs, 1 update, 0 removals
   - Upgrading b/b (1.0.0 => 1.1.0)
