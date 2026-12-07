@@ -674,6 +674,13 @@ OUTPUT;
         $appTester->run(['command' => 'show', '--locked' => true, 'package' => 'vendor/locked']);
         self::assertSame(0, $appTester->getStatusCode());
         self::assertStringContainsString("\npath     : null\n", $appTester->getDisplay(true));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, 'package' => 'vendor/locked', '--format' => 'json']);
+        self::assertSame(0, $appTester->getStatusCode());
+        $json = json_decode($appTester->getDisplay(true), true);
+        self::assertArrayHasKey('path', $json);
+        self::assertNull($json['path']);
     }
 
     public function testInvalidOptionCombinations(): void

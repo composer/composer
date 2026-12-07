@@ -1161,15 +1161,7 @@ EOT
         }
 
         if (!PlatformRepository::isPlatformPackage($package->getName()) && $installedRepo->hasPackage($package)) {
-            $path = $this->requireComposer()->getInstallationManager()->getInstallPath($package);
-            if (is_string($path)) {
-                $path = realpath($path);
-                if ($path !== false) {
-                    $json['path'] = $path;
-                }
-            } else {
-                $json['path'] = null;
-            }
+            $json['path'] = $this->getInstalledPath($package);
 
             if ($package->getReleaseDate() !== null) {
                 $json['released'] = $package->getReleaseDate()->format(DATE_ATOM);
