@@ -140,7 +140,7 @@ class Git
             return $status;
         };
 
-        if (Preg::isMatch('{^ssh://[^@]+@[^:]+:[^0-9]+}', $url)) {
+        if (Preg::isMatch('{^ssh://[^@/]+@(?:\[[^\]]*\]|[^\[:/]+):(?![0-9]+(?:/|$)|$)}', $url)) {
             throw new \InvalidArgumentException('The source URL ' . Url::sanitize($url) . ' is invalid, ssh URLs should have a port number after ":".' . "\n" . 'Use ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port.');
         }
 

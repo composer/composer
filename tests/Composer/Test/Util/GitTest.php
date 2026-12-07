@@ -392,6 +392,62 @@ class GitTest extends TestCase
         self::assertFalse($result);
     }
 
+    /**
+     * @dataProvider validSshUrlProvider
+     */
+    public function testRunCommandAcceptsValidSshUrls(string $url): void
+    {
+        $commandCallable = static function ($cmdUrl) use ($url): string {
+            self::assertSame($url, $cmdUrl);
+
+            return 'git command';
+        };
+
+        $this->mockConfig('ssh');
+
+        $this->process->expects(['git command'], true);
+
+        // @phpstan-ignore method.deprecated
+        $this->git->runCommand($commandCallable, $url, null, true);
+    }
+
+    public static function validSshUrlProvider(): array
+    {
+        return [
+            ['ssh://git@example.com:2222/acme/repo.git'],
+            ['ssh://git@example.com/acme/repo.git'],
+            ['ssh://git@[::1]:2222/acme/repo.git'],
+            ['ssh://git@[2001:db8::1]/acme/repo.git'],
+            ['ssh://git@example.com/acme/re:po.git'],
+            ['ssh://example.com/acme/repo@v1:x.git'],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidSshUrlProvider
+     */
+    public function testRunCommandRejectsSshUrlsWithoutPortNumber(string $url): void
+    {
+        self::expectException('InvalidArgumentException');
+        self::expectExceptionMessage('ssh URLs should have a port number after ":"');
+
+        $this->mockConfig('ssh');
+
+        // @phpstan-ignore method.deprecated
+        $this->git->runCommand(static function (): string {
+            return 'git command';
+        }, $url, null, true);
+    }
+
+    public static function invalidSshUrlProvider(): array
+    {
+        return [
+            ['ssh://git@example.com:acme/repo.git'],
+            ['ssh://git@[::1]:acme/repo.git'],
+            ['ssh://git@example.com:22abc/acme/repo.git'],
+        ];
+    }
+
     public function testCleanEnvDisablesRepositoryFsmonitor(): void
     {
         $process = new ProcessExecutor();
