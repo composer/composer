@@ -27,7 +27,7 @@ use React\Promise\Promise;
  * @internal
  * @author Jordi Boggiano <j.boggiano@seld.be>
  * @author Nicolas Grekas <p@tchwork.com>
- * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null, authFailure: Response|null}
+ * @phpstan-type Attributes array{retryAuthFailure: bool, idempotent: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null, authFailure: Response|null}
  * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null, authenticated: bool}
  * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6, authFailure?: Response|null}
  * @phpstan-type DelayedJob array{job: Job, url: non-empty-string, attributes: RetryAttributes, at: float}
@@ -201,6 +201,10 @@ class CurlDownloader
             $attributes['retryAuthFailure'] = $options['retry-auth-failure'];
             unset($options['retry-auth-failure']);
         }
+        if (isset($options['idempotent'])) {
+            $attributes['idempotent'] = (bool) $options['idempotent'];
+            unset($options['idempotent']);
+        }
 
         return $this->initDownload($resolve, $reject, $origin, $url, $options, $copyTo, $attributes);
     }
@@ -208,7 +212,7 @@ class CurlDownloader
     /**
      * @param mixed[]  $options
      *
-     * @param array{retryAuthFailure?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null, authFailure?: Response|null} $attributes
+     * @param array{retryAuthFailure?: bool, idempotent?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null, authFailure?: Response|null} $attributes
      * @param non-empty-string $url
      *
      * @return int internal job id
@@ -217,6 +221,8 @@ class CurlDownloader
     {
         $attributes = array_merge([
             'retryAuthFailure' => true,
+            // set by callers whose non-GET requests are safe to send again, so they get retried like GETs
+            'idempotent' => false,
             'redirects' => 0,
             'retries' => 0,
             'authRetries' => 0,
@@ -545,7 +551,7 @@ class CurlDownloader
                     $progress['error_code'] = $errno;
 
                     if (
-                        (!isset($job['options']['http']['method']) || $job['options']['http']['method'] === 'GET')
+                        $this->isRetryableMethod($job)
                         && (
                             in_array($errno, [7 /* CURLE_COULDNT_CONNECT */, 16 /* CURLE_HTTP2 */, 92 /* CURLE_HTTP2_STREAM */, 6 /* CURLE_COULDNT_RESOLVE_HOST */, 28 /* CURLE_OPERATION_TIMEDOUT */], true)
                             || (in_array($errno, [56 /* CURLE_RECV_ERROR */, 35 /* CURLE_SSL_CONNECT_ERROR */], true) && str_contains((string) $error, 'Connection reset by peer'))
@@ -882,6 +888,14 @@ class CurlDownloader
     }
 
     /**
+     * @param Job $job
+     */
+    private function isRetryableMethod(array $job): bool
+    {
+        return !isset($job['options']['http']['method']) || $job['options']['http']['method'] === 'GET' || $job['attributes']['idempotent'];
+    }
+
+    /**
      * Decides whether a 4xx/5xx response should be retried, and how long to wait beforehand
      *
      * @param  Job $job
@@ -891,7 +905,7 @@ class CurlDownloader
     {
         $noRetry = ['retry' => false, 'delay' => null];
 
-        if (isset($job['options']['http']['method']) && $job['options']['http']['method'] !== 'GET') {
+        if (!$this->isRetryableMethod($job)) {
             return $noRetry;
         }
 
