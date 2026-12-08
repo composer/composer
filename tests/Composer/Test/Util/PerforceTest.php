@@ -705,6 +705,21 @@ class PerforceTest extends TestCase
         $this->perforce->syncCodeBase('label');
     }
 
+    public function testSyncCodeBaseDoesNotSyncIfFilesCannotBeListed()
+    {
+        $this->processExecutor->expects($this->once())
+            ->method('execute')
+            ->with($this->equalTo($this->getFstatCommand('composer_perforce_TEST_depot')))
+            ->will($this->returnValue(1));
+        $this->processExecutor->expects($this->once())
+            ->method('getErrorOutput')
+            ->will($this->returnValue('Request too large'));
+
+        $this->setExpectedException('RuntimeException', 'Failed to list the files of the Perforce source //depot: Request too large');
+
+        $this->perforce->syncCodeBase('label');
+    }
+
     /**
      * @dataProvider provideFilesBelowSymlinks
      *

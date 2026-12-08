@@ -498,7 +498,9 @@ class Perforce
         if (null !== $sourceReference) {
             $fileSpec .= '@' . $sourceReference;
         }
-        $this->executeCommand($this->generateP4Command('fstat -T clientFile,headType,headAction ' . ProcessExecutor::escape($fileSpec)));
+        if (0 !== $this->executeCommand($this->generateP4Command('fstat -T clientFile,headType,headAction ' . ProcessExecutor::escape($fileSpec)))) {
+            throw new \RuntimeException('Failed to list the files of the Perforce source '.$this->getStream().': '.$this->process->getErrorOutput());
+        }
 
         $files = array();
         $symlinks = array();
