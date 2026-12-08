@@ -446,15 +446,18 @@ class ComposerRepositoryTest extends TestCase
                 [
                     'url' => 'https://example.org/security-advisories',
                     'body' => JsonFile::encode(['advisories' => []]),
-                    'options' => ['http' => [
-                        'verify_peer' => false,
-                        'method' => 'POST',
-                        'header' => [
-                            'Content-type: application/x-www-form-urlencoded',
+                    'options' => [
+                        'http' => [
+                            'verify_peer' => false,
+                            'method' => 'POST',
+                            'header' => [
+                                'Content-type: application/x-www-form-urlencoded',
+                            ],
+                            'timeout' => 10,
+                            'content' => http_build_query(['packages' => ['foo/bar']]),
                         ],
-                        'timeout' => 10,
-                        'content' => http_build_query(['packages' => ['foo/bar']]),
-                    ]],
+                        'idempotent' => true,
+                    ],
                 ],
             ],
             true
@@ -525,6 +528,7 @@ class ComposerRepositoryTest extends TestCase
                             'timeout' => 10,
                             'content' => http_build_query(['packages' => [$packageName]]),
                         ],
+                        'idempotent' => true,
                     ],
                 ],
             ],
@@ -618,13 +622,16 @@ class ComposerRepositoryTest extends TestCase
             $expectations[] = [
                 'url' => 'https://example.org/security-advisories',
                 'body' => JsonFile::encode(['advisories' => $index === 2 ? ['foo/pkg1100' => [$advisory]] : []]),
-                'options' => ['http' => [
-                    'verify_peer' => false,
-                    'method' => 'POST',
-                    'header' => ['Content-type: application/x-www-form-urlencoded'],
-                    'timeout' => 10,
-                    'content' => http_build_query(['packages' => $batch]),
-                ]],
+                'options' => [
+                    'http' => [
+                        'verify_peer' => false,
+                        'method' => 'POST',
+                        'header' => ['Content-type: application/x-www-form-urlencoded'],
+                        'timeout' => 10,
+                        'content' => http_build_query(['packages' => $batch]),
+                    ],
+                    'idempotent' => true,
+                ],
             ];
         }
 
@@ -670,25 +677,31 @@ class ComposerRepositoryTest extends TestCase
             [
                 'url' => 'https://example.org/security-advisories',
                 'body' => JsonFile::encode(['advisories' => ['foo/bar' => [$fooAdvisory]]]),
-                'options' => ['http' => [
-                    'verify_peer' => false,
-                    'method' => 'POST',
-                    'header' => ['Content-type: application/x-www-form-urlencoded'],
-                    'timeout' => 10,
-                    'content' => http_build_query(['packages' => ['foo/bar', 'nope/missing']]),
-                ]],
+                'options' => [
+                    'http' => [
+                        'verify_peer' => false,
+                        'method' => 'POST',
+                        'header' => ['Content-type: application/x-www-form-urlencoded'],
+                        'timeout' => 10,
+                        'content' => http_build_query(['packages' => ['foo/bar', 'nope/missing']]),
+                    ],
+                    'idempotent' => true,
+                ],
             ],
             [
                 'url' => 'https://example.org/security-advisories',
                 // foo/bar was requested by the caller and served from the cache, so returning it must not warn
                 'body' => JsonFile::encode(['advisories' => ['baz/qux' => [$bazAdvisory], 'foo/bar' => [$fooAdvisory]]]),
-                'options' => ['http' => [
-                    'verify_peer' => false,
-                    'method' => 'POST',
-                    'header' => ['Content-type: application/x-www-form-urlencoded'],
-                    'timeout' => 10,
-                    'content' => http_build_query(['packages' => ['baz/qux']]),
-                ]],
+                'options' => [
+                    'http' => [
+                        'verify_peer' => false,
+                        'method' => 'POST',
+                        'header' => ['Content-type: application/x-www-form-urlencoded'],
+                        'timeout' => 10,
+                        'content' => http_build_query(['packages' => ['baz/qux']]),
+                    ],
+                    'idempotent' => true,
+                ],
             ],
         ], true);
 
@@ -1187,6 +1200,7 @@ class ComposerRepositoryTest extends TestCase
                             'timeout' => 10,
                             'content' => $expectedApiRequestBody,
                         ],
+                        'idempotent' => true,
                     ],
                     'body' => JsonFile::encode([
                         'filter' => [

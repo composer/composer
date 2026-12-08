@@ -802,6 +802,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             if (count($namesToQuery) > 0) {
                 $options = $this->options;
                 $options['http']['method'] = 'POST';
+                $options['idempotent'] = true;
                 if (isset($options['http']['header'])) {
                     $options['http']['header'] = (array) $options['http']['header'];
                 }

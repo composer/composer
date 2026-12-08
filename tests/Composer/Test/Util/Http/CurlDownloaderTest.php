@@ -160,6 +160,19 @@ class CurlDownloaderTest extends TestCase
         );
     }
 
+    public function testIdempotentNonGetRequestsAreRetried(): void
+    {
+        $job = $this->createJob();
+        $job['options'] = ['http' => ['method' => 'POST']];
+        $job['attributes']['idempotent'] = true;
+
+        self::assertSame(
+            ['retry' => true, 'delay' => 5.0],
+            $this->decideRetry($job, $this->createResponse(429, ['Retry-After: 5']))
+        );
+        self::assertTrue(self::callPrivate($this->createDownloader(), 'isRetryableMethod', $job));
+    }
+
     public function testDelayedRetryDoesNotBlockTheDownloadLoop(): void
     {
         $downloader = $this->createDownloader();
@@ -916,7 +929,7 @@ class CurlDownloaderTest extends TestCase
         return [
             'url' => 'https://'.$origin.'/packages.json',
             'origin' => $origin,
-            'attributes' => ['retryAuthFailure' => false, 'redirects' => 0, 'retries' => $retries, 'authRetries' => 0, 'storeAuth' => false, 'ipResolve' => null, 'authFailure' => null],
+            'attributes' => ['retryAuthFailure' => false, 'idempotent' => false, 'redirects' => 0, 'retries' => $retries, 'authRetries' => 0, 'storeAuth' => false, 'ipResolve' => null, 'authFailure' => null],
             'options' => [],
             'filename' => null,
             'curlHandle' => curl_init(),
