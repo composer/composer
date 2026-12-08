@@ -75,7 +75,11 @@ EOT
             if (count(array_filter(array_keys($requires), static function (string $name): bool {
                 return !PlatformRepository::isPlatformPackage($name);
             })) > 0) {
-                $this->getIO()->writeError('No installed packages found. Please run "composer install" before running "audit" or pass "--locked" to audit the lock file.');
+                if ($input->getOption('locked')) {
+                    $this->getIO()->writeError('No locked packages found but composer.json has requirements. The lock file is likely outdated, run "composer update" to update it.');
+                } else {
+                    $this->getIO()->writeError('No installed packages found. Please run "composer install" before running "audit" or pass "--locked" to audit the lock file.');
+                }
  
                 return Auditor::STATUS_FAILED;
             }

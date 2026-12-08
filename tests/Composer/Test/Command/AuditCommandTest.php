@@ -76,6 +76,18 @@ class AuditCommandTest extends TestCase
         );
     }
 
+    public function testErrorAuditLockedWithNoLockedPackages(): void
+    {
+        $this->initTempComposer(['require' => ['dummy/pkg' => '1.0.0']]);
+        $this->createComposerLock();
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'audit', '--locked' => true]);
+
+        self::assertSame(Auditor::STATUS_FAILED, $appTester->getStatusCode());
+        self::assertStringContainsString('run "composer update"', trim($appTester->getDisplay(true)));
+    }
+
     public function testSuccessfulResponseCodeWhenOnlyPlatformPackagesAreRequired(): void
     {
         $this->initTempComposer(['require' => ['php' => '*'], 'require-dev' => ['ext-json' => '*']]);
