@@ -1,5 +1,5 @@
 --TEST--
-Failing test case for https://github.com/composer/composer/issues/9393
+Locked packages which may get removed do not make the locked packages they require count as used, so those do not prune the pool
 
 --REQUEST--
 {

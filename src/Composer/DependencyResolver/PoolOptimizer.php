@@ -414,21 +414,7 @@ class PoolOptimizer
             $packageIndex[$package->getName()][$package->id] = $package;
         }
 
-        foreach ($request->getLockedPackages() as $package) {
-            // If this locked package is no longer required by root or anything in the pool, it may get uninstalled so do not apply its requirements
-            // In a case where a requirement WERE to appear in the pool by a package that would not be used, it would've been unlocked and so not filtered still
-            $isUnusedPackage = true;
-            foreach ($package->getNames(false) as $packageName) {
-                if (isset($this->requireConstraintsPerPackage[$packageName])) {
-                    $isUnusedPackage = false;
-                    break;
-                }
-            }
-
-            if ($isUnusedPackage) {
-                continue;
-            }
-
+        foreach ($this->getPossiblyUsedLockedPackages($request, $pool) as $package) {
             foreach ($package->getRequires() as $link) {
                 $require = $link->getTarget();
                 if (!isset($packageIndex[$require])) {
@@ -444,6 +430,50 @@ class PoolOptimizer
                 }
             }
         }
+    }
+
+    /**
+     * Returns the locked packages which may remain installed, i.e. required by root, by a package which is not locked, or by another such locked package
+     *
+     * The others may get uninstalled, so their requirements must not be applied.
+     *
+     * @return list<BasePackage>
+     */
+    private function getPossiblyUsedLockedPackages(Request $request, Pool $pool): array
+    {
+        $requiredNames = [];
+        foreach ($request->getRequires() as $name => $constraint) {
+            $requiredNames[$name] = true;
+        }
+        foreach ($pool->getPackages() as $package) {
+            if ($request->isLockedPackage($package)) {
+                continue;
+            }
+            foreach ($package->getRequires() as $link) {
+                $requiredNames[$link->getTarget()] = true;
+            }
+        }
+
+        $unusedPackages = $request->getLockedPackages();
+        $usedPackages = [];
+        do {
+            $foundUsed = false;
+            foreach ($unusedPackages as $key => $package) {
+                foreach ($package->getNames(false) as $packageName) {
+                    if (isset($requiredNames[$packageName])) {
+                        $usedPackages[] = $package;
+                        unset($unusedPackages[$key]);
+                        foreach ($package->getRequires() as $link) {
+                            $requiredNames[$link->getTarget()] = true;
+                        }
+                        $foundUsed = true;
+                        break;
+                    }
+                }
+            }
+        } while ($foundUsed);
+
+        return $usedPackages;
     }
 
     /**
