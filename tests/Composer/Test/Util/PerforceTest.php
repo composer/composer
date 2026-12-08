@@ -755,6 +755,10 @@ class PerforceTest extends TestCase
                 "... clientFile /path/docs/latest/a/b/file.md\n... headType text\n... headAction edit\n\n"
                 . "... clientFile /path/docs/latest\n... headType symlink+w\n... headAction add\n\n",
             ),
+            'link and directory differing in case' => array(
+                "... clientFile /path/docs/Latest\n... headType symlink\n... headAction add\n\n"
+                . "... clientFile /path/docs/latest/file.md\n... headType text\n... headAction add\n\n",
+            ),
             'windows paths and line endings' => array(
                 "... clientFile C:\\path\\docs\\latest\r\n... headType symlink\r\n... headAction add\r\n\r\n"
                 . "... clientFile C:\\path\\docs\\latest\\file.md\r\n... headType text\r\n... headAction add\r\n\r\n",
