@@ -573,6 +573,7 @@ class Factory
         if (class_exists(Phar::class)) {
             $am->addArchiver(new Archiver\PharArchiver);
         }
+        $am->addArchiver(new Archiver\TarZstdArchiver($config->get('cache-dir')));
 
         return $am;
     }

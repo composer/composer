@@ -43,6 +43,11 @@ class ArchiveManager
     protected $overwriteFiles = true;
 
     /**
+     * @var bool
+     */
+    private $caseSensitive = false;
+
+    /**
      * @param DownloadManager $downloadManager A manager used to download package sources
      */
     public function __construct(DownloadManager $downloadManager, Loop $loop)
@@ -66,6 +71,20 @@ class ArchiveManager
     public function setOverwriteFiles(bool $overwriteFiles): self
     {
         $this->overwriteFiles = $overwriteFiles;
+
+        return $this;
+    }
+
+    /**
+     * Set whether tar.zst archives may hold file names which differ only by case
+     *
+     * They are refused by default, as these names are a single file on Windows and macOS.
+     *
+     * @return $this
+     */
+    public function setCaseSensitive(bool $caseSensitive): self
+    {
+        $this->caseSensitive = $caseSensitive;
 
         return $this;
     }
@@ -225,6 +244,10 @@ class ArchiveManager
             $tempTarget = sys_get_temp_dir().'/composer_archive'.bin2hex(random_bytes(5)).'.'.$format;
             $filesystem->ensureDirectoryExists(dirname($tempTarget));
 
+            if ($usableArchiver instanceof TarZstdArchiver) {
+                $usableArchiver->setCaseSensitive($this->caseSensitive);
+            }
+
             try {
                 $archivePath = $usableArchiver->archive(
                     $sourcePath,
@@ -288,6 +311,10 @@ class ArchiveManager
 
                 case PharArchiver::class:
                     $items = ['zip', 'tar', 'tar.gz', 'tar.bz2'];
+                    break;
+
+                case TarZstdArchiver::class:
+                    $items = ['tar.zst'];
                     break;
             }
 

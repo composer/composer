@@ -1208,13 +1208,18 @@ php composer.phar archive vendor/package 2.0.21 --format=zip
 
 ### Options
 
-* **--format (-f):** Format of the resulting archive: tar, tar.gz, tar.bz2
-  or zip (default: "tar").
+* **--format (-f):** Format of the resulting archive: tar, tar.gz, tar.bz2,
+  tar.zst or zip (default: "tar"). tar.zst needs the `zstd` command to be
+  installed, and holds the package files at its root, as the `tar-zstd` dist
+  type expects.
 * **--dir:** Write the archive to this directory (default: ".")
 * **--file:** Write the archive with the given file name.
 * **--ignore-filters:** Don't apply the usual exclude rules, so files marked
   `export-ignore` in `.gitattributes` or listed in
   [archive.exclude](04-schema.md#archive) are archived too.
+* **--case-sensitive:** Allow file names which differ only by case (`Readme`
+  and `readme`) in tar.zst archives. These are refused by default, as they are
+  a single file on Windows and macOS.
 
 ## audit
 
