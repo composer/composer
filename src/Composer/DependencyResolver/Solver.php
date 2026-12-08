@@ -733,6 +733,11 @@ class Solver
                     return;
                 }
 
+                // backjumped below the root requirements, redo those first
+                if ($level < $systemLevel) {
+                    break;
+                }
+
                 // something changed, so look at all rules again
                 $rulesCount = \count($this->rules);
                 $n = -1;
