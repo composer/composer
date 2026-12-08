@@ -420,7 +420,8 @@ class Perforce
             $file = strtr($match[1], '\\', '/');
             $files[] = $file;
             if (Preg::isMatch('{^\.\.\. headType symlink}m', $record)) {
-                $symlinks[$file] = true;
+                // compared case-insensitively as the target filesystem may be case-insensitive
+                $symlinks[strtolower($file)] = true;
             }
         }
 
@@ -429,11 +430,11 @@ class Perforce
         }
 
         foreach ($files as $file) {
-            $dir = $file;
+            $dir = strtolower($file);
             while (false !== ($pos = strrpos($dir, '/'))) {
                 $dir = substr($dir, 0, $pos);
                 if (isset($symlinks[$dir])) {
-                    throw new \RuntimeException('The Perforce source '.$this->getStream().' contains the symbolic link "'.$dir.'" as well as files below it ("'.$file.'"), which is not supported.');
+                    throw new \RuntimeException('The Perforce source '.$this->getStream().' contains the symbolic link "'.substr($file, 0, strlen($dir)).'" as well as files below it ("'.$file.'"), which is not supported.');
                 }
             }
         }
