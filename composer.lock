@@ -519,12 +519,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/composer/zstd.git",
-                "reference": "0da2aa7f66aa05b87971b86739415996ad7b06cc"
+                "reference": "72943fc0a2da05d595a2ce8ec5df64513561d358"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/composer/zstd/zipball/0da2aa7f66aa05b87971b86739415996ad7b06cc",
-                "reference": "0da2aa7f66aa05b87971b86739415996ad7b06cc",
+                "url": "https://api.github.com/repos/composer/zstd/zipball/72943fc0a2da05d595a2ce8ec5df64513561d358",
+                "reference": "72943fc0a2da05d595a2ce8ec5df64513561d358",
                 "shasum": ""
             },
             "require": {
@@ -572,7 +572,7 @@
             ],
             "support": {
                 "issues": "https://github.com/composer/zstd/issues",
-                "source": "https://github.com/composer/zstd/tree/main"
+                "source": "https://github.com/composer/zstd/tree/harden-tar-creation"
             },
             "funding": [
                 {
@@ -584,8 +584,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-28T19:18:56+00:00",
-            "published-time": "2026-11-28T19:19:02+00:00"
+            "time": "2026-12-08T22:14:04+00:00",
+            "published-time": "2026-12-08T22:30:46+00:00"
         },
         {
             "name": "justinrainbow/json-schema",
