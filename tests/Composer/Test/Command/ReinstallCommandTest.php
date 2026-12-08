@@ -24,6 +24,7 @@ class ReinstallCommandTest extends TestCase
         parent::tearDown();
         Platform::clearEnv('COMPOSER_TEST_PRE_AUTOLOAD_DUMP');
         Platform::clearEnv('COMPOSER_TEST_POST_AUTOLOAD_DUMP');
+        Platform::clearEnv('COMPOSER_DEV_MODE');
     }
 
     /**
