@@ -169,10 +169,10 @@ class PluginInstallerTest extends TestCase
 
     public function testPluginFailingToLoadIsSkippedWithWarning(): void
     {
-        // plugin-v10's class extends a nonexistent parent, so loading it throws
-        // an engine-level \Error, the same category of failure as a parse error
-        // in plugin code: the plugin must be skipped with a warning instead of
-        // taking Composer down entirely
+        // plugin-v10's file fails with an engine-level \Error while being
+        // loaded, the same category of failure as a parse error in plugin
+        // code written for a newer PHP: the plugin must be skipped with a
+        // warning instead of taking Composer down entirely
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
