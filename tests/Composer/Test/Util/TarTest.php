@@ -82,7 +82,7 @@ class TarTest extends TestCase
         $phar->addFromString('README.md', '# Hello');
 
         self::expectException('RuntimeException');
-        self::expectExceptionMessage('Archive has more than one top level directories, and no composer.json was found on the top level, so it\'s an invalid archive. Top level paths found were: README.md,folder');
+        self::expectExceptionMessage('Archive has more than one top level entry, and no composer.json was found on the top level, so it\'s an invalid archive. Top level paths found were: README.md,folder');
 
         try {
             Tar::getComposerJson($tarPath);
