@@ -473,6 +473,8 @@ class Perforce
      */
     public function syncCodeBase($sourceReference)
     {
+        $this->assertNoFilesBelowSymlinks($sourceReference);
+
         $prevDir = getcwd();
         chdir($this->path);
         $p4SyncCommand = $this->generateP4Command('sync -f ');
@@ -481,6 +483,52 @@ class Perforce
         }
         $this->executeCommand($p4SyncCommand);
         chdir($prevDir);
+    }
+
+    /**
+     * Syncing a file below a path which is itself a symlink would write it wherever the link points to
+     *
+     * @param string|null $sourceReference
+     *
+     * @return void
+     */
+    private function assertNoFilesBelowSymlinks($sourceReference)
+    {
+        $fileSpec = '//' . $this->getClient() . '/...';
+        if (null !== $sourceReference) {
+            $fileSpec .= '@' . $sourceReference;
+        }
+        $this->executeCommand($this->generateP4Command('fstat -T clientFile,headType,headAction ' . ProcessExecutor::escape($fileSpec)));
+
+        $files = array();
+        $symlinks = array();
+        foreach (Preg::split('{\r?\n\s*\r?\n}', $this->commandResult) as $record) {
+            if (!Preg::isMatch('{^\.\.\. clientFile (.+?)\r?$}m', $record, $match)) {
+                continue;
+            }
+            if (Preg::isMatch('{^\.\.\. headAction (?:move/)?(?:delete|purge|archive)\r?$}m', $record)) {
+                continue;
+            }
+            $file = strtr($match[1], '\\', '/');
+            $files[] = $file;
+            if (Preg::isMatch('{^\.\.\. headType symlink}m', $record)) {
+                $symlinks[$file] = true;
+            }
+        }
+
+        if (0 === count($symlinks)) {
+            return;
+        }
+
+        foreach ($files as $file) {
+            $dir = $file;
+            while (false !== ($pos = strrpos($dir, '/'))) {
+                $dir = substr($dir, 0, $pos);
+                if (isset($symlinks[$dir])) {
+                    throw new \RuntimeException('The Perforce source '.$this->getStream().' contains the symbolic link "'.$dir.'" as well as files below it ("'.$file.'"), which is not supported.');
+                }
+            }
+        }
     }
 
     /**
