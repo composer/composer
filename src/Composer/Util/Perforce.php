@@ -511,7 +511,7 @@ class Perforce
             if (Preg::isMatch('{^\.\.\. headAction (?:move/)?(?:delete|purge|archive)\r?$}m', $record)) {
                 continue;
             }
-            $file = strtr($match[1], '\\', '/');
+            $file = $this->windowsFlag ? strtr($match[1], '\\', '/') : $match[1];
             $files[] = $file;
             if (Preg::isMatch('{^\.\.\. headType symlink}m', $record)) {
                 // compared case-insensitively as the target filesystem may be case-insensitive

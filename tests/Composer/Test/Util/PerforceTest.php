@@ -705,6 +705,28 @@ class PerforceTest extends TestCase
         $this->perforce->syncCodeBase('label');
     }
 
+    public function testSyncCodeBaseAllowsBackslashInFileNamesOutsideWindows()
+    {
+        $this->createNewPerforceWithWindowsFlag(false);
+        $fstat = "... clientFile /path/docs/latest\n... headType symlink\n... headAction add\n\n"
+            . "... clientFile /path/docs/latest\\\\notes.md\n... headType text\n... headAction add\n\n";
+
+        $this->processExecutor->expects($this->at(0))
+            ->method('execute')
+            ->with($this->equalTo($this->getFstatCommand('composer_perforce_TEST_depot')))
+            ->will($this->returnCallback(function ($command, &$output) use ($fstat) {
+                $output = $fstat;
+
+                return 0;
+            }));
+        $this->processExecutor->expects($this->at(1))
+            ->method('execute')
+            ->with($this->stringContains(' sync -f '))
+            ->will($this->returnValue(0));
+
+        $this->perforce->syncCodeBase('label');
+    }
+
     public function testSyncCodeBaseDoesNotSyncIfFilesCannotBeListed()
     {
         $this->processExecutor->expects($this->once())
