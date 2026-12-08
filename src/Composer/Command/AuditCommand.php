@@ -64,10 +64,13 @@ EOT
         $packages = $this->getPackages($composer, $input);
 
         if (count($packages) === 0) {
-            $requires = $composer->getPackage()->getRequires();
+            $rootPackage = $composer->getPackage();
+            $requires = $rootPackage->getRequires();
             if (!$input->getOption('no-dev')) {
-                $requires = array_merge($requires, $composer->getPackage()->getDevRequires());
+                $requires = array_merge($requires, $rootPackage->getDevRequires());
             }
+            // requires the root package satisfies itself never get installed
+            $requires = array_diff_key($requires, $rootPackage->getProvides(), $rootPackage->getReplaces());
 
             if (count(array_filter(array_keys($requires), static function (string $name): bool {
                 return !PlatformRepository::isPlatformPackage($name);

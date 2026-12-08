@@ -88,6 +88,21 @@ class AuditCommandTest extends TestCase
         self::assertEquals('No packages - skipping audit.', trim($appTester->getDisplay(true)));
     }
 
+    public function testSuccessfulResponseCodeWhenRequiresAreProvidedByRootPackage(): void
+    {
+        $this->initTempComposer([
+            'require' => ['acme/foo' => '*', 'acme/bar' => '*'],
+            'provide' => ['acme/foo' => '1.0.0'],
+            'replace' => ['acme/bar' => 'self.version'],
+        ]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'audit']);
+
+        $appTester->assertCommandIsSuccessful();
+        self::assertEquals('No packages - skipping audit.', trim($appTester->getDisplay(true)));
+    }
+
     public function testAuditPackageWithNoDevOptionPassed(): void
     {
         $this->initTempComposer();
