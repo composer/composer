@@ -47,7 +47,7 @@ class HgDownloader extends VcsDownloader
             return ['hg', 'clone', '--', $url, $path];
         };
 
-        $hgUtils->runCommand($cloneCommand, $url, $path);
+        $hgUtils->runCommand($cloneCommand, $url, null);
 
         $command = ['hg', 'up', '--', (string) $package->getSourceReference()];
         if (0 !== $this->process->execute($command, $ignoredOutput, realpath($path))) {

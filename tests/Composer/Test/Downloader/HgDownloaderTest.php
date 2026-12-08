@@ -15,6 +15,7 @@ namespace Composer\Test\Downloader;
 use Composer\Downloader\HgDownloader;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
+use Composer\Util\Platform;
 
 class HgDownloaderTest extends TestCase
 {
@@ -76,6 +77,35 @@ class HgDownloaderTest extends TestCase
 
         $downloader = $this->getDownloaderMock(null, null, $process);
         $downloader->install($packageMock, $this->workingDir);
+    }
+
+    public function testDownloadToRelativePath(): void
+    {
+        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock->expects($this->any())
+            ->method('getSourceReference')
+            ->will($this->returnValue('ref'));
+        $packageMock->expects($this->once())
+            ->method('getSourceUrls')
+            ->will($this->returnValue(['https://mercurial.dev/l3l0/composer']));
+
+        $fs = new Filesystem;
+        $fs->ensureDirectoryExists($this->workingDir.'/modules/foo');
+        $cwd = Platform::getCwd();
+        chdir($this->workingDir);
+
+        try {
+            $process = $this->getProcessExecutorMock();
+            $process->expects([
+                ['cmd' => ['hg', 'clone', '--', 'https://mercurial.dev/l3l0/composer', 'modules/foo'], 'cwd' => $this->workingDir],
+                ['cmd' => ['hg', 'up', '--', 'ref'], 'cwd' => $this->workingDir.'/modules/foo'],
+            ], true);
+
+            $downloader = $this->getDownloaderMock(null, null, $process);
+            $downloader->install($packageMock, 'modules/foo');
+        } finally {
+            chdir($cwd);
+        }
     }
 
     public function testUpdateforPackageWithoutSourceReference(): void
