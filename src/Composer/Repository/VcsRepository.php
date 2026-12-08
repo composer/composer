@@ -519,11 +519,12 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
 
     private function isRequiredByRoot(string $branch): bool
     {
-        if (null !== $this->packageName) {
-            $required = $this->rootRequiredBranches[strtolower($this->packageName)] ?? [];
-        } else {
-            $required = array_merge([], ...array_values($this->rootRequiredBranches));
+        // without a known package name we can't tell which requirements apply to this repo
+        if (null === $this->packageName) {
+            return false;
         }
+
+        $required = $this->rootRequiredBranches[strtolower($this->packageName)] ?? [];
         if ([] === $required) {
             return false;
         }
