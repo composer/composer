@@ -77,7 +77,7 @@ class PluginInstallerTest extends TestCase
         $loader = new JsonLoader(new ArrayLoader());
         $this->packages = [];
         $this->directory = self::getUniqueTmpDirectory();
-        for ($i = 1; $i <= 8; $i++) {
+        for ($i = 1; $i <= 10; $i++) {
             $filename = '/Fixtures/plugin-v'.$i.'/composer.json';
             mkdir(dirname($this->directory . $filename), 0777, true);
             $this->packages[] = $loader->load(__DIR__ . $filename);
@@ -163,6 +163,26 @@ class PluginInstallerTest extends TestCase
         self::assertEquals('installer-v1', $plugins[0]->version);  // @phpstan-ignore property.notFound
         self::assertEquals(
             'activate v1'.PHP_EOL,
+            $this->io->getOutput()
+        );
+    }
+
+    public function testPluginFailingToLoadIsSkippedWithWarning(): void
+    {
+        // plugin-v10's class extends a nonexistent parent, so loading it throws
+        // an engine-level \Error, the same category of failure as a parse error
+        // in plugin code: the plugin must be skipped with a warning instead of
+        // taking Composer down entirely
+        $this->repository
+            ->expects($this->any())
+            ->method('getPackages')
+            ->will($this->returnValue([]));
+
+        $this->pm->registerPackage($this->packages[9]);
+
+        self::assertCount(0, $this->pm->getPlugins());
+        self::assertStringContainsString(
+            'The "plugin-v10" plugin was skipped because it failed to load:',
             $this->io->getOutput()
         );
     }
