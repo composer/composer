@@ -38,9 +38,9 @@ Composer fires the following named events during its execution process:
 - **pre-archive-cmd**: occurs before the `archive` command is executed.
 - **post-archive-cmd**: occurs after the `archive` command has been executed.
 - **pre-autoload-dump**: occurs before the autoloader is dumped, either during
-  `install`/`update`, or via the `dump-autoload` command.
+  `install`/`update`/`reinstall`, or via the `dump-autoload` command.
 - **post-autoload-dump**: occurs after the autoloader has been dumped, either
-  during `install`/`update`, or via the `dump-autoload` command.
+  during `install`/`update`/`reinstall`, or via the `dump-autoload` command.
 - **post-root-package-install**: occurs after the root package has been
   installed during the `create-project` command (but before its
   dependencies are installed).
