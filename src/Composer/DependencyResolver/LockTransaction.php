@@ -174,7 +174,7 @@ class LockTransaction extends Transaction
 
             if ($presentPackage->getSourceReference() === null) {
                 // dist-only packages keep their locked dist reference, except path repos whose metadata is local and always refreshed
-                if ($presentPackage->getDistReference() === null || $presentPackage->getDistType() === 'path') {
+                if ($presentPackage->getDistReference() === null || $presentPackage->getDistType() === 'path' || $package->getDistType() === 'path') {
                     continue;
                 }
             } elseif ($presentPackage->getSourceType() !== $package->getSourceType()) {
@@ -196,9 +196,16 @@ class LockTransaction extends Transaction
                     if ($presentPackage instanceof Package) {
                         $presentPackage->setDistSha1Checksum($package->getDistSha1Checksum());
                     }
-                } elseif (Preg::isMatch('{^https?://(?:(?:www\.)?bitbucket\.org|(api\.)?github\.com|(?:www\.)?gitlab\.com)/}i', $package->getDistUrl())) {
-                    // update dist url if it is in a known format
-                    $presentPackage->setDistUrl(Preg::replace('{(?<=/|sha=)[a-f0-9]{40}(?=/|$)}i', $presentPackage->getDistReference(), $package->getDistUrl()));
+                } else {
+                    // update dist url if it is in a known format, if the reference can't be swapped the new url points at the new archive so the locked one is kept
+                    $newUrl = Package::replaceDistUrlReference($package->getDistUrl(), $presentPackage->getDistReference(), $count);
+                    if ($newUrl !== null && $count > 0 && $newUrl !== $presentPackage->getDistUrl()) {
+                        $presentPackage->setDistUrl($newUrl);
+                        if ($presentPackage instanceof Package) {
+                            // the checksum belonged to the archive at the old url
+                            $presentPackage->setDistSha1Checksum(null);
+                        }
+                    }
                 }
             }
             $presentPackage->setDistMirrors($package->getDistMirrors());
