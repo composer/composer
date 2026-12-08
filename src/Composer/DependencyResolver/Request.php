@@ -59,10 +59,27 @@ class Request
     protected $updateAllowTransitiveDependencies = false;
     /** @var non-empty-list<string>|null */
     private $restrictedPackages = null;
+    /** @var bool */
+    private $providersMustBeRequiredByName = true;
 
     public function __construct(?LockArrayRepository $lockedRepository = null)
     {
         $this->lockedRepository = $lockedRepository;
+    }
+
+    /**
+     * Lets packages be installed only because they provide or replace a required package
+     *
+     * For solving a subset of an already resolved set, where those packages were required by name by something left out.
+     */
+    public function allowProvidersNotRequiredByName(): void
+    {
+        $this->providersMustBeRequiredByName = false;
+    }
+
+    public function providersMustBeRequiredByName(): bool
+    {
+        return $this->providersMustBeRequiredByName;
     }
 
     public function requireName(string $packageName, ?ConstraintInterface $constraint = null): void
