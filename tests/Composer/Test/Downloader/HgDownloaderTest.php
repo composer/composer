@@ -98,7 +98,7 @@ class HgDownloaderTest extends TestCase
             $process = $this->getProcessExecutorMock();
             $process->expects([
                 ['cmd' => ['hg', 'clone', '--', 'https://mercurial.dev/l3l0/composer', 'modules/foo'], 'cwd' => $this->workingDir],
-                ['cmd' => ['hg', 'up', '--', 'ref'], 'cwd' => $this->workingDir.'/modules/foo'],
+                ['cmd' => ['hg', 'up', '--', 'ref'], 'cwd' => $this->workingDir.DIRECTORY_SEPARATOR.'modules'.DIRECTORY_SEPARATOR.'foo'],
             ], true);
 
             $downloader = $this->getDownloaderMock(null, null, $process);
