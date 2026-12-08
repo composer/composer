@@ -102,6 +102,7 @@ class TarTest extends TestCase
         unset($phar);
 
         self::expectException('RuntimeException');
+        self::expectExceptionMessage('No composer.json found either at the top level or within the topmost directory');
 
         try {
             Tar::getComposerJson($tarPath);
