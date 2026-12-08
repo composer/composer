@@ -80,6 +80,7 @@ class TarTest extends TestCase
         $phar->addEmptyDir('folder');
         $phar->addFromString('folder/composer.json', '{"name": "foo/bar"}');
         $phar->addFromString('README.md', '# Hello');
+        unset($phar);
 
         self::expectException('RuntimeException');
         self::expectExceptionMessage('Archive has more than one top level entry, and no composer.json was found on the top level, so it\'s an invalid archive. Top level paths found were: README.md,folder');
@@ -98,6 +99,7 @@ class TarTest extends TestCase
         $phar = new PharData($tarPath);
         $phar->addEmptyDir('composer.json');
         $phar->addFromString('composer.json/foo.txt', 'bar');
+        unset($phar);
 
         self::expectException('RuntimeException');
 
