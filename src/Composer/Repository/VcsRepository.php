@@ -530,7 +530,8 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
         }
 
         try {
-            return in_array($this->versionParser->normalizeBranch($branch), $required, true);
+            // match the version initialize() loads, which turns # into +
+            return in_array(str_replace('#', '+', $this->versionParser->normalizeBranch($branch)), $required, true);
         } catch (\UnexpectedValueException $e) {
             return false;
         }

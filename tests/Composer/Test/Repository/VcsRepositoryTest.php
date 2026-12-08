@@ -237,6 +237,11 @@ class VcsRepositoryTest extends TestCase
                 ['other/package' => ['dev-feature-b']],
                 $defaultVersions,
             ],
+            'branches with # in their name match their + version' => [
+                ['only-branches' => []],
+                ['a/b' => ['dev-foo+bar']],
+                $defaultVersions + ['dev-foo+bar' => true],
+            ],
             'exclude-branches still applies' => [
                 ['only-branches' => [], 'exclude-branches' => ['feature-*']],
                 ['a/b' => ['dev-feature-b', '1.0.9999999.9999999-dev']],
