@@ -293,19 +293,6 @@ class Solver
     }
 
     /**
-     * setpropagatelearn
-     *
-     * add free decision (a positive literal) to decision queue
-     * increase level and propagate decision
-     * return if no conflict.
-     *
-     * in conflict case, analyze conflict rule, add resulting
-     * rule to learnt rule set, make decision from learnt
-     * rule (always unit) and re-propagate.
-     *
-     * returns the new solver level or 0 if unsolvable
-     */
-    /**
      * Narrows the candidates down to those allowed by every other requirement on the same package whose requiring package is already installed
      *
      * Picking a candidate outside of them is bound to conflict, and each such conflict only rules out that one candidate.
@@ -340,6 +327,19 @@ class Solver
         return $filtered;
     }
 
+    /**
+     * setpropagatelearn
+     *
+     * add free decision (a positive literal) to decision queue
+     * increase level and propagate decision
+     * return if no conflict.
+     *
+     * in conflict case, analyze conflict rule, add resulting
+     * rule to learnt rule set, make decision from learnt
+     * rule (always unit) and re-propagate.
+     *
+     * returns the new solver level or 0 if unsolvable
+     */
     private function setPropagateLearn(int $level, int $literal, Rule $rule): int
     {
         $level++;
