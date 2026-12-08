@@ -16,6 +16,8 @@ use Composer\Config;
 use Composer\IO\IOInterface;
 use Composer\Util\Filesystem;
 use Composer\Util\Git;
+use Composer\Util\Platform;
+use Composer\Util\ProcessExecutor;
 use Composer\Test\Mock\ProcessExecutorMock;
 use Composer\Test\TestCase;
 
@@ -379,7 +381,7 @@ class GitTest extends TestCase
             ['cmd' => ['git', 'rev-parse', '--git-dir'], 'stdout' => ".\n", 'return' => 0],
             ['cmd' => ['git', 'remote', '-v'], 'return' => 0],
             ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', 'https://user:secret@example.com/repo.git'], 'return' => 0],
-            ['cmd' => ['git', 'remote', 'update', '--prune', 'origin'], 'return' => 1],
+            ['cmd' => ['git', '-c', 'remote.origin.followRemoteHEAD=always', 'remote', 'update', '--prune', 'origin'], 'return' => 1],
             ['cmd' => ['git', '--version'], 'return' => 0],
             ['cmd' => ['git', 'remote', '-v'], 'return' => 0],
             ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', 'https://example.com/repo.git'], 'return' => 0],
@@ -388,6 +390,110 @@ class GitTest extends TestCase
         $result = $this->git->syncMirror('https://user:secret@example.com/repo.git', $dir);
 
         self::assertFalse($result);
+    }
+
+    /**
+     * @dataProvider validSshUrlProvider
+     */
+    public function testRunCommandAcceptsValidSshUrls(string $url): void
+    {
+        $commandCallable = static function ($cmdUrl) use ($url): string {
+            self::assertSame($url, $cmdUrl);
+
+            return 'git command';
+        };
+
+        $this->mockConfig('ssh');
+
+        $this->process->expects(['git command'], true);
+
+        // @phpstan-ignore method.deprecated
+        $this->git->runCommand($commandCallable, $url, null, true);
+    }
+
+    public static function validSshUrlProvider(): array
+    {
+        return [
+            ['ssh://git@example.com:2222/acme/repo.git'],
+            ['ssh://git@example.com/acme/repo.git'],
+            ['ssh://git@[::1]:2222/acme/repo.git'],
+            ['ssh://git@[2001:db8::1]/acme/repo.git'],
+            ['ssh://git@example.com/acme/re:po.git'],
+            ['ssh://example.com/acme/repo@v1:x.git'],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidSshUrlProvider
+     */
+    public function testRunCommandRejectsSshUrlsWithoutPortNumber(string $url): void
+    {
+        self::expectException('InvalidArgumentException');
+        self::expectExceptionMessage('ssh URLs should have a port number after ":"');
+
+        $this->mockConfig('ssh');
+
+        // @phpstan-ignore method.deprecated
+        $this->git->runCommand(static function (): string {
+            return 'git command';
+        }, $url, null, true);
+    }
+
+    public static function invalidSshUrlProvider(): array
+    {
+        return [
+            ['ssh://git@example.com:acme/repo.git'],
+            ['ssh://git@[::1]:acme/repo.git'],
+            ['ssh://git@example.com:22abc/acme/repo.git'],
+        ];
+    }
+
+    public function testCleanEnvDisablesRepositoryFsmonitor(): void
+    {
+        $process = new ProcessExecutor();
+        $refl = new \ReflectionProperty(Git::class, 'version');
+        if (\PHP_VERSION_ID < 80100) {
+            $refl->setAccessible(true);
+        }
+        $previousVersion = $refl->getValue();
+        $refl->setValue(null, false);
+        $version = Git::getVersion($process);
+        if ($version === null || version_compare($version, '2.31.0', '<')) {
+            $refl->setValue(null, $previousVersion);
+            self::markTestSkipped('git 2.31+ is required');
+        }
+
+        $envBackup = [];
+        foreach (['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_TERMINAL_PROMPT', 'GIT_ASKPASS', 'LANGUAGE', 'GIT_DIR', 'GIT_WORK_TREE'] as $var) {
+            $envBackup[$var] = Platform::getEnv($var);
+        }
+        Platform::clearEnv('GIT_CONFIG_COUNT');
+
+        $dir = self::getUniqueTmpDirectory();
+        try {
+            $marker = strtr($dir, '\\', '/').'/marker';
+            mkdir($dir.'/repo');
+            file_put_contents($dir.'/repo/file', 'a');
+            self::assertSame(0, $process->execute(['git', 'init', '-q'], $output, $dir.'/repo'));
+            self::assertSame(0, $process->execute(['git', 'add', 'file'], $output, $dir.'/repo'));
+            self::assertSame(0, $process->execute(['git', 'config', 'core.fsmonitor', 'touch '.$marker], $output, $dir.'/repo'));
+
+            Git::cleanEnv($process);
+            Git::cleanEnv($process);
+            self::assertSame('1', Platform::getEnv('GIT_CONFIG_COUNT'));
+            self::assertSame(0, $process->execute(['git', 'status', '--porcelain'], $output, $dir.'/repo'));
+            self::assertFileDoesNotExist($marker);
+        } finally {
+            foreach ($envBackup as $var => $value) {
+                if ($value === false) {
+                    Platform::clearEnv($var);
+                } else {
+                    Platform::putEnv($var, $value);
+                }
+            }
+            $refl->setValue(null, $previousVersion);
+            (new Filesystem())->removeDirectory($dir);
+        }
     }
 
     private function mockConfig(string $protocol): void

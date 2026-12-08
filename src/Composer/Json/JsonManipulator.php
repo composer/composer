@@ -77,15 +77,15 @@ class JsonManipulator
 
         $links = $matches['value'];
 
-        // try to find existing link
+        // try to find existing link, whatever its value (a null one must be replaced, not duplicated)
         $packageRegex = str_replace('/', '\\\\?/', preg_quote($package));
-        $regex = '{'.self::DEFINES.'"(?P<package>'.$packageRegex.')"(\s*:\s*)(?&string)}ix';
+        $regex = '{'.self::DEFINES.'"(?P<package>'.$packageRegex.')"(\s*:\s*)(?&json)}ix';
         if (Preg::isMatch($regex, $links, $packageMatches)) {
             assert(is_string($packageMatches['package']));
             // update existing link
             $existingPackage = $packageMatches['package'];
             $packageRegex = str_replace('/', '\\\\?/', preg_quote($existingPackage));
-            $links = Preg::replaceCallback('{'.self::DEFINES.'"'.$packageRegex.'"(?P<separator>\s*:\s*)(?&string)}ix', static function ($m) use ($existingPackage, $constraint): string {
+            $links = Preg::replaceCallback('{'.self::DEFINES.'"'.$packageRegex.'"(?P<separator>\s*:\s*)(?&json)}ix', static function ($m) use ($existingPackage, $constraint): string {
                 return JsonFile::encode(str_replace('\\/', '/', $existingPackage)) . $m['separator'] . '"' . $constraint . '"';
             }, $links);
         } else {
@@ -114,6 +114,16 @@ class JsonManipulator
         $this->contents = $matches['start'] . $matches['property'] . $links . $matches['end'];
 
         return true;
+    }
+
+    /**
+     * Removes a link, and the link type key if this removal emptied it (an already empty key is kept)
+     */
+    public function removeLink(string $type, string $package): bool
+    {
+        $contents = $this->contents;
+
+        return $this->removeSubNode($type, $package) && ($contents === $this->contents || $this->removeMainKeyIfEmpty($type));
     }
 
     /**
@@ -316,7 +326,10 @@ class JsonManipulator
 
     public function removeRepository(string $name): bool
     {
-        return $this->doRemoveRepository($name) && $this->removeMainKeyIfEmpty('repositories');
+        $contents = $this->contents;
+
+        // only drop the key if this removal emptied it
+        return $this->doRemoveRepository($name) && ($contents === $this->contents || $this->removeMainKeyIfEmpty('repositories'));
     }
 
     private function doRemoveRepository(string $name): bool
@@ -542,11 +555,16 @@ class JsonManipulator
             assert(is_string($matches['end']));
 
             if ($subName !== null) {
-                $curVal = json_decode($matches['content'], true);
-                if (!is_array($curVal)) {
-                    $curVal = [];
+                // decoded without assoc so objects stay objects and lists stay lists when formatted back
+                $curVal = json_decode($matches['content']);
+                if ($curVal instanceof \stdClass) {
+                    $curVal->{$subName} = $value;
+                } else {
+                    if (!is_array($curVal)) {
+                        $curVal = [];
+                    }
+                    $curVal[$subName] = $value;
                 }
-                $curVal[$subName] = $value;
                 $value = $curVal;
             }
 
@@ -631,8 +649,8 @@ class JsonManipulator
             [$name, $subName] = explode('.', $name, 2);
         }
 
-        // no node to remove
-        if (!isset($decoded[$mainNode][$name]) || ($subName && !isset($decoded[$mainNode][$name][$subName]))) {
+        // no node to remove, a key set to null is still there
+        if (!is_array($decoded[$mainNode]) || !array_key_exists($name, $decoded[$mainNode]) || ($subName !== null && (!is_array($decoded[$mainNode][$name]) || !array_key_exists($subName, $decoded[$mainNode][$name])))) {
             return true;
         }
 
@@ -665,12 +683,9 @@ class JsonManipulator
 
                 // we have a subname, so we restore the rest of $name
                 if ($subName !== null) {
-                    $curVal = json_decode($children, true);
-                    unset($curVal[$name][$subName]);
-                    if ($curVal[$name] === []) {
-                        $curVal[$name] = new \ArrayObject();
-                    }
-                    $this->addSubNode($mainNode, $name, $curVal[$name]);
+                    $curVal = json_decode($children);
+                    assert($curVal instanceof \stdClass);
+                    $this->addSubNode($mainNode, $name, self::removeKey($curVal->{$name}, $subName));
                 }
 
                 return true;
@@ -680,12 +695,10 @@ class JsonManipulator
         $this->contents = Preg::replaceCallback($nodeRegex, function ($matches) use ($name, $subName, $childrenClean): string {
             assert(is_string($matches['content']));
             if ($subName !== null) {
-                $curVal = json_decode($matches['content'], true);
-                unset($curVal[$name][$subName]);
-                if ($curVal[$name] === []) {
-                    $curVal[$name] = new \ArrayObject();
-                }
-                $childrenClean = $this->format($curVal, 0, true);
+                $curVal = json_decode($matches['content']);
+                assert($curVal instanceof \stdClass);
+                $curVal->{$name} = self::removeKey($curVal->{$name}, $subName);
+                $childrenClean = $this->format($curVal);
             }
 
             return $matches['start'] . $childrenClean . $matches['end'];
@@ -882,7 +895,7 @@ class JsonManipulator
         }
 
         // no node to remove
-        if (!isset($decoded[$mainNode][$nodeIndex])) {
+        if (!is_array($decoded[$mainNode]) || !array_key_exists($nodeIndex, $decoded[$mainNode])) {
             return true;
         }
 
@@ -922,10 +935,10 @@ class JsonManipulator
         $decoded = JsonFile::parseJson($this->contents);
         $content = $this->format($content);
 
-        // key exists already
+        // key exists already, possibly set to null
         $regex = '{'.self::DEFINES.'^(?P<start>\s*\{\s*(?:(?&string)\s*:\s*(?&json)\s*,\s*)*?)'.
             '(?P<key>'.preg_quote(JsonFile::encode($key)).'\s*:\s*(?&json))(?P<end>.*)}sx';
-        if (isset($decoded[$key]) && Preg::isMatch($regex, $this->contents, $matches)) {
+        if (array_key_exists($key, $decoded) && Preg::isMatch($regex, $this->contents, $matches)) {
             // invalid match due to un-regexable content, abort
             if (!@json_decode('{'.$matches['key'].'}')) {
                 return false;
@@ -1064,6 +1077,24 @@ class JsonManipulator
     }
 
     /**
+     * @param \stdClass|array<mixed> $node
+     * @return \stdClass|array<mixed>
+     */
+    private static function removeKey($node, string $key)
+    {
+        if ($node instanceof \stdClass) {
+            unset($node->{$key});
+
+            return $node;
+        }
+
+        // reindex so a list stays a list
+        unset($node[$key]);
+
+        return array_values($node);
+    }
+
+    /**
      * @param mixed $data
      */
     public function format($data, int $depth = 0, bool $wasObject = false): string
@@ -1078,7 +1109,7 @@ class JsonManipulator
                 return $wasObject ? '{' . $this->newline . str_repeat($this->indent, $depth + 1) . '}' : '[]';
             }
 
-            if (array_is_list($data)) {
+            if (!$wasObject && array_is_list($data)) {
                 foreach ($data as $key => $val) {
                     $data[$key] = $this->format($val, $depth + 1);
                 }

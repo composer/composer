@@ -1,0 +1,36 @@
+--TEST--
+Root requirements are decided again after the solver backjumps to level 1, so prefer-stable is not lost to a greedy choice made in the meantime
+--COMPOSER--
+{
+    "repositories": [
+        {
+            "type": "package",
+            "package": [
+                { "name": "root/req", "version": "1.0.0", "require": { "dep/contracts": "1.0.0" } },
+                { "name": "root/req", "version": "1.0.x-dev", "require": { "dep/contracts": "1.1.0" } },
+                { "name": "dep/contracts", "version": "1.0.0" },
+                { "name": "dep/contracts", "version": "1.1.0" },
+                { "name": "tool/meta", "version": "1.0.0", "require": { "lib/a": "*", "lib/yaml": "*" } },
+                { "name": "lib/yaml", "version": "1.0.0", "require": { "dep/contracts": "^1.0" } },
+                { "name": "lib/a", "version": "2.0.0", "require": { "lib/b": "1.0.0", "lib/c": "^2.0" } },
+                { "name": "lib/a", "version": "1.0.0" },
+                { "name": "lib/b", "version": "1.0.0", "conflict": { "lib/c": "^2.0" } },
+                { "name": "lib/c", "version": "2.0.0" }
+            ]
+        }
+    ],
+    "require": {
+        "root/req": "^1.0",
+        "tool/meta": "^1.0"
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
+--RUN--
+update
+--EXPECT--
+Installing dep/contracts (1.0.0)
+Installing root/req (1.0.0)
+Installing lib/yaml (1.0.0)
+Installing lib/a (1.0.0)
+Installing tool/meta (1.0.0)

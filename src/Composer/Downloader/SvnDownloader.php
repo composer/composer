@@ -48,6 +48,7 @@ class SvnDownloader extends VcsDownloader
     {
         SvnUtil::cleanEnv();
         $ref = $package->getSourceReference();
+        $this->assertValidReference($ref);
 
         $repo = $package->getRepository();
         if ($repo instanceof VcsRepository) {
@@ -70,6 +71,7 @@ class SvnDownloader extends VcsDownloader
     {
         SvnUtil::cleanEnv();
         $ref = $target->getSourceReference();
+        $this->assertValidReference($ref);
 
         if (!$this->hasMetadataRepository($path)) {
             throw new \RuntimeException('The .svn directory is missing from '.$path.', see https://getcomposer.org/commit-deps for more information');

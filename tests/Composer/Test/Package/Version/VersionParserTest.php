@@ -59,7 +59,14 @@ class VersionParserTest extends TestCase
             [VersionParser::DEFAULT_BRANCH_ALIAS, '1.0.0.0', false],
             ['1.0.0.0', 'dev-foo', true],
             ['dev-foo', 'dev-foo', true],
-            ['dev-foo', '1.0.0.0', true],
+            ['dev-foo', '1.0.0.0', false],
+            ['dev-foo', VersionParser::DEFAULT_BRANCH_ALIAS, false],
+            ['dev-foo', 'dev-bar', true],
+            ['dev-master', '1.0.0.0', false],
+            ['dev-main', '1.0.0.0', false],
+            ['1.0.0.0', 'dev-master', true],
+            ['1.0.0.0', 'dev-main', true],
+            ['dev-main', 'dev-master', true],
         ];
     }
 }

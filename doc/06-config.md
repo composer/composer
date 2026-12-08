@@ -174,6 +174,10 @@ Set to `false` to disable all dependency policy enforcement:
 }
 ```
 
+This disables auditing as well: nothing is checked during `install`/`update`, and `composer audit`
+only prints a warning that dependency policies are disabled and exits with a zero code. The
+[`COMPOSER_POLICY`](03-cli.md#composer_policy) env var set to `0` has the same effect.
+
 > **Migrating from `config.audit`?** See
 > [How `config.audit` interacts with `config.policy`](#how-configaudit-interacts-with-configpolicy)
 > for how the legacy keys are still honored as a fallback while you migrate.
@@ -214,7 +218,7 @@ For advisory authors, this means an advisory cannot target a named branch with a
 
 Defaults to `fail`. How `composer audit` treats packages with security advisories.
 
-- `ignore` — advisories are not reported
+- `ignore` — advisories are not checked nor reported
 - `report` — advisories are reported but do not cause a non-zero exit code
 - `fail` — advisories cause `composer audit` to exit with a non-zero code
 
@@ -229,6 +233,8 @@ Defaults to `fail`. How `composer audit` treats packages with security advisorie
     }
 }
 ```
+
+Setting `policy.advisories` or the whole `policy` config to `false` implies `ignore`.
 
 #### ignore-id
 
@@ -1116,7 +1122,9 @@ private repositories on gitlab. Using `{"gitlab.com": {"username": "gitlabuser",
 token functionality (https://docs.gitlab.com/ee/user/project/deploy_tokens/)
 Using `gitlab-ci-token` as the username instead stores a
 [GitLab CI job token](https://docs.gitlab.com/ci/jobs/ci_job_token/), which Composer sends as a
-`JOB-TOKEN` header, and which requires GitLab 19.3 or newer to download dist archives.
+`JOB-TOKEN` header (downloading dist archives from `vcs` repositories that way requires GitLab
+19.3 or newer), except for GitLab's Composer package registry, which only accepts job tokens via
+HTTP basic auth with the `gitlab-ci-token` username, so Composer uses that there.
 Please note: If the package is not hosted at
 gitlab.com the domain names must be also specified with the
 [`gitlab-domains`](06-config.md#gitlab-domains) option. The token must have

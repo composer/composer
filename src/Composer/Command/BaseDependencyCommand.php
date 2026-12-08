@@ -161,14 +161,14 @@ abstract class BaseDependencyCommand extends BaseCommand
             $extra = (null !== $constraint) ? sprintf(' in versions %smatching %s', $inverted ? 'not ' : '', $textConstraint) : '';
             $this->getIO()->writeError(sprintf(
                 '<info>There is no installed package depending on "%s"%s</info>',
-                $needle,
-                $extra
+                OutputFormatter::escape($needle),
+                OutputFormatter::escape($extra)
             ));
             $return = $inverted ? 0 : 1;
         } elseif ($renderTree) {
             $this->initStyles($output);
             $root = $packages[0];
-            $this->getIO()->write(sprintf('<info>%s</info> %s %s', $root->getPrettyName(), $root->getPrettyVersion(), $root instanceof CompletePackageInterface ? $root->getDescription() : ''));
+            $this->getIO()->write(sprintf('<info>%s</info> %s %s', OutputFormatter::escape($root->getPrettyName()), OutputFormatter::escape($root->getPrettyVersion()), $root instanceof CompletePackageInterface ? OutputFormatter::escape((string) $root->getDescription()) : ''));
             $this->printTree($results);
         } else {
             $this->printTable($output, $results);
@@ -220,10 +220,11 @@ abstract class BaseDependencyCommand extends BaseCommand
                     continue;
                 }
                 $doubles[$unique] = true;
-                $version = $package->getPrettyVersion() === RootPackage::DEFAULT_PRETTY_VERSION ? '-' : $package->getPrettyVersion();
+                $version = $package->getPrettyVersion() === RootPackage::DEFAULT_PRETTY_VERSION ? '-' : OutputFormatter::escape($package->getPrettyVersion());
                 $packageUrl = PackageInfo::getViewSourceOrHomepageUrl($package);
-                $nameWithLink = $packageUrl !== null ? '<href=' . OutputFormatter::escape($packageUrl) . '>' . $package->getPrettyName() . '</>' : $package->getPrettyName();
-                $rows[] = [$nameWithLink, $version, $link->getDescription(), sprintf('%s (%s)', $link->getTarget(), $link->getPrettyConstraint())];
+                $prettyName = OutputFormatter::escape($package->getPrettyName());
+                $nameWithLink = $packageUrl !== null ? '<href=' . OutputFormatter::escape($packageUrl) . '>' . $prettyName . '</>' : $prettyName;
+                $rows[] = [$nameWithLink, $version, $link->getDescription(), OutputFormatter::escape(sprintf('%s (%s)', $link->getTarget(), $link->getPrettyConstraint()))];
                 if (is_array($children)) {
                     $queue = array_merge($queue, $children);
                 }
@@ -271,11 +272,12 @@ abstract class BaseDependencyCommand extends BaseCommand
             $color = $this->colors[$level % count($this->colors)];
             $prevColor = $this->colors[($level - 1) % count($this->colors)];
             $isLast = (++$idx === $count);
-            $versionText = $package->getPrettyVersion() === RootPackage::DEFAULT_PRETTY_VERSION ? '' : $package->getPrettyVersion();
+            $versionText = $package->getPrettyVersion() === RootPackage::DEFAULT_PRETTY_VERSION ? '' : OutputFormatter::escape($package->getPrettyVersion());
             $packageUrl = PackageInfo::getViewSourceOrHomepageUrl($package);
-            $nameWithLink = $packageUrl !== null ? '<href=' . OutputFormatter::escape($packageUrl) . '>' . $package->getPrettyName() . '</>' : $package->getPrettyName();
+            $prettyName = OutputFormatter::escape($package->getPrettyName());
+            $nameWithLink = $packageUrl !== null ? '<href=' . OutputFormatter::escape($packageUrl) . '>' . $prettyName . '</>' : $prettyName;
             $packageText = rtrim(sprintf('<%s>%s</%1$s> %s', $color, $nameWithLink, $versionText));
-            $linkText = sprintf('%s <%s>%s</%2$s> %s', $link->getDescription(), $prevColor, $link->getTarget(), $link->getPrettyConstraint());
+            $linkText = sprintf('%s <%s>%s</%2$s> %s', $link->getDescription(), $prevColor, OutputFormatter::escape($link->getTarget()), OutputFormatter::escape($link->getPrettyConstraint()));
             $circularWarn = $children === false ? '(circular dependency aborted here)' : '';
             $this->writeTreeLine(rtrim(sprintf("%s%s%s (%s) %s", $prefix, $isLast ? '└──' : '├──', $packageText, $linkText, $circularWarn)));
             if (is_array($children)) {

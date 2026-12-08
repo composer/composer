@@ -16,9 +16,25 @@ use Composer\Composer;
 use Composer\Config;
 use Composer\Script\Event as ScriptEvent;
 use Composer\Test\TestCase;
+use Symfony\Component\Process\Process;
 
 class RunScriptCommandTest extends TestCase
 {
+    public function testCliScriptInheritsEnvironment(): void
+    {
+        $directory = $this->initTempComposer([
+            'scripts' => ['check-env' => '@php check-env.php'],
+        ]);
+        file_put_contents('check-env.php', '<?php echo getenv("COMPOSER_TEST_SCRIPT_ENV");');
+        $process = new Process([
+            PHP_BINARY, dirname(__DIR__, 4).'/bin/composer', 'run-script', 'check-env', '--no-interaction',
+        ], $directory, ['COMPOSER_TEST_SCRIPT_ENV' => 'inherited value']);
+        $process->run();
+
+        self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        self::assertSame('inherited value', $process->getOutput());
+    }
+
     /**
      * @dataProvider getDevOptions
      */
@@ -107,6 +123,24 @@ class RunScriptCommandTest extends TestCase
 
         self::assertStringContainsString('Runs the test script as defined in composer.json', $output, 'The default description for the test script should be printed');
         self::assertStringContainsString('Run the codestyle fixer', $output, 'The custom description for the fix-cs script should be printed');
+    }
+
+    public function testListEscapesAndSanitizesDescriptions(): void
+    {
+        $this->initTempComposer([
+            'scripts' => [
+                'fix-cs' => 'php-cs-fixer fix',
+            ],
+            'scripts-descriptions' => [
+                'fix-cs' => "Run \x1B[31mthe <fg=foo>fixer</>",
+            ],
+        ]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'run-script', '--list' => true]);
+
+        $appTester->assertCommandIsSuccessful();
+        self::assertStringContainsString('Run the <fg=foo>fixer</>', $appTester->getDisplay());
     }
 
     public function testCanDefineAliases(): void

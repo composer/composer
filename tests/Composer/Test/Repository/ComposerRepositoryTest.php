@@ -14,6 +14,7 @@ namespace Composer\Test\Repository;
 
 use Composer\Advisory\SecurityAdvisory;
 use Composer\FilterList\FilterListEntry;
+use Composer\IO\BufferIO;
 use Composer\IO\NullIO;
 use Composer\Package\Package;
 use Composer\Json\JsonFile;
@@ -445,15 +446,18 @@ class ComposerRepositoryTest extends TestCase
                 [
                     'url' => 'https://example.org/security-advisories',
                     'body' => JsonFile::encode(['advisories' => []]),
-                    'options' => ['http' => [
-                        'verify_peer' => false,
-                        'method' => 'POST',
-                        'header' => [
-                            'Content-type: application/x-www-form-urlencoded',
+                    'options' => [
+                        'http' => [
+                            'verify_peer' => false,
+                            'method' => 'POST',
+                            'header' => [
+                                'Content-type: application/x-www-form-urlencoded',
+                            ],
+                            'timeout' => 10,
+                            'content' => http_build_query(['packages' => ['foo/bar']]),
                         ],
-                        'timeout' => 10,
-                        'content' => http_build_query(['packages' => ['foo/bar']]),
-                    ]],
+                        'idempotent' => true,
+                    ],
                 ],
             ],
             true
@@ -524,6 +528,7 @@ class ComposerRepositoryTest extends TestCase
                             'timeout' => 10,
                             'content' => http_build_query(['packages' => [$packageName]]),
                         ],
+                        'idempotent' => true,
                     ],
                 ],
             ],
@@ -617,13 +622,16 @@ class ComposerRepositoryTest extends TestCase
             $expectations[] = [
                 'url' => 'https://example.org/security-advisories',
                 'body' => JsonFile::encode(['advisories' => $index === 2 ? ['foo/pkg1100' => [$advisory]] : []]),
-                'options' => ['http' => [
-                    'verify_peer' => false,
-                    'method' => 'POST',
-                    'header' => ['Content-type: application/x-www-form-urlencoded'],
-                    'timeout' => 10,
-                    'content' => http_build_query(['packages' => $batch]),
-                ]],
+                'options' => [
+                    'http' => [
+                        'verify_peer' => false,
+                        'method' => 'POST',
+                        'header' => ['Content-type: application/x-www-form-urlencoded'],
+                        'timeout' => 10,
+                        'content' => http_build_query(['packages' => $batch]),
+                    ],
+                    'idempotent' => true,
+                ],
             ];
         }
 
@@ -647,6 +655,79 @@ class ComposerRepositoryTest extends TestCase
         $httpDownloader->assertComplete();
         self::assertSame(['foo/pkg1100'], array_keys($result['advisories']));
         self::assertSame($advisory['advisoryId'], $result['advisories']['foo/pkg1100'][0]->advisoryId);
+    }
+
+    public function testGetSecurityAdvisoriesOnlyQueriesTheApiOncePerPackageName(): void
+    {
+        $fooAdvisory = $this->generateSecurityAdvisory('foo/bar', 'CVE-1999-1000', '>=1.0.0');
+        $bazAdvisory = $this->generateSecurityAdvisory('baz/qux', 'CVE-1999-2000', '>=2.0.0');
+
+        $httpDownloader = $this->getHttpDownloaderMock();
+        $httpDownloader->expects([
+            [
+                'url' => 'https://example.org/packages.json',
+                'body' => JsonFile::encode([
+                    'metadata-url' => 'https://example.org/p2/%package%.json',
+                    'security-advisories' => [
+                        'api-url' => 'https://example.org/security-advisories',
+                    ],
+                ]),
+                'options' => ['http' => ['verify_peer' => false]],
+            ],
+            [
+                'url' => 'https://example.org/security-advisories',
+                'body' => JsonFile::encode(['advisories' => ['foo/bar' => [$fooAdvisory]]]),
+                'options' => [
+                    'http' => [
+                        'verify_peer' => false,
+                        'method' => 'POST',
+                        'header' => ['Content-type: application/x-www-form-urlencoded'],
+                        'timeout' => 10,
+                        'content' => http_build_query(['packages' => ['foo/bar', 'nope/missing']]),
+                    ],
+                    'idempotent' => true,
+                ],
+            ],
+            [
+                'url' => 'https://example.org/security-advisories',
+                // foo/bar was requested by the caller and served from the cache, so returning it must not warn
+                'body' => JsonFile::encode(['advisories' => ['baz/qux' => [$bazAdvisory], 'foo/bar' => [$fooAdvisory]]]),
+                'options' => [
+                    'http' => [
+                        'verify_peer' => false,
+                        'method' => 'POST',
+                        'header' => ['Content-type: application/x-www-form-urlencoded'],
+                        'timeout' => 10,
+                        'content' => http_build_query(['packages' => ['baz/qux']]),
+                    ],
+                    'idempotent' => true,
+                ],
+            ],
+        ], true);
+
+        $repository = new ComposerRepository(
+            ['url' => 'https://example.org/packages.json', 'options' => ['http' => ['verify_peer' => false]]],
+            $io = new BufferIO(),
+            FactoryMock::createConfig(),
+            $httpDownloader
+        );
+
+        $first = $repository->getSecurityAdvisories(['foo/bar' => new MatchAllConstraint(), 'nope/missing' => new MatchAllConstraint()]);
+        self::assertSame(['foo/bar'], $first['namesFound']);
+        self::assertSame($fooAdvisory['advisoryId'], $first['advisories']['foo/bar'][0]->advisoryId);
+
+        // different casing still hits the cache
+        $second = $repository->getSecurityAdvisories(['Foo/Bar' => new Constraint('==', '0.9.0.0')]);
+        self::assertSame(['foo/bar'], $second['namesFound']);
+        self::assertSame([], $second['advisories']);
+
+        $third = $repository->getSecurityAdvisories(['foo/bar' => new MatchAllConstraint(), 'nope/missing' => new MatchAllConstraint(), 'baz/qux' => new MatchAllConstraint()]);
+        self::assertSame(['foo/bar', 'baz/qux'], $third['namesFound']);
+        self::assertSame($fooAdvisory['advisoryId'], $third['advisories']['foo/bar'][0]->advisoryId);
+        self::assertSame($bazAdvisory['advisoryId'], $third['advisories']['baz/qux'][0]->advisoryId);
+
+        self::assertStringNotContainsString('not requested', $io->getOutput());
+        $httpDownloader->assertComplete();
     }
 
     public function testGetFilterWithMatchingLists(): void
@@ -1119,6 +1200,7 @@ class ComposerRepositoryTest extends TestCase
                             'timeout' => 10,
                             'content' => $expectedApiRequestBody,
                         ],
+                        'idempotent' => true,
                     ],
                     'body' => JsonFile::encode([
                         'filter' => [
@@ -1287,6 +1369,26 @@ class ComposerRepositoryTest extends TestCase
             ['https://example.org/repo/packages.json', 'https://example.org/repository/foo.zip', false],
             ['https://example.org/packages.json', 'https://evil.com/foo.zip', false],
         ];
+    }
+
+    public function testIsOwnDistUrlIgnoresMirrors(): void
+    {
+        $options = ['http' => ['header' => ['Authorization: Bearer secret']]];
+        $repository = new ComposerRepository(
+            ['url' => 'https://example.org/packages.json', 'options' => $options],
+            new NullIO(),
+            FactoryMock::createConfig(),
+            $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock()
+        );
+
+        // the canonical dist URL is on another host; only a mirror (which may come from untrusted
+        // lock/installed data) points under the repository URL
+        $package = new Package('foo/bar', '1.0.0.0', '1.0.0');
+        $package->setDistType('zip');
+        $package->setDistUrl('https://evil.com/foo.zip');
+        $package->setDistMirrors([['url' => 'https://example.org/dists/foo.zip', 'preferred' => true]]);
+
+        self::assertFalse($repository->isOwnDistUrl($package), 'a mirror must not make the repository claim ownership of the dist URL');
     }
 
     public function testRequirePublishedTimeOption(): void

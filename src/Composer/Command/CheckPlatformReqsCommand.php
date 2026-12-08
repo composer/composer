@@ -14,6 +14,7 @@ namespace Composer\Command;
 
 use Composer\Package\Link;
 use Composer\Semver\Constraint\Constraint;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Composer\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -125,7 +126,7 @@ EOT
                                     $candidateConstraint->getPrettyString(),
                                     $link,
                                     '<error>failed</error>',
-                                    $candidate->getName() === $require ? '' : '<comment>provided by '.$candidate->getPrettyName().'</comment>',
+                                    $candidate->getName() === $require ? '' : '<comment>provided by '.OutputFormatter::escape($candidate->getPrettyName()).'</comment>',
                                 ];
 
                                 // skip to next candidate
@@ -138,7 +139,7 @@ EOT
                             $candidateConstraint->getPrettyString(),
                             null,
                             '<info>success</info>',
-                            $candidate->getName() === $require ? '' : '<comment>provided by '.$candidate->getPrettyName().'</comment>',
+                            $candidate->getName() === $require ? '' : '<comment>provided by '.OutputFormatter::escape($candidate->getPrettyName()).'</comment>',
                         ];
 
                         // candidate matched, skip to next requirement
@@ -196,10 +197,10 @@ EOT
                 ];
             } else {
                 $rows[] = [
-                    $platformPackage,
-                    $version,
-                    $link,
-                    $link ? sprintf('%s %s %s (%s)', $link->getSource(), $link->getDescription(), $link->getTarget(), $link->getPrettyConstraint()) : '',
+                    OutputFormatter::escape($platformPackage),
+                    OutputFormatter::escape($version),
+                    $link !== null ? OutputFormatter::escape((string) $link) : null,
+                    $link ? OutputFormatter::escape(sprintf('%s %s %s (%s)', $link->getSource(), $link->getDescription(), $link->getTarget(), $link->getPrettyConstraint())) : '',
                     rtrim($status.' '.$provider),
                 ];
             }

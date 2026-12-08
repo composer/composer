@@ -12,6 +12,7 @@
 
 namespace Composer\Test\Repository;
 
+use Composer\Autoload\ClassLoader;
 use Composer\IO\NullIO;
 use Composer\Package\Package;
 use Composer\Package\RootPackageInterface;
@@ -238,6 +239,87 @@ class FilesystemRepositoryTest extends TestCase
 
         $repository->write(true, $im);
         self::assertSame(file_get_contents(__DIR__.'/Fixtures/installed.php'), file_get_contents($dir.'/installed.php'));
+    }
+
+    public function testSafelyLoadInstalledVersionsRejectsCodeInjectedViaVendorDir(): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        // a double-quoted string containing the __DIR__ marker must not get the vendor path interpolated into it
+        $vendorDir = $dir.'/v{${phpversion()}}/composer';
+        mkdir($vendorDir, 0777, true);
+        file_put_contents($vendorDir.'/installed.php', "<?php return array('a' => \"=> __DIR__ . '\",);\n");
+
+        $result = FilesystemRepository::safelyLoadInstalledVersions($vendorDir.'/installed.php');
+        $fs = new Filesystem();
+        $fs->removeDirectory($dir);
+
+        self::assertFalse($result);
+    }
+
+    public function testSafelyLoadInstalledVersionsWithBackslashAndDollarInPath(): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        $vendorDir = $dir.'/a\\b$1/composer';
+        mkdir($vendorDir, 0777, true);
+        file_put_contents($vendorDir.'/installed.php', "<?php return array('root' => array('install_path' => __DIR__ . '/../',),'versions' => array(),);\n");
+
+        $result = FilesystemRepository::safelyLoadInstalledVersions($vendorDir.'/installed.php');
+        $rawData = \Composer\InstalledVersions::getAllRawData();
+        $fs = new Filesystem();
+        $fs->removeDirectory($dir);
+
+        self::assertTrue($result);
+        self::assertSame($vendorDir.'/../', $rawData[count($rawData) - 1]['root']['install_path']);
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     * @dataProvider providePrimeInstalledVersionsCases
+     */
+    public function testPrimeInstalledVersionsForVendorDir(string $prefix, ?string $expectedVersion): void
+    {
+        $vendorDir = self::getUniqueTmpDirectory().'/vendor';
+        mkdir($vendorDir.'/composer', 0777, true);
+        file_put_contents($vendorDir.'/composer/installed.php', $prefix."return array('root' => array('name' => 'acme/root', 'pretty_version' => '1.0.0', 'version' => '1.0.0.0', 'reference' => null, 'type' => 'library', 'install_path' => __DIR__ . '/../../', 'aliases' => array(), 'dev' => true,), 'versions' => array('acme/foo' => array('pretty_version' => '1.2.3', 'version' => '1.2.3.0', 'reference' => null, 'type' => 'library', 'install_path' => __DIR__ . '/../acme/foo', 'aliases' => array(), 'dev_requirement' => false,),),);\n");
+
+        FilesystemRepository::primeInstalledVersionsForVendorDir($vendorDir);
+        $loader = new ClassLoader($vendorDir);
+        $loader->register();
+
+        try {
+            self::assertSame($expectedVersion !== null, \Composer\InstalledVersions::isInstalled('acme/foo'));
+            if ($expectedVersion !== null) {
+                self::assertSame($expectedVersion, \Composer\InstalledVersions::getPrettyVersion('acme/foo'));
+            }
+            self::assertArrayNotHasKey('installed_php_included', $GLOBALS);
+        } finally {
+            $loader->unregister();
+        }
+    }
+
+    public function testSafelyLoadInstalledVersionsAcceptsVarExportFormat(): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        $data = ['root' => ['name' => 'acme/root', 'aliases' => [], 'reference' => null], 'versions' => ['acme/foo' => ['pretty_version' => '1.2.3', 'dev_requirement' => false]]];
+        file_put_contents($dir.'/installed.php', '<?php return '.var_export($data, true).';'."\n");
+
+        $result = FilesystemRepository::safelyLoadInstalledVersions($dir.'/installed.php');
+        $rawData = \Composer\InstalledVersions::getAllRawData();
+        $fs = new Filesystem();
+        $fs->removeDirectory($dir);
+
+        self::assertTrue($result);
+        self::assertSame($data, $rawData[count($rawData) - 1]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string|null}>
+     */
+    public static function providePrimeInstalledVersionsCases(): iterable
+    {
+        yield 'valid file is used' => ['<?php ', '1.2.3'];
+        yield 'file with code is not included' => ["<?php \$GLOBALS['installed_php_included'] = true; ", null];
     }
 
     public function testSafelyLoadInstalledVersions(): void

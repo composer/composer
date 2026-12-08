@@ -15,6 +15,7 @@ namespace Composer\Test\Downloader;
 use Composer\Downloader\HgDownloader;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
+use Composer\Util\Platform;
 
 class HgDownloaderTest extends TestCase
 {
@@ -78,6 +79,35 @@ class HgDownloaderTest extends TestCase
         $downloader->install($packageMock, $this->workingDir);
     }
 
+    public function testDownloadToRelativePath(): void
+    {
+        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock->expects($this->any())
+            ->method('getSourceReference')
+            ->will($this->returnValue('ref'));
+        $packageMock->expects($this->once())
+            ->method('getSourceUrls')
+            ->will($this->returnValue(['https://mercurial.dev/l3l0/composer']));
+
+        $fs = new Filesystem;
+        $fs->ensureDirectoryExists($this->workingDir.'/modules/foo');
+        $cwd = Platform::getCwd();
+        chdir($this->workingDir);
+
+        try {
+            $process = $this->getProcessExecutorMock();
+            $process->expects([
+                ['cmd' => ['hg', 'clone', '--', 'https://mercurial.dev/l3l0/composer', 'modules/foo'], 'cwd' => $this->workingDir],
+                ['cmd' => ['hg', 'up', '--', 'ref'], 'cwd' => $this->workingDir.DIRECTORY_SEPARATOR.'modules'.DIRECTORY_SEPARATOR.'foo'],
+            ], true);
+
+            $downloader = $this->getDownloaderMock(null, null, $process);
+            $downloader->install($packageMock, 'modules/foo');
+        } finally {
+            chdir($cwd);
+        }
+    }
+
     public function testUpdateforPackageWithoutSourceReference(): void
     {
         $initialPackageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
@@ -120,6 +150,40 @@ class HgDownloaderTest extends TestCase
         $downloader->prepare('update', $packageMock, $this->workingDir, $packageMock);
         $downloader->update($packageMock, $packageMock, $this->workingDir);
         $downloader->cleanup('update', $packageMock, $this->workingDir, $packageMock);
+    }
+
+    public function testInstallRejectsReferenceStartingWithDash(): void
+    {
+        $package = new \Composer\Package\Package('vendor/package', '1.0.0.0', '1.0.0');
+        $package->setSourceType('hg');
+        $package->setSourceUrl('https://example.com/vendor/package');
+        $package->setSourceReference('--foo=bar');
+
+        $process = $this->getProcessExecutorMock();
+        $process->expects([], true);
+
+        self::expectException('RuntimeException');
+        self::expectExceptionMessage('Invalid source reference detected. Reference must not start with a -, given: --foo=bar');
+
+        $downloader = $this->getDownloaderMock(null, null, $process);
+        $downloader->install($package, $this->workingDir . '/path');
+    }
+
+    public function testGetCommitLogsRejectsReferenceStartingWithDash(): void
+    {
+        $process = $this->getProcessExecutorMock();
+        $process->expects([], true);
+
+        $downloader = $this->getDownloaderMock(null, null, $process);
+
+        self::expectException('RuntimeException');
+        self::expectExceptionMessage('Reference must not start with a -');
+
+        $method = new \ReflectionMethod($downloader, 'getCommitLogs');
+        if (\PHP_VERSION_ID < 80100) {
+            $method->setAccessible(true);
+        }
+        $method->invoke($downloader, 'abcdef', '--foo=bar', $this->workingDir);
     }
 
     public function testRemove(): void

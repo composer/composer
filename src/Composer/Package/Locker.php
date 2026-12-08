@@ -107,24 +107,20 @@ class Locker
         $content = JsonFile::parseJson($composerFileContents, 'composer.json');
 
         $relevantKeys = [
-            'name',
-            'version',
-            'require',
-            'require-dev',
-            'conflict',
-            'replace',
-            'provide',
-            'minimum-stability',
-            'prefer-stable',
-            'repositories',
-            'extra',
+            'name' => true,
+            'version' => true,
+            'require' => true,
+            'require-dev' => true,
+            'conflict' => true,
+            'replace' => true,
+            'provide' => true,
+            'minimum-stability' => true,
+            'prefer-stable' => true,
+            'repositories' => true,
+            'extra' => true,
         ];
 
-        $relevantContent = [];
-
-        foreach (array_intersect($relevantKeys, array_keys($content)) as $key) {
-            $relevantContent[$key] = $content[$key];
-        }
+        $relevantContent = array_intersect_key($content, $relevantKeys);
         if (isset($content['config']['platform'])) {
             $relevantContent['config']['platform'] = $content['config']['platform'];
         }
@@ -441,7 +437,8 @@ class Locker
     /**
      * Updates the lock file's hash in-place from a given composer.json's JsonFile
      *
-     * This does not reload or require any packages, and retains the filemtime of the lock file.
+     * This does not reload or require any packages. If $vendorDir was up to date with the lock file,
+     * it is touched afterwards so it does not look older than the rewritten lock file.
      *
      * Use this only to update the lock file hash after updating a composer.json in ways that are guaranteed NOT to impact the dependency resolution.
      *
@@ -449,14 +446,18 @@ class Locker
      *
      * @param (callable(array<string, mixed>): array<string, mixed>)|null $dataProcessor Receives the lock data and can process it before it gets written to disk
      */
-    public function updateHash(JsonFile $composerJson, ?callable $dataProcessor = null): void
+    public function updateHash(JsonFile $composerJson, ?callable $dataProcessor = null, ?string $vendorDir = null): void
     {
         $contents = file_get_contents($composerJson->getPath());
         if (false === $contents) {
             throw new \RuntimeException('Unable to read '.$composerJson->getPath().' contents to update the lock file hash.');
         }
 
+        // a vendor dir older than the lock still needs an install, so leave it looking outdated
+        $vendorMtime = $vendorDir !== null && is_dir($vendorDir) ? filemtime($vendorDir) : false;
         $lockMtime = filemtime($this->lockFile->getPath());
+        $vendorUpToDate = is_int($vendorMtime) && is_int($lockMtime) && $vendorMtime >= $lockMtime;
+
         $lockData = $this->lockFile->read();
         $lockData['content-hash'] = Locker::getContentHash($contents);
         if ($dataProcessor !== null) {
@@ -466,8 +467,10 @@ class Locker
         $this->lockFile->write($this->fixupJsonDataType($lockData));
         $this->lockDataCache = null;
         $this->virtualFileWritten = false;
-        if (is_int($lockMtime)) {
-            @touch($this->lockFile->getPath(), $lockMtime);
+
+        // keeps make-style "vendor: composer.lock" rules from reinstalling, see #11405
+        if ($vendorUpToDate && $vendorDir !== null) {
+            @touch($vendorDir);
         }
     }
 
@@ -588,12 +591,16 @@ class Locker
         $datetime = null;
 
         if ($path && in_array($sourceType, ['git', 'hg'])) {
-            $sourceRef = $package->getSourceReference() ?: $package->getDistReference();
+            $sourceRef = (string) ($package->getSourceReference() ?: $package->getDistReference());
+            // a reference starting with a dash could be parsed as an option by the commands below
+            if (isset($sourceRef[0]) && $sourceRef[0] === '-') {
+                return null;
+            }
             switch ($sourceType) {
                 case 'git':
                     GitUtil::cleanEnv($this->process);
 
-                    $command = GitUtil::buildRevListCommand($this->process, array_merge(['-n1', '--format=%ct', (string) $sourceRef], GitUtil::getNoShowSignatureFlags($this->process)));
+                    $command = GitUtil::buildRevListCommand($this->process, array_merge(['-n1', '--format=%ct', $sourceRef], GitUtil::getNoShowSignatureFlags($this->process)));
                     if (0 === $this->process->execute($command, $output, $path)) {
                         $output = trim(GitUtil::parseRevListOutput($output, $this->process));
                         if (Preg::isMatch('{^\s*\d+\s*$}', $output)) {
@@ -603,7 +610,7 @@ class Locker
                     break;
 
                 case 'hg':
-                    if (0 === $this->process->execute(['hg', 'log', '--template', '{date|hgdate}', '-r', (string) $sourceRef], $output, $path) && Preg::isMatch('{^\s*(\d+)\s*}', $output, $match)) {
+                    if (0 === $this->process->execute(['hg', 'log', '--template', '{date|hgdate}', '-r', $sourceRef], $output, $path) && Preg::isMatch('{^\s*(\d+)\s*}', $output, $match)) {
                         $datetime = new \DateTime('@'.$match[1], new \DateTimeZone('UTC'));
                     }
                     break;

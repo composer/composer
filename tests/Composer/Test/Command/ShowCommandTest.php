@@ -12,16 +12,34 @@
 
 namespace Composer\Test\Command;
 
+use Composer\Json\JsonFile;
 use Composer\Package\Link;
 use Composer\Pcre\Preg;
 use Composer\Pcre\Regex;
 use Composer\Repository\PlatformRepository;
 use Composer\Test\TestCase;
+use Composer\Util\Platform;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
 class ShowCommandTest extends TestCase
 {
+    public function testShowLicensedPackageAsJson(): void
+    {
+        $this->initTempComposer();
+        $package = self::getPackage('vendor/package', '1.0.0');
+        $package->setLicense(['MIT']);
+        $this->createInstalledJson([$package]);
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', 'package' => 'vendor/package', '--format' => 'json']);
+
+        $appTester->assertCommandIsSuccessful();
+        $json = JsonFile::parseJson($appTester->getDisplay(true));
+        self::assertSame([
+            ['name' => 'MIT License', 'osi' => 'MIT', 'url' => 'https://spdx.org/licenses/MIT.html#licenseText'],
+        ], $json['licenses']);
+    }
+
     /**
      * @dataProvider provideShow
      * @param array<mixed> $command
@@ -335,6 +353,7 @@ Everything up to date", trim($appTester->getDisplay(true)));
     public function testOutdatedStrictFailsForPackagesMissingFromAllRepositories(): void
     {
         $this->initTempComposer([
+            'repositories' => [],
             'require' => ['vendor/removed' => '^1.0'],
         ]);
 
@@ -633,6 +652,39 @@ OUTPUT;
         );
     }
 
+    public function testLockedPathOfPackageWhichIsNotInstalled(): void
+    {
+        $this->initTempComposer();
+        $this->createComposerLock([static::getPackage('vendor/locked', '3.0.0')]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, '--path' => true]);
+        self::assertSame(0, $appTester->getStatusCode());
+        self::assertSame('vendor/locked null', trim($appTester->getDisplay(true)));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, '--path' => true, '--format' => 'json']);
+        self::assertSame(0, $appTester->getStatusCode());
+        self::assertSame([['name' => 'vendor/locked', 'direct-dependency' => false, 'homepage' => null, 'source' => null, 'path' => null, 'abandoned' => false]], json_decode($appTester->getDisplay(true), true)['locked']);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, '--path' => true, 'package' => 'vendor/locked']);
+        self::assertSame(0, $appTester->getStatusCode());
+        self::assertSame('vendor/locked null', trim($appTester->getDisplay(true)));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, 'package' => 'vendor/locked']);
+        self::assertSame(0, $appTester->getStatusCode());
+        self::assertStringContainsString("\npath     : null\n", $appTester->getDisplay(true));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, 'package' => 'vendor/locked', '--format' => 'json']);
+        self::assertSame(0, $appTester->getStatusCode());
+        $json = json_decode($appTester->getDisplay(true), true);
+        self::assertArrayHasKey('path', $json);
+        self::assertNull($json['path']);
+    }
+
     public function testInvalidOptionCombinations(): void
     {
         $appTester = $this->getApplicationTester();
@@ -723,7 +775,7 @@ OUTPUT;
             'homepage' => '',
             'source' => '[]  ',
             'dist' => '[]  ',
-            'path' => '',
+            'path' => getcwd(),
             'names' => 'vendor/package',
         ];
         $expectedString = implode(
@@ -738,6 +790,42 @@ OUTPUT;
         ) . "\n";
 
         self::assertSame($expectedString, $appTester->getDisplay(true));
+    }
+
+    public function testSelfPathIsWorkingDir(): void
+    {
+        $this->initTempComposer(['name' => 'vendor/package', 'version' => '1.2.3']);
+        $this->createComposerLock([static::getPackage('vendor/locked', '3.0.0')]);
+        $cwd = getcwd();
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--self' => true, '--path' => true]);
+        self::assertSame('vendor/package ' . $cwd, trim($appTester->getDisplay(true)));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--self' => true, '--format' => 'json']);
+        self::assertSame($cwd, json_decode($appTester->getDisplay(true), true)['path']);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, '--self' => true, '--path' => true]);
+        self::assertSame("vendor/locked null\nvendor/package $cwd", trim($appTester->getDisplay(true)));
+    }
+
+    public function testSelfPathFollowsComposerEnv(): void
+    {
+        $this->initTempComposer();
+        mkdir('sub');
+        file_put_contents('sub/composer.json', '{"name": "vendor/sub"}');
+        $expected = realpath('sub');
+
+        Platform::putEnv('COMPOSER', 'sub/composer.json');
+        try {
+            $appTester = $this->getApplicationTester();
+            $appTester->run(['command' => 'show', '--self' => true, '--path' => true]);
+        } finally {
+            Platform::clearEnv('COMPOSER');
+        }
+        self::assertSame('vendor/sub ' . $expected, trim($appTester->getDisplay(true)));
     }
 
     public function testNotInstalledError(): void
@@ -823,6 +911,7 @@ OUTPUT;
     public function testNotExistingPackage(string $package, array $options, string $expected): void
     {
         $dir = $this->initTempComposer([
+            'repositories' => [],
             'require' => [
                 'vendor/package' => '1.0.0',
             ],
@@ -1184,6 +1273,71 @@ vendor/longpackagename', trim($appTester->getDisplay(true))); // trim() is fine 
         self::assertStringNotContainsString('[none matched]', $display);
     }
 
+    /**
+     * @dataProvider provideRangeOnlyOptions
+     */
+    public function testOutdatedRangeOnlyDoesNotOfferTheDevBranchWhenTheInstalledVersionIsStillInTheCooldownPeriod(string $option): void
+    {
+        $this->initProjectWithDevBranchAndCooldownPeriod([
+            ['name' => 'vendor/package', 'description' => 'generic description', 'version' => '1.0.0', 'published-time' => '2020-01-01T00:00:00+00:00'],
+            ['name' => 'vendor/package', 'description' => 'generic description', 'version' => '1.1.0', 'published-time' => '2999-01-01T00:00:00+00:00'],
+            ['name' => 'vendor/package', 'description' => 'generic description', 'version' => '1.1.1', 'published-time' => '2999-02-01T00:00:00+00:00'],
+            ['name' => 'vendor/package', 'description' => 'generic description', 'version' => '1.1.x-dev'],
+        ]);
+        $this->createInstalledJson([self::getPackage('vendor/package', '1.1.0')]);
+
+        // no stable release in range is installable yet, so prefer-stable falls back to 1.1.x-dev, which is no update
+        $appTester = $this->getApplicationTester();
+        self::assertSame(0, $appTester->run(['command' => 'outdated', '--strict' => true, $option => true]));
+        $display = $appTester->getDisplay(true);
+        self::assertStringNotContainsString('1.1.x-dev', $display);
+        self::assertMatchesRegularExpression('{^vendor/package 1\.1\.0 c 1\.1\.1 \(\d+d(?: \d+h)? left\)}m', $display);
+    }
+
+    /**
+     * @dataProvider provideRangeOnlyOptions
+     */
+    public function testOutdatedRangeOnlyOffersTheDevBranchWhenTheInstalledVersionIsGone(string $option): void
+    {
+        $this->initProjectWithDevBranchAndCooldownPeriod([
+            ['name' => 'vendor/package', 'description' => 'generic description', 'version' => '1.1.1', 'published-time' => '2999-02-01T00:00:00+00:00'],
+            ['name' => 'vendor/package', 'description' => 'generic description', 'version' => '1.1.x-dev'],
+        ]);
+        $this->createInstalledJson([self::getPackage('vendor/package', '1.1.0')]);
+
+        // update would move to 1.1.x-dev, and the withheld 1.1.1 is older than it so it is not mentioned
+        $appTester = $this->getApplicationTester();
+        self::assertSame(1, $appTester->run(['command' => 'outdated', '--strict' => true, $option => true]));
+        self::assertStringContainsString('vendor/package 1.1.0 <highlight>! 1.1.x-dev</highlight>'."\n", $appTester->getDisplay(true));
+    }
+
+    public static function provideRangeOnlyOptions(): array
+    {
+        return [
+            'minor-only' => ['--minor-only'],
+            'patch-only' => ['--patch-only'],
+        ];
+    }
+
+    /**
+     * @param list<array<string, string>> $versions
+     */
+    private function initProjectWithDevBranchAndCooldownPeriod(array $versions): void
+    {
+        $this->initTempComposer([
+            'repositories' => [
+                'packages' => [
+                    'type' => 'package',
+                    'package' => $versions,
+                ],
+            ],
+            'require' => ['vendor/package' => '^1.0'],
+            'minimum-stability' => 'dev',
+            'prefer-stable' => true,
+            'config' => ['policy' => ['cooldown' => ['period' => '1 week']]],
+        ]);
+    }
+
     public function testShowingASinglePackageMentionsAReleaseStillInTheCooldownPeriod(): void
     {
         $this->initProjectWithCooldownPeriod('1.1.0');
@@ -1222,5 +1376,58 @@ vendor/longpackagename', trim($appTester->getDisplay(true))); // trim() is fine 
         ]);
 
         $this->createInstalledJson([self::getPackage('vendor/package', $installedVersion)]);
+    }
+
+    public function testVersionIsPrintedLiterally(): void
+    {
+        $this->initTempComposer([
+            'repositories' => [],
+            'require' => ['vendor/pkg' => '*'],
+        ]);
+        $this->createInstalledJson([self::getPackage('vendor/pkg', 'dev-<fg=foo>x</>')]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', 'package' => 'vendor/pkg']);
+        $appTester->assertCommandIsSuccessful();
+        self::assertStringContainsString('versions : * dev-<fg=foo>x</>', $appTester->getDisplay(true));
+    }
+
+    public function testPackageMetadataIsPrintedLiterally(): void
+    {
+        $this->initTempComposer([
+            'repositories' => [],
+            'require' => ['vendor/pkg' => '*'],
+        ]);
+        $package = self::getPackage('vendor/pkg', '1.0.0');
+        $package->setDescription('A <fg=foo>description</>');
+        $package->setKeywords(['<href=https://example.org>keyword</>']);
+        $package->setHomepage('<fg=foo>https://example.org</>');
+        $package->setSupport(['issues' => '<error>https://example.org</error>']);
+        $package->setSuggests(['other/pkg' => '<fg=foo>reason</>']);
+        $package->setLicense(['<fg=foo>MIT</>']);
+        $package->setAbandoned('<fg=foo>new/pkg</>');
+        $this->createInstalledJson([$package]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', 'package' => 'vendor/pkg']);
+        $appTester->assertCommandIsSuccessful();
+        $output = $appTester->getDisplay(true);
+        self::assertStringContainsString('descrip. : A <fg=foo>description</>', $output);
+        self::assertStringContainsString('keywords : <href=https://example.org>keyword</>', $output);
+        self::assertStringContainsString('homepage : <fg=foo>https://example.org</>', $output);
+        self::assertStringContainsString('issues : <error>https://example.org</error>', $output);
+        self::assertStringContainsString('other/pkg <fg=foo>reason</>', $output);
+        self::assertStringContainsString('license  : <fg=foo>MIT</>', $output);
+        self::assertStringContainsString('The author suggests using the <fg=foo>new/pkg</> package instead.', $output);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show']);
+        $appTester->assertCommandIsSuccessful();
+        self::assertStringContainsString('A <fg=foo>description</>', $appTester->getDisplay(true));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--tree' => true]);
+        $appTester->assertCommandIsSuccessful();
+        self::assertStringContainsString('vendor/pkg 1.0.0 A <fg=foo>description</>', $appTester->getDisplay(true));
     }
 }

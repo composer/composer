@@ -27,7 +27,7 @@ use React\Promise\Promise;
 class ProcessExecutorMock extends ProcessExecutor
 {
     /**
-     * @var array<array{cmd: string|list<string>, return: int, stdout: string, stderr: string, callback: callable|null}>|null
+     * @var array<array{cmd: string|list<string>, return: int, stdout: string, stderr: string, callback: callable|null, cwd: string|null}>|null
      */
     private $expectations = null;
     /**
@@ -57,14 +57,14 @@ class ProcessExecutorMock extends ProcessExecutor
     }
 
     /**
-     * @param array<string|non-empty-list<string>|array{cmd: string|non-empty-list<string>, return?: int, stdout?: string, stderr?: string, callback?: callable}> $expectations
+     * @param array<string|non-empty-list<string>|array{cmd: string|non-empty-list<string>, return?: int, stdout?: string, stderr?: string, callback?: callable, cwd?: string}> $expectations
      * @param bool                                                                                                               $strict         set to true if you want to provide *all* expected commands, and not just a subset you are interested in testing
      * @param array{return: int, stdout?: string, stderr?: string}                                                               $defaultHandler default command handler for undefined commands if not in strict mode
      */
     public function expects(array $expectations, bool $strict = false, array $defaultHandler = ['return' => 0, 'stdout' => '', 'stderr' => '']): void
     {
-        /** @var array{cmd: string|non-empty-list<string>, return: int, stdout: string, stderr: string, callback: callable|null} $default */
-        $default = ['cmd' => '', 'return' => 0, 'stdout' => '', 'stderr' => '', 'callback' => null];
+        /** @var array{cmd: string|non-empty-list<string>, return: int, stdout: string, stderr: string, callback: callable|null, cwd: string|null} $default */
+        $default = ['cmd' => '', 'return' => 0, 'stdout' => '', 'stderr' => '', 'callback' => null, 'cwd' => null];
         $this->expectations = array_map(static function ($expect) use ($default): array {
             if (is_string($expect) || array_is_list($expect)) {
                 $command = $expect;
@@ -74,7 +74,10 @@ class ProcessExecutorMock extends ProcessExecutor
                 throw new \UnexpectedValueException('Unexpected keys in process execution step: '.implode(', ', array_keys($diff)));
             }
 
-            return array_merge($default, $expect);
+            /** @var array{cmd: string|non-empty-list<string>, return: int, stdout: string, stderr: string, callback: callable|null, cwd: string|null} $expect */
+            $expect = array_merge($default, $expect);
+
+            return $expect;
         }, $expectations);
         $this->strict = $strict;
 
@@ -140,7 +143,12 @@ class ProcessExecutorMock extends ProcessExecutor
         $commandString = is_array($command) ? implode(' ', $command) : $command;
         $this->log[] = $commandString;
 
-        if (is_array($this->expectations) && count($this->expectations) > 0 && $command === $this->expectations[0]['cmd']) {
+        if (
+            is_array($this->expectations)
+            && count($this->expectations) > 0
+            && $command === $this->expectations[0]['cmd']
+            && ($this->expectations[0]['cwd'] === null || $this->expectations[0]['cwd'] === $cwd)
+        ) {
             $expect = array_shift($this->expectations);
             $stdout = $expect['stdout'];
             $stderr = $expect['stderr'];
@@ -155,7 +163,7 @@ class ProcessExecutorMock extends ProcessExecutor
         } else {
             throw new AssertionFailedError(
                 'Received unexpected command '.var_export($command, true).' in "'.$cwd.'"'.PHP_EOL.
-                (is_array($this->expectations) && count($this->expectations) > 0 ? 'Expected '.var_export($this->expectations[0]['cmd'], true).' at this point.' : 'Expected no more calls at this point.').PHP_EOL.
+                (is_array($this->expectations) && count($this->expectations) > 0 ? 'Expected '.var_export($this->expectations[0]['cmd'], true).($this->expectations[0]['cwd'] !== null ? ' in "'.$this->expectations[0]['cwd'].'"' : '').' at this point.' : 'Expected no more calls at this point.').PHP_EOL.
                 'Received calls:'.PHP_EOL.implode(PHP_EOL, array_slice($this->log, 0, -1))
             );
         }

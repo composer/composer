@@ -134,6 +134,23 @@ class VersionGuesser
     private function guessGitVersion(array $packageConfig, string $path): array
     {
         GitUtil::cleanEnv($this->process);
+
+        // guessing only reads local data, so a partial clone must not fetch missing objects from its promisor remote
+        $lazyFetch = GitUtil::disableLazyFetch();
+        try {
+            return $this->doGuessGitVersion($packageConfig, $path);
+        } finally {
+            GitUtil::restoreLazyFetch($lazyFetch);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $packageConfig
+     *
+     * @return array{version: string|null, commit: string|null, pretty_version: string|null, feature_version?: string|null, feature_pretty_version?: string|null}
+     */
+    private function doGuessGitVersion(array $packageConfig, string $path): array
+    {
         $commit = null;
         $version = null;
         $prettyVersion = null;
@@ -235,20 +252,27 @@ class VersionGuesser
      */
     private function guessHgVersion(array $packageConfig, string $path): ?array
     {
-        // try to fetch current version from hg branch
-        if (0 === $this->process->execute(['hg', 'branch'], $output, $path)) {
-            $branch = trim($output);
-            $version = $this->versionParser->normalizeBranch($branch);
-            $isFeatureBranch = 0 === strpos($version, 'dev-');
+        // read from the working copy directly to avoid running hg where no hg repository is present
+        $branch = $this->readHgBranch($path);
+        if (null === $branch) {
+            return null;
+        }
 
-            if (VersionParser::DEFAULT_BRANCH_ALIAS === $version) {
-                return ['version' => $version, 'commit' => null, 'pretty_version' => 'dev-'.$branch];
-            }
+        $version = $this->versionParser->normalizeBranch($branch);
+        $isFeatureBranch = 0 === strpos($version, 'dev-');
 
-            if (!$isFeatureBranch) {
-                return ['version' => $version, 'commit' => null, 'pretty_version' => $version];
-            }
+        if (VersionParser::DEFAULT_BRANCH_ALIAS === $version) {
+            return ['version' => $version, 'commit' => null, 'pretty_version' => 'dev-'.$branch];
+        }
 
+        if (!$isFeatureBranch) {
+            return ['version' => $version, 'commit' => null, 'pretty_version' => $version];
+        }
+
+        // the repository's own hgrc (hooks, extensions, ..) is not needed to list branches, supported by hg 5.7+
+        $skipRepoConfig = Platform::getEnv('HGRCSKIPREPO');
+        Platform::putEnv('HGRCSKIPREPO', '1');
+        try {
             // re-use the HgDriver to fetch branches (this properly includes bookmarks)
             $io = new NullIO();
             $driver = new HgDriver(['url' => $path], $io, $this->config, new HttpDownloader($io, $this->config), $this->process);
@@ -256,11 +280,40 @@ class VersionGuesser
 
             // try to find the best (nearest) version branch to assume this feature's version
             $result = $this->guessFeatureVersion($packageConfig, $version, $branches, ['hg', 'log', '-r', 'not ancestors(\'%candidate%\') and ancestors(\'%branch%\')', '--template', '"{node}\\n"'], $path);
-            $result['commit'] = '';
-            $result['feature_version'] = $version;
-            $result['feature_pretty_version'] = $version;
+        } finally {
+            if (false === $skipRepoConfig) {
+                Platform::clearEnv('HGRCSKIPREPO');
+            } else {
+                Platform::putEnv('HGRCSKIPREPO', $skipRepoConfig);
+            }
+        }
+        $result['commit'] = '';
+        $result['feature_version'] = $version;
+        $result['feature_pretty_version'] = $version;
 
-            return $result;
+        return $result;
+    }
+
+    /**
+     * @return string|null the current branch name or null if $path is not within an hg working copy
+     */
+    private function readHgBranch(string $path): ?string
+    {
+        $dir = realpath($path);
+        while (false !== $dir) {
+            // silenced as parent directories may be outside of open_basedir
+            if (@is_dir($dir.'/.hg')) {
+                // the file only exists once a branch was set explicitly
+                $branch = is_file($dir.'/.hg/branch') ? trim((string) file_get_contents($dir.'/.hg/branch')) : '';
+
+                return '' !== $branch ? $branch : 'default';
+            }
+
+            $parent = dirname($dir);
+            if ($parent === $dir) {
+                break;
+            }
+            $dir = $parent;
         }
 
         return null;
@@ -313,6 +366,11 @@ class VersionGuesser
 
                     // do not compare against itself or other feature branches
                     if ($candidate === $branch || $this->isFeatureBranch($packageConfig, $candidateVersion)) {
+                        continue;
+                    }
+
+                    // a branch name starting with a dash could be parsed as an option by the command
+                    if ($candidate[0] === '-') {
                         continue;
                     }
 

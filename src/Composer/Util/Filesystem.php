@@ -616,7 +616,7 @@ class Filesystem
         }
 
         // extract a prefix being a protocol://, protocol:, protocol://drive: or simply drive:
-        if (Preg::isMatchStrictGroups('{^( [0-9a-z]{2,}+: (?: // (?: [a-z]: )? )? | [a-z]: )}ix', $path, $match)) {
+        if (str_contains($path, ':') && Preg::isMatchStrictGroups('{^( [0-9a-z]{2,}+: (?: // (?: [a-z]: )? )? | [a-z]: )}ix', $path, $match)) {
             $prefix = $match[1];
             $path = substr($path, \strlen($prefix));
         }
@@ -638,9 +638,11 @@ class Filesystem
         }
 
         // ensure c: is normalized to C:
-        $prefix = Preg::replaceCallback('{(^|://)[a-z]:$}i', static function (array $m) {
-            return strtoupper($m[0]);
-        }, $prefix);
+        if ($prefix !== '') {
+            $prefix = Preg::replaceCallback('{(^|://)[a-z]:$}i', static function (array $m) {
+                return strtoupper($m[0]);
+            }, $prefix);
+        }
 
         return $prefix.$absolute.implode('/', $parts);
     }
@@ -654,11 +656,9 @@ class Filesystem
      */
     public static function trimTrailingSlash(string $path)
     {
-        if (!Preg::isMatch('{^[/\\\\]+$}', $path)) {
-            $path = rtrim($path, '/\\');
-        }
+        $trimmed = rtrim($path, '/\\');
 
-        return $path;
+        return $trimmed === '' ? $path : $trimmed;
     }
 
     /**
@@ -686,7 +686,7 @@ class Filesystem
             $path = Preg::replace('{^(?:file:///([a-z]):?/)}i', 'file://$1:/', $path);
         }
 
-        return Preg::replace('{^file://}i', '', $path);
+        return strncasecmp($path, 'file://', 7) === 0 ? substr($path, 7) : $path;
     }
 
     /**

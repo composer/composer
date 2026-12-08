@@ -28,7 +28,7 @@ class RemoveCommandTest extends TestCase
         $this->expectExceptionMessage('Not enough arguments (missing: "packages").');
 
         $appTester = $this->getApplicationTester();
-        self::assertEquals(Command::FAILURE, $appTester->run(['command' => 'remove']));
+        $appTester->run(['command' => 'remove']);
     }
 
     public function testExceptionWhenRunningUnusedWithoutLockFile(): void
@@ -39,12 +39,12 @@ class RemoveCommandTest extends TestCase
         $this->expectExceptionMessage('A valid composer.lock file is required to run this command with --unused');
 
         $appTester = $this->getApplicationTester();
-        self::assertEquals(Command::FAILURE, $appTester->run(['command' => 'remove', '--unused' => true]));
+        $appTester->run(['command' => 'remove', '--unused' => true]);
     }
 
     public function testWarningWhenRemovingNonExistentPackage(): void
     {
-        $this->initTempComposer();
+        $this->initTempComposer(['repositories' => []]);
         $this->createInstalledJson();
 
         $appTester = $this->getApplicationTester();
@@ -394,6 +394,7 @@ Lock file operations: 0 installs, 0 updates, 2 removals
     public function testPackageStillPresentErrorWhenNoInstallFlagUsed(): void
     {
         $this->initTempComposer([
+            'repositories' => [],
             'require' => [
                 'root/req' => '1.*',
             ],
@@ -410,7 +411,7 @@ Lock file operations: 0 installs, 0 updates, 2 removals
         self::assertStringContainsString('- Removing root/req (1.0.0)', $appTester->getDisplay(true));
         self::assertStringContainsString('Writing lock file', $appTester->getDisplay(true));
         self::assertStringContainsString('Removal failed, root/req is still present, it may be required by another package. See `composer why root/req`', $appTester->getDisplay(true));
-        self::assertEmpty((new JsonFile('./composer.json'))->read());
+        self::assertSame(['repositories' => [['packagist.org' => false]]], (new JsonFile('./composer.json'))->read());
         self::assertEmpty((new JsonFile('./composer.lock'))->read()['packages']);
         self::assertEquals([['name' => 'root/req', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'library', 'install-path' => '../root/req']], (new JsonFile('./vendor/composer/installed.json'))->read()['packages']);
     }
@@ -466,5 +467,32 @@ Lock file operations: 0 installs, 0 updates, 2 removals
             '--no-update-with-dependencies',
             'Running composer update root/req --with-dependencies',
         ];
+    }
+
+    public function testRemovePathRepositoryPackageInstalledToItsSourceKeepsTheSource(): void
+    {
+        // the url is the package's install path, like a custom installer path pointing at the source, see https://github.com/composer/composer/pull/9116
+        $dir = $this->initTempComposer([
+            'repositories' => [['type' => 'path', 'url' => 'vendor/test/bar']],
+            'require' => ['test/bar' => '*'],
+        ]);
+        mkdir($dir.'/vendor/test/bar', 0777, true);
+        file_put_contents($dir.'/vendor/test/bar/composer.json', $source = '{"name": "test/bar", "version": "1.0.0"}');
+
+        $appTester = $this->getApplicationTester();
+        self::assertEquals(Command::SUCCESS, $appTester->run(['command' => 'install', '--no-interaction' => true]));
+        self::assertStringContainsString('- Installing test/bar (1.0.0): Source already present', $appTester->getDisplay(true));
+        self::assertStringEqualsFile($dir.'/vendor/test/bar/composer.json', $source);
+
+        file_put_contents($dir.'/vendor/test/bar/composer.json', $source = '{"name": "test/bar", "version": "1.0.1"}');
+        $appTester = $this->getApplicationTester();
+        self::assertEquals(Command::SUCCESS, $appTester->run(['command' => 'update', '--no-audit' => true, '--no-interaction' => true]));
+        self::assertStringContainsString('- Upgrading test/bar (1.0.0 => 1.0.1): Source already present', $appTester->getDisplay(true));
+        self::assertStringEqualsFile($dir.'/vendor/test/bar/composer.json', $source);
+
+        $appTester = $this->getApplicationTester();
+        self::assertEquals(Command::SUCCESS, $appTester->run(['command' => 'remove', 'packages' => ['test/bar'], '--no-audit' => true, '--no-interaction' => true]));
+        self::assertStringContainsString('- Removing test/bar (1.0.1), source is still present in ', $appTester->getDisplay(true));
+        self::assertStringEqualsFile($dir.'/vendor/test/bar/composer.json', $source);
     }
 }

@@ -113,6 +113,7 @@ OUTPUT
     public function testInstallFromEmptyVendor(): void
     {
         $this->initTempComposer([
+            'repositories' => [],
             'require' => [
                 'root/req' => '1.*',
             ],
@@ -143,6 +144,7 @@ Generating autoload files', trim($appTester->getDisplay(true)));
     public function testInstallFromEmptyVendorNoDev(): void
     {
         $this->initTempComposer([
+            'repositories' => [],
             'require' => [
                 'root/req' => '1.*',
             ],
@@ -172,6 +174,7 @@ Generating autoload files', trim($appTester->getDisplay(true)));
     public function testInstallNewPackagesWithExistingPartialVendor(): void
     {
         $this->initTempComposer([
+            'repositories' => [],
             'require' => [
                 'root/req' => '1.*',
                 'root/another' => '1.*',
@@ -194,5 +197,22 @@ Verifying lock file contents can be installed on current platform.
 Package operations: 1 install, 0 updates, 0 removals
   - Installing root/another (1.0.0)
 Generating autoload files', trim($appTester->getDisplay(true)));
+    }
+
+    public function testAbandonedReplacementIsPrintedLiterally(): void
+    {
+        $this->initTempComposer(['repositories' => [], 'require' => ['vendor/pkg' => '1.*']]);
+
+        $package = self::getPackage('vendor/pkg');
+        $package->setType('metapackage');
+        $package->setAbandoned('<fg=foo>new/pkg</>');
+        $this->createComposerLock([$package]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'install', '--no-progress' => true]);
+
+        $appTester->assertCommandIsSuccessful();
+        self::assertStringContainsString('Package vendor/pkg is abandoned, you should avoid using it. Use <fg=foo>new/pkg</> instead.', $appTester->getDisplay(true));
+        self::assertStringContainsString('Generating autoload files', $appTester->getDisplay(true));
     }
 }

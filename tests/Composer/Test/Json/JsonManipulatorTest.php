@@ -1285,6 +1285,23 @@ class JsonManipulatorTest extends TestCase
 }
 ',
             ],
+            [
+                '{
+    "require": {
+        "foo/bar": null
+    }
+}
+',
+                'require',
+                'foo/bar',
+                '^1',
+                '{
+    "require": {
+        "foo/bar": "^1"
+    }
+}
+',
+            ],
         ];
     }
 
@@ -3160,6 +3177,186 @@ class JsonManipulatorTest extends TestCase
 ', $manipulator->getContents());
     }
 
+    public function testRemoveConfigSettingKeepsEmptyObjectsInSiblings(): void
+    {
+        $manipulator = new JsonManipulator('{
+    "config": {
+        "platform": {
+            "php": "8.2.0"
+        },
+        "allow-plugins": {},
+        "preferred-install": {
+            "*": "dist"
+        }
+    }
+}');
+
+        self::assertTrue($manipulator->removeConfigSetting('platform.php'));
+        self::assertEquals('{
+    "config": {
+        "platform": {
+        },
+        "allow-plugins": {
+        },
+        "preferred-install": {
+            "*": "dist"
+        }
+    }
+}
+', $manipulator->getContents());
+    }
+
+    public function testRemovePropertyKeepsNestedObjects(): void
+    {
+        $manipulator = new JsonManipulator('{
+    "extra": {
+        "foo": {
+            "bar": "baz",
+            "map": {"0": "a"},
+            "empty": {}
+        }
+    }
+}');
+
+        self::assertTrue($manipulator->removeProperty('extra.foo.bar'));
+        self::assertEquals('{
+    "extra": {
+        "foo": {
+            "map": {
+                "0": "a"
+            },
+            "empty": {
+            }
+        }
+    }
+}
+', $manipulator->getContents());
+    }
+
+    public function testAddPropertyKeepsNestedObjects(): void
+    {
+        $manipulator = new JsonManipulator('{
+    "extra": {
+        "foo": {
+            "map": {"0": "a"},
+            "empty": {}
+        }
+    }
+}');
+
+        self::assertTrue($manipulator->addProperty('extra.foo.bar', 'baz'));
+        self::assertEquals('{
+    "extra": {
+        "foo": {
+            "map": {
+                "0": "a"
+            },
+            "empty": {
+            },
+            "bar": "baz"
+        }
+    }
+}
+', $manipulator->getContents());
+    }
+
+    /**
+     * @dataProvider provideSubKeyEditsKeepObjectOrListShape
+     */
+    public function testSubKeyEditsKeepObjectOrListShape(string $input, string $property, ?string $value, string $expected): void
+    {
+        $manipulator = new JsonManipulator($input);
+        if ($value === null) {
+            self::assertTrue($manipulator->removeProperty($property));
+        } else {
+            self::assertTrue($manipulator->addProperty($property, $value));
+        }
+        self::assertSame($expected, $manipulator->getContents());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string|null, string}>
+     */
+    public static function provideSubKeyEditsKeepObjectOrListShape(): iterable
+    {
+        yield 'add to object with numeric keys' => [
+            '{"extra": {"foo": {"0": "a"}}}',
+            'extra.foo.1',
+            'b',
+            '{"extra": {"foo": {
+            "0": "a",
+            "1": "b"
+        }}}
+',
+        ];
+        yield 'add to list' => [
+            '{"extra": {"foo": ["a"]}}',
+            'extra.foo.1',
+            'b',
+            '{"extra": {"foo": ["a", "b"]}}
+',
+        ];
+        yield 'remove from object leaving numeric keys' => [
+            '{"extra": {"foo": {"0": "a", "1": "b", "x": "c"}, "o": 1}}',
+            'extra.foo.x',
+            null,
+            '{"extra": {
+        "foo": {
+            "0": "a",
+            "1": "b"
+        },
+        "o": 1
+    }}
+',
+        ];
+        yield 'remove from only child object leaving numeric keys' => [
+            '{"extra": {"foo": {"0": "a", "1": "b", "x": "c"}}}',
+            'extra.foo.x',
+            null,
+            '{"extra": {
+        "foo": {
+            "0": "a",
+            "1": "b"
+        }
+    }}
+',
+        ];
+        yield 'remove first list item' => [
+            '{"extra": {"foo": ["a", "b"], "o": 1}}',
+            'extra.foo.0',
+            null,
+            '{"extra": {
+        "foo": ["b"],
+        "o": 1
+    }}
+',
+        ];
+        yield 'remove last remaining list item' => [
+            '{"extra": {"foo": ["a"], "o": 1}}',
+            'extra.foo.0',
+            null,
+            '{"extra": {
+        "foo": [],
+        "o": 1
+    }}
+',
+        ];
+        yield 'remove numeric sub-key of a string is a no-op' => [
+            '{"extra": {"foo": "abc", "o": 1}}',
+            'extra.foo.0',
+            null,
+            '{"extra": {"foo": "abc", "o": 1}}
+',
+        ];
+        yield 'remove numeric sub-key of an only child string is a no-op' => [
+            '{"extra": {"foo": "abc"}}',
+            'extra.foo.0',
+            null,
+            '{"extra": {"foo": "abc"}}
+',
+        ];
+    }
+
     public function testAddMainKey(): void
     {
         $manipulator = new JsonManipulator('{
@@ -3332,6 +3529,77 @@ class JsonManipulatorTest extends TestCase
 ', $manipulator->getContents());
     }
 
+    /**
+     * @dataProvider provideRemoveLink
+     */
+    public function testRemoveLink(string $json, string $type, string $package, string $expected): void
+    {
+        $manipulator = new JsonManipulator($json);
+
+        self::assertTrue($manipulator->removeLink($type, $package));
+        self::assertSame($expected, $manipulator->getContents());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string}>
+     */
+    public static function provideRemoveLink(): iterable
+    {
+        yield 'removes the key when emptied' => ['{
+    "require": {
+        "foo/bar": "^1"
+    },
+    "require-dev": {
+        "baz/qux": "^1"
+    }
+}', 'require-dev', 'baz/qux', '{
+    "require": {
+        "foo/bar": "^1"
+    }
+}
+'];
+        yield 'keeps the key when not emptied' => ['{
+    "require-dev": {
+        "baz/qux": "^1",
+        "foo/bar": "^1"
+    }
+}', 'require-dev', 'baz/qux', '{
+    "require-dev": {
+        "foo/bar": "^1"
+    }
+}
+'];
+        yield 'keeps an already empty key' => ['{
+    "require": {
+        "foo/bar": "^1"
+    },
+    "require-dev": {
+    }
+}', 'require-dev', 'baz/qux', '{
+    "require": {
+        "foo/bar": "^1"
+    },
+    "require-dev": {
+    }
+}
+'];
+    }
+
+    public function testRemoveRepositoryKeepsAlreadyEmptyKey(): void
+    {
+        $manipulator = new JsonManipulator('{
+    "repositories": [
+    ]
+}');
+
+        self::assertTrue($manipulator->removeRepository('baz'));
+        self::assertSame('{
+    "repositories": [
+    ]
+}
+', $manipulator->getContents());
+    }
+
     public function testRemoveMainKeyIfEmpty(): void
     {
         $manipulator = new JsonManipulator('{
@@ -3388,6 +3656,67 @@ class JsonManipulatorTest extends TestCase
         ]);
 
         self::assertJsonStringEqualsJsonString($expected, $manipulator->getContents());
+    }
+
+    public function testRemoveSubNodeRemovesKeyWhereValueIsNull(): void
+    {
+        $manipulator = new JsonManipulator('{
+    "extra": {
+        "foo": null,
+        "bar": {
+            "baz": null,
+            "qux": 1
+        }
+    },
+    "config": {
+        "cache-dir": null,
+        "sort-packages": true
+    },
+    "require": {
+        "foo/bar": null
+    }
+}');
+
+        self::assertTrue($manipulator->removeProperty('extra.foo'));
+        self::assertTrue($manipulator->removeProperty('extra.bar.baz'));
+        self::assertTrue($manipulator->removeConfigSetting('cache-dir'));
+        self::assertTrue($manipulator->removeLink('require', 'foo/bar'));
+        self::assertSame('{
+    "extra": {
+        "bar": {
+            "qux": 1
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
+', $manipulator->getContents());
+    }
+
+    public function testUpdateKeyWhereValueIsNull(): void
+    {
+        $manipulator = new JsonManipulator('{
+    "name": "foo/bar",
+    "homepage": null,
+    "extra": null,
+    "require": null
+}');
+
+        self::assertTrue($manipulator->addMainKey('homepage', 'https://example.org'));
+        self::assertTrue($manipulator->addProperty('extra.foo', 'bar'));
+        self::assertTrue($manipulator->addLink('require', 'foo/baz', '^1'));
+        self::assertSame('{
+    "name": "foo/bar",
+    "homepage": "https://example.org",
+    "extra": {
+        "foo": "bar"
+    },
+    "require": {
+        "foo/baz": "^1"
+    }
+}
+', $manipulator->getContents());
     }
 
     public function testIndentDetection(): void
@@ -3877,6 +4206,22 @@ class JsonManipulatorTest extends TestCase
 ',
             'main',
             2,
+        ];
+        yield 'null item (multi-line) remove first' => [
+            '{
+    "main": [
+        null,
+        2
+    ]
+}',
+            '{
+    "main": [
+        2
+    ]
+}
+',
+            'main',
+            0,
         ];
     }
 

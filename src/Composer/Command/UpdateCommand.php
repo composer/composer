@@ -17,6 +17,7 @@ use Composer\DependencyResolver\Operation\InstallOperation;
 use Composer\DependencyResolver\Operation\UpdateOperation;
 use Composer\DependencyResolver\Request;
 use Composer\Installer;
+use Composer\IO\ConsoleIO;
 use Composer\IO\IOInterface;
 use Composer\Package\BasePackage;
 use Composer\Package\Loader\RootPackageLoader;
@@ -33,6 +34,7 @@ use Composer\Semver\Constraint\MultiConstraint;
 use Composer\Semver\Intervals;
 use Composer\Util\HttpDownloader;
 use Composer\Advisory\Auditor;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputInterface;
 use Composer\Console\Input\InputOption;
@@ -405,7 +407,7 @@ EOT
         $table = new Table($output);
         $table->setHeaders(['Selected packages']);
         foreach ($packages as $package) {
-            $table->addRow([$package]);
+            $table->addRow([OutputFormatter::escape(ConsoleIO::sanitize($package))]);
         }
         $table->render();
 

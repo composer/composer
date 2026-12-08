@@ -27,9 +27,9 @@ use React\Promise\Promise;
  * @internal
  * @author Jordi Boggiano <j.boggiano@seld.be>
  * @author Nicolas Grekas <p@tchwork.com>
- * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null}
- * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, hostKey: string|null}
- * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6}
+ * @phpstan-type Attributes array{retryAuthFailure: bool, idempotent: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null, authFailure: Response|null}
+ * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null, authenticated: bool}
+ * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, idempotent?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6, authFailure?: Response|null}
  * @phpstan-type DelayedJob array{job: Job, url: non-empty-string, attributes: RetryAttributes, at: float}
  */
 class CurlDownloader
@@ -75,6 +75,18 @@ class CurlDownloader
      * @var array<string, string>
      */
     private $distrustedHosts = [];
+    /**
+     * Responses in which GitHub refused the token, keyed by origin and repository owner, see getRepositoryKey()
+     *
+     * @var array<string, Response>
+     */
+    private $refusedTokens = [];
+    /**
+     * Repositories which answered a request without the token, keyed by origin, owner and name
+     *
+     * @var array<string, true>
+     */
+    private $publicRepositories = [];
     /** @var IOInterface */
     private $io;
     /** @var Config */
@@ -87,6 +99,14 @@ class CurlDownloader
     private $maxRedirects = 20;
     /** @var int */
     private $maxRetries = 3;
+    /**
+     * Seconds a transfer may go without receiving anything before it is given up on and retried, so a server
+     * which accepted the connection but stopped answering does not hold the request for the whole CURLOPT_TIMEOUT
+     * (0 disables it)
+     *
+     * @var int<0, max>
+     */
+    private $stallTimeout = 30;
     /** @var array<int, string[]> */
     protected $multiErrors = [
         CURLM_BAD_HANDLE => ['CURLM_BAD_HANDLE', 'The passed-in handle is not a valid CURLM handle.'],
@@ -134,6 +154,11 @@ class CurlDownloader
         $this->io = $io;
         $this->config = $config;
 
+        $stallTimeout = Platform::getEnv('COMPOSER_HTTP_STALL_TIMEOUT');
+        if (is_string($stallTimeout) && ctype_digit($stallTimeout)) {
+            $this->stallTimeout = max(0, (int) $stallTimeout);
+        }
+
         $this->multiHandle = $mh = curl_multi_init();
         if (function_exists('curl_multi_setopt')) {
             if (ProxyManager::getInstance()->hasProxy() && ($version = curl_version()) !== false && in_array($version['version'], self::BAD_MULTIPLEXING_CURL_VERSIONS, true)) {
@@ -176,6 +201,10 @@ class CurlDownloader
             $attributes['retryAuthFailure'] = $options['retry-auth-failure'];
             unset($options['retry-auth-failure']);
         }
+        if (isset($options['idempotent'])) {
+            $attributes['idempotent'] = (bool) $options['idempotent'];
+            unset($options['idempotent']);
+        }
 
         return $this->initDownload($resolve, $reject, $origin, $url, $options, $copyTo, $attributes);
     }
@@ -183,7 +212,7 @@ class CurlDownloader
     /**
      * @param mixed[]  $options
      *
-     * @param array{retryAuthFailure?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null} $attributes
+     * @param array{retryAuthFailure?: bool, idempotent?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null, authFailure?: Response|null} $attributes
      * @param non-empty-string $url
      *
      * @return int internal job id
@@ -192,11 +221,15 @@ class CurlDownloader
     {
         $attributes = array_merge([
             'retryAuthFailure' => true,
+            // set by callers whose non-GET requests are safe to send again, so they get retried like GETs
+            'idempotent' => false,
             'redirects' => 0,
             'retries' => 0,
             'authRetries' => 0,
             'storeAuth' => false,
             'ipResolve' => null,
+            // the response which refused the credentials, when the request is retried without credentials
+            'authFailure' => null,
         ], $attributes);
 
         if ($attributes['ipResolve'] === null && Platform::getEnv('COMPOSER_IPRESOLVE') === '4') {
@@ -207,6 +240,12 @@ class CurlDownloader
 
         $originalOptions = $options;
 
+        foreach (['prevent_url_access_callable', 'prevent_ip_access_callable'] as $callableOption) {
+            if (isset($options[$callableOption]) && !$options[$callableOption] instanceof \Closure) {
+                throw new \InvalidArgumentException('The "'.$callableOption.'" transport option must be a Closure, got '.get_debug_type($options[$callableOption]).'.');
+            }
+        }
+
         // check URL can be accessed (i.e. is not insecure), but allow insecure Packagist calls to $hashed providers as file integrity is verified with sha256
         if (!Preg::isMatch('{^http://(repo\.)?packagist\.org/p/}', $url) || (false === strpos($url, '$') && false === strpos($url, '%24'))) {
             $this->config->prohibitUrlByConfig($url, $this->io, $options);
@@ -214,7 +253,7 @@ class CurlDownloader
 
         if (
             isset($options['prevent_url_access_callable']) &&
-            is_callable($options['prevent_url_access_callable']) &&
+            $options['prevent_url_access_callable'] instanceof \Closure &&
             $options['prevent_url_access_callable']($url)
         ) {
             throw new TransportException('Access to "'.Url::sanitize($url).'" is blocked.');
@@ -256,6 +295,10 @@ class CurlDownloader
         curl_setopt($curlHandle, CURLOPT_FOLLOWLOCATION, false);
         curl_setopt($curlHandle, CURLOPT_CONNECTTIMEOUT, 10);
         curl_setopt($curlHandle, CURLOPT_TIMEOUT, max((int) ini_get("default_socket_timeout"), 300));
+        if ($this->stallTimeout > 0) {
+            curl_setopt($curlHandle, CURLOPT_LOW_SPEED_LIMIT, 1);
+            curl_setopt($curlHandle, CURLOPT_LOW_SPEED_TIME, $this->stallTimeout);
+        }
         curl_setopt($curlHandle, CURLOPT_WRITEHEADER, $headerHandle);
         curl_setopt($curlHandle, CURLOPT_FILE, $bodyHandle);
         curl_setopt($curlHandle, CURLOPT_ENCODING, ""); // let cURL set the Accept-Encoding header to what it supports
@@ -263,12 +306,31 @@ class CurlDownloader
 
         if (null !== $hostKey) {
             curl_setopt($curlHandle, CURLOPT_CERTINFO, true);
-            if (\defined('CURLOPT_PREREQFUNCTION')) {
-                // runs after the TLS handshake but before the request and its credentials are sent
-                curl_setopt($curlHandle, CURLOPT_PREREQFUNCTION, function ($handle) use ($hostKey): int {
-                    return null === $this->checkCertificateChain($hostKey, curl_getinfo($handle, CURLINFO_CERTINFO)) ? 0 : 1; // CURL_PREREQFUNC_OK : CURL_PREREQFUNC_ABORT, literals as the constants only exist on PHP 8.4+
-                });
-            }
+        }
+
+        $preventIpAccess = ($options['prevent_ip_access_callable'] ?? null) instanceof \Closure ? $options['prevent_ip_access_callable'] : null;
+        if (\defined('CURLOPT_PREREQFUNCTION') && (null !== $hostKey || null !== $preventIpAccess)) {
+            // runs after the TLS handshake but before the request and its credentials are sent
+            curl_setopt($curlHandle, CURLOPT_PREREQFUNCTION, function ($handle, string $primaryIp) use ($hostKey, $preventIpAccess, $url): int {
+                // CURL_PREREQFUNC_OK = 0, CURL_PREREQFUNC_ABORT = 1, literals as the constants only exist on PHP 8.4+
+                if (null !== $preventIpAccess) {
+                    // an exception thrown here would escape curl_multi_exec() and leave the job hanging
+                    try {
+                        $error = $preventIpAccess($primaryIp) ? new TransportException(sprintf('IP "%s" is blocked for "%s".', $primaryIp, Url::sanitize($url))) : null;
+                    } catch (\Exception $e) {
+                        $error = $e;
+                    }
+                    if (null !== $error) {
+                        if (isset($this->jobs[(int) $handle])) {
+                            $this->jobs[(int) $handle]['preRequestError'] = $error;
+                        }
+
+                        return 1;
+                    }
+                }
+
+                return null === $hostKey || null === $this->checkCertificateChain($hostKey, curl_getinfo($handle, CURLINFO_CERTINFO)) ? 0 : 1;
+            });
         }
 
         if ($attributes['ipResolve'] === 4) {
@@ -312,7 +374,17 @@ class CurlDownloader
             curl_setopt($curlHandle, CURLOPT_ENCODING, "gzip");
         }
 
-        $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+        // GitHub refused the token for another repository of this owner, so save a request by trying without it first
+        if ($attributes['authRetries'] === 0 && $attributes['retryAuthFailure'] && null !== ($ownerKey = self::getRepositoryKey($origin, $url, true))) {
+            $attributes['authFailure'] = $attributes['authFailure'] ?? $this->refusedTokens[$ownerKey] ?? null;
+        }
+
+        $authenticated = false;
+        if (null === $attributes['authFailure']) {
+            $withoutAuth = $options;
+            $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+            $authenticated = $options !== $withoutAuth;
+        }
         $options = StreamContextFactory::initOptions($url, $options, true);
 
         foreach (self::$options as $type => $curlOptions) {
@@ -344,12 +416,14 @@ class CurlDownloader
             'resolve' => $resolve,
             'reject' => $reject,
             'primaryIp' => '',
+            'preRequestError' => null,
             'hostKey' => $hostKey,
+            'authenticated' => $authenticated,
         ];
 
         $usingProxy = $proxy->getStatus(' using proxy (%s)');
         $ifModified = false !== stripos(implode(',', $options['http']['header']), 'if-modified-since:') ? ' if modified' : '';
-        if ($attributes['redirects'] === 0 && $attributes['retries'] === 0) {
+        if ($attributes['redirects'] === 0 && $attributes['retries'] === 0 && $attributes['authRetries'] === 0) {
             $this->io->writeError('Downloading ' . Url::sanitize($url) . $usingProxy . $ifModified, true, IOInterface::DEBUG);
         }
 
@@ -454,6 +528,10 @@ class CurlDownloader
             $statusCode = null;
             $response = null;
             try {
+                if (null !== $job['preRequestError']) {
+                    throw $job['preRequestError'];
+                }
+
                 if (null !== $job['hostKey'] && null !== ($distrusted = $this->checkCertificateChain($job['hostKey'], $progress['certinfo'] ?? []))) {
                     $requestSent = !\defined('CURLOPT_PREREQFUNCTION');
                     $e = TlsChainDenylist::createException($job['url'], $distrusted, $requestSent);
@@ -473,7 +551,7 @@ class CurlDownloader
                     $progress['error_code'] = $errno;
 
                     if (
-                        (!isset($job['options']['http']['method']) || $job['options']['http']['method'] === 'GET')
+                        $this->isRetryableMethod($job)
                         && (
                             in_array($errno, [7 /* CURLE_COULDNT_CONNECT */, 16 /* CURLE_HTTP2 */, 92 /* CURLE_HTTP2_STREAM */, 6 /* CURLE_COULDNT_RESOLVE_HOST */, 28 /* CURLE_OPERATION_TIMEDOUT */], true)
                             || (in_array($errno, [56 /* CURLE_RECV_ERROR */, 35 /* CURLE_SSL_CONNECT_ERROR */], true) && str_contains((string) $error, 'Connection reset by peer'))
@@ -495,7 +573,11 @@ class CurlDownloader
                         continue;
                     }
 
-                    throw new TransportException('curl error '.$errno.' while downloading '.Url::sanitize($progress['url']).': '.$error);
+                    if ($errno === 28 && $this->stallTimeout > 0 && str_contains((string) $error, 'too slow')) {
+                        $error .= ' (if the server is merely slow to respond, set COMPOSER_HTTP_STALL_TIMEOUT to a higher number of seconds, or 0 to disable this check)';
+                    }
+
+                    throw new TransportException('curl error '.$errno.' while downloading '.Url::sanitize($job['url']).': '.$error);
                 }
                 $statusCode = $progress['http_code'];
                 rewind($job['headerHandle']);
@@ -503,7 +585,7 @@ class CurlDownloader
                 fclose($job['headerHandle']);
 
                 if ($statusCode === 0) {
-                    throw new \LogicException('Received unexpected http status code 0 without error for '.Url::sanitize($progress['url']).': headers '.var_export($headers, true).' curl info '.var_export($progress, true));
+                    throw new \LogicException('Received unexpected http status code 0 without error for '.Url::sanitize($job['url']).': headers '.var_export($headers, true).' curl info '.var_export($progress, true));
                 }
 
                 // prepare response object
@@ -539,9 +621,23 @@ class CurlDownloader
                     $warningsOutput = ResponseWarnings::output($this->io, $job['origin'], json_decode($response->getBody(), true));
                 }
 
+                if ($this->isRetryWithoutAuthNeeded($job, $response)) {
+                    $this->io->writeError('Retrying ' . Url::sanitize($job['url']) . ' without authentication as GitHub refused the token', true, IOInterface::DEBUG);
+                    if (null !== ($ownerKey = self::getRepositoryKey($job['origin'], $job['url'], true))) {
+                        $this->refusedTokens[$ownerKey] = $response;
+                    }
+                    // the token counts as tried so it is not sent again if this fails too, and the connection is fine so retries is left alone
+                    $this->restartJob($job, $job['url'], ['authRetries' => 1, 'authFailure' => $response]);
+                    continue;
+                }
+
+                if (null !== $job['attributes']['authFailure'] && $statusCode < 400 && null !== ($repoKey = self::getRepositoryKey($job['origin'], $job['url']))) {
+                    $this->publicRepositories[$repoKey] = true;
+                }
+
                 $result = $this->isAuthenticatedRetryNeeded($job, $response);
                 if ($result['retry']) {
-                    $this->restartJob($job, $job['url'], ['storeAuth' => $result['storeAuth'], 'retries' => $job['attributes']['retries'] + 1, 'authRetries' => $job['attributes']['authRetries'] + 1]);
+                    $this->restartJob($job, $job['url'], ['storeAuth' => $result['storeAuth'], 'retries' => $job['attributes']['retries'] + 1, 'authRetries' => $job['attributes']['authRetries'] + 1, 'authFailure' => null]);
                     continue;
                 }
 
@@ -549,6 +645,7 @@ class CurlDownloader
                 if ($statusCode >= 300 && $statusCode <= 399 && $statusCode !== 304 && $job['attributes']['redirects'] < $this->maxRedirects) {
                     $location = $this->handleRedirect($job, $response);
                     if ($location) {
+                        $job['options'] = AuthHelper::stripCredentialHeadersOnRedirect($job['options'], $job['url'], $location);
                         $this->restartJob($job, $location, ['redirects' => $job['attributes']['redirects'] + 1]);
                         continue;
                     }
@@ -596,6 +693,10 @@ class CurlDownloader
         $this->announceRetryAfterWaits();
 
         foreach ($this->jobs as $i => $curlHandle) {
+            // a reject callback run earlier in this loop may have aborted this job
+            if (!isset($this->jobs[$i])) {
+                continue;
+            }
             $curlHandle = $this->jobs[$i]['curlHandle'];
             $progress = array_diff_key(curl_getinfo($curlHandle), self::$ignoredProgressInfo);
 
@@ -605,22 +706,27 @@ class CurlDownloader
                 if (isset($this->jobs[$i]['options']['max_file_size'])) {
                     // Compare max_file_size with the content-length header this value will be -1 until the header is parsed
                     if ($this->jobs[$i]['options']['max_file_size'] < $progress['download_content_length']) {
-                        $this->rejectJob($this->jobs[$i], new MaxFileSizeExceededException('Maximum allowed download size reached. Content-length header indicates ' . $progress['download_content_length'] . ' bytes. Allowed ' .  $this->jobs[$i]['options']['max_file_size'] . ' bytes for ' . Url::sanitize($this->jobs[$i]['url'])));
+                        $this->rejectInFlightJob($i, new MaxFileSizeExceededException('Maximum allowed download size reached. Content-length header indicates ' . $progress['download_content_length'] . ' bytes. Allowed ' .  $this->jobs[$i]['options']['max_file_size'] . ' bytes for ' . Url::sanitize($this->jobs[$i]['url'])));
+                        continue;
                     }
 
                     // Compare max_file_size with the download size in bytes
                     if ($this->jobs[$i]['options']['max_file_size'] < $progress['size_download']) {
-                        $this->rejectJob($this->jobs[$i], new MaxFileSizeExceededException('Maximum allowed download size reached. Downloaded ' . $progress['size_download'] . ' of allowed ' .  $this->jobs[$i]['options']['max_file_size'] . ' bytes for ' . Url::sanitize($this->jobs[$i]['url'])));
+                        $this->rejectInFlightJob($i, new MaxFileSizeExceededException('Maximum allowed download size reached. Downloaded ' . $progress['size_download'] . ' of allowed ' .  $this->jobs[$i]['options']['max_file_size'] . ' bytes for ' . Url::sanitize($this->jobs[$i]['url'])));
+                        continue;
                     }
                 }
 
                 if (isset($progress['primary_ip']) && $progress['primary_ip'] !== $this->jobs[$i]['primaryIp']) {
+                    // without CURLOPT_PREREQFUNCTION the request may already have been sent by the time this catches it
                     if (
+                        !\defined('CURLOPT_PREREQFUNCTION') &&
                         isset($this->jobs[$i]['options']['prevent_ip_access_callable']) &&
-                        is_callable($this->jobs[$i]['options']['prevent_ip_access_callable']) &&
+                        $this->jobs[$i]['options']['prevent_ip_access_callable'] instanceof \Closure &&
                         $this->jobs[$i]['options']['prevent_ip_access_callable']($progress['primary_ip'])
                     ) {
-                        $this->rejectJob($this->jobs[$i], new TransportException(sprintf('IP "%s" is blocked for "%s".', $progress['primary_ip'], Url::sanitize($progress['url']))));
+                        $this->rejectInFlightJob($i, new TransportException(sprintf('IP "%s" is blocked for "%s".', $progress['primary_ip'], Url::sanitize($this->jobs[$i]['url']))));
+                        continue;
                     }
 
                     $this->jobs[$i]['primaryIp'] = (string) $progress['primary_ip'];
@@ -685,11 +791,57 @@ class CurlDownloader
     }
 
     /**
+     * GitHub can refuse a token for a public repository, for example when its organization forbids classic tokens,
+     * see https://github.com/composer/composer/issues/12915
+     *
+     * @param Job $job
+     */
+    private function isRetryWithoutAuthNeeded(array $job, Response $response): bool
+    {
+        if (
+            $response->getStatusCode() !== 403
+            || !$job['attributes']['retryAuthFailure']
+            || $job['attributes']['authRetries'] !== 0
+            || null !== $job['attributes']['authFailure']
+            || !in_array($job['origin'], $this->config->get('github-domains'), true)
+            || !$job['authenticated']
+        ) {
+            return false;
+        }
+
+        // a rate limit or a missing SSO authorization is reported by AuthHelper::promptAuthIfNeeded()
+        // secondary rate limits come with a Retry-After and quota left, the token is not their cause either
+        return $response->getHeader('x-ratelimit-remaining') !== '0'
+            && null === $response->getHeader('retry-after')
+            && !Preg::isMatch('{^required\b}i', (string) $response->getHeader('x-github-sso'));
+    }
+
+    /**
+     * @return string|null identifies the repository a GitHub API URL is about, or its owner
+     */
+    private static function getRepositoryKey(string $origin, string $url, bool $ownerOnly = false): ?string
+    {
+        if (Preg::isMatchStrictGroups('{^https?://[^/]+/(?:api/v3/)?repos/([^/]+)/([^/?]+)}', $url, $match)) {
+            return strtolower($origin.'/'.$match[1].($ownerOnly ? '' : '/'.$match[2]));
+        }
+
+        return null;
+    }
+
+    /**
      * @param  Job                                          $job
      * @return array{retry: bool, storeAuth: 'prompt'|bool}
      */
     private function isAuthenticatedRetryNeeded(array $job, Response $response): array
     {
+        // the request failed without credentials too, so report why GitHub refused the token
+        if (null !== $job['attributes']['authFailure'] && in_array($response->getStatusCode(), [401, 403, 404], true)) {
+            // unless the repository is known to be public, as its 404s are then about the file or ref
+            if ($response->getStatusCode() !== 404 || !isset($this->publicRepositories[self::getRepositoryKey($job['origin'], $job['url']) ?? ''])) {
+                $response = $job['attributes']['authFailure'];
+            }
+        }
+
         if (in_array($response->getStatusCode(), [401, 403]) && $job['attributes']['retryAuthFailure']) {
             $result = $this->authHelper->promptAuthIfNeeded($job['url'], $job['origin'], $response->getStatusCode(), $response->getStatusMessage(), $response->getHeaders(), $job['attributes']['authRetries'], $response->getBody());
 
@@ -736,6 +888,14 @@ class CurlDownloader
     }
 
     /**
+     * @param Job $job
+     */
+    private function isRetryableMethod(array $job): bool
+    {
+        return !isset($job['options']['http']['method']) || $job['options']['http']['method'] === 'GET' || $job['attributes']['idempotent'];
+    }
+
+    /**
      * Decides whether a 4xx/5xx response should be retried, and how long to wait beforehand
      *
      * @param  Job $job
@@ -745,7 +905,7 @@ class CurlDownloader
     {
         $noRetry = ['retry' => false, 'delay' => null];
 
-        if (isset($job['options']['http']['method']) && $job['options']['http']['method'] !== 'GET') {
+        if (!$this->isRetryableMethod($job)) {
             return $noRetry;
         }
 
@@ -862,7 +1022,7 @@ class CurlDownloader
      * @param  Job    $job
      * @param non-empty-string $url
      *
-     * @param  array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries?: int<1, max>, authRetries?: int<1, max>, ipResolve?: 4|6} $attributes
+     * @param  array{retryAuthFailure?: bool, idempotent?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries?: int<1, max>, authRetries?: int<1, max>, ipResolve?: 4|6, authFailure?: Response|null} $attributes
      */
     private function restartJob(array $job, string $url, array $attributes = []): void
     {
@@ -872,6 +1032,10 @@ class CurlDownloader
 
         $attributes = array_merge($job['attributes'], $attributes);
         $origin = Url::getOrigin($this->config, $url);
+        if ($origin !== $job['origin']) {
+            // another origin did not refuse anything, and gets its own credentials
+            $attributes['authFailure'] = null;
+        }
 
         $this->initDownload($job['resolve'], $job['reject'], $origin, $url, $job['options'], $job['filename'], $attributes);
     }
@@ -1003,6 +1167,17 @@ class CurlDownloader
             @unlink($job['filename'].'~');
         }
         $job['reject']($e);
+    }
+
+    /**
+     * Stops a transfer which is still running before rejecting it, so it does not complete and get settled again
+     */
+    private function rejectInFlightJob(int $id, \Exception $e): void
+    {
+        $reject = $this->jobs[$id]['reject'];
+        // also closes the streams and removes the partial file
+        $this->abortRequest($id);
+        $reject($e);
     }
 
     private function checkCurlResult(int $code): void

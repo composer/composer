@@ -79,6 +79,10 @@ class AuthHelperTest extends TestCase
 
         $this->expectsAuthentication($origin, $auth);
 
+        $this->io->expects($this->once())
+            ->method('writeError')
+            ->with('Using Bearer token authentication', true, IOInterface::DEBUG);
+
         $expectedHeaders = array_merge($headers, ['Authorization: Bearer ' . $auth['username']]);
 
         $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
@@ -133,16 +137,26 @@ class AuthHelperTest extends TestCase
     }
 
     /**
-     * @return array<string, array{array{username: string, password: string}, string, string}>
+     * @return array<string, array{array{username: string, password: string}, string, string, string}>
      */
     public static function gitlabAuthenticationProvider(): array
     {
         return [
-            'oauth token' => [['username' => 'my_token', 'password' => 'oauth2'], 'Using GitLab OAuth token authentication', 'Authorization: Bearer my_token'],
-            'private token' => [['username' => 'my_token', 'password' => 'private-token'], 'Using GitLab private token authentication', 'PRIVATE-TOKEN: my_token'],
-            'CI job token' => [['username' => 'gitlab-ci-token', 'password' => 'my_token'], 'Using GitLab CI job token authentication', 'JOB-TOKEN: my_token'],
+            'oauth token' => [['username' => 'my_token', 'password' => 'oauth2'], 'Using GitLab OAuth token authentication', 'Authorization: Bearer my_token', 'https://gitlab.com/api/v4/projects/foo%2Fbar/repository/archive.zip?sha=abc'],
+            'private token' => [['username' => 'my_token', 'password' => 'private-token'], 'Using GitLab private token authentication', 'PRIVATE-TOKEN: my_token', 'https://gitlab.com/api/v4/projects/foo%2Fbar/repository/archive.zip?sha=abc'],
+            // GitLab's Composer package registry only accepts job tokens via basic auth
+            'CI job token, registry' => [['username' => 'gitlab-ci-token', 'password' => 'my_token'], 'Using HTTP basic authentication with username "gitlab-ci-token"', 'Authorization: Basic Z2l0bGFiLWNpLXRva2VuOm15X3Rva2Vu', 'https://gitlab.com/api/v4/group/123/-/packages/composer/packages.json'],
             // GitLab::authorizeOAuth swaps the slots, so both orderings must work
-            'CI job token, slots swapped' => [['username' => 'my_token', 'password' => 'gitlab-ci-token'], 'Using GitLab CI job token authentication', 'JOB-TOKEN: my_token'],
+            'CI job token, slots swapped, registry' => [['username' => 'my_token', 'password' => 'gitlab-ci-token'], 'Using HTTP basic authentication with username "gitlab-ci-token"', 'Authorization: Basic Z2l0bGFiLWNpLXRva2VuOm15X3Rva2Vu', 'https://gitlab.com/api/v4/projects/123/packages/composer/archives/foo/bar.zip?sha=abc'],
+            'CI job token, registry on sub-path install' => [['username' => 'gitlab-ci-token', 'password' => 'my_token'], 'Using HTTP basic authentication with username "gitlab-ci-token"', 'Authorization: Basic Z2l0bGFiLWNpLXRva2VuOm15X3Rva2Vu', 'https://gitlab.com/gitlab/api/v4/group/123/-/packages/composer/p2/foo/bar.json'],
+            'CI job token, project registry root' => [['username' => 'gitlab-ci-token', 'password' => 'my_token'], 'Using HTTP basic authentication with username "gitlab-ci-token"', 'Authorization: Basic Z2l0bGFiLWNpLXRva2VuOm15X3Rva2Vu', 'https://gitlab.com/api/v4/projects/123/packages/composer'],
+            // everywhere else GitLab accepts job tokens via the JOB-TOKEN header
+            'CI job token, repository API' => [['username' => 'gitlab-ci-token', 'password' => 'my_token'], 'Using GitLab CI job token authentication', 'JOB-TOKEN: my_token', 'https://gitlab.com/api/v4/projects/foo%2Fbar/repository/archive.zip?sha=abc'],
+            'CI job token, slots swapped, repository API' => [['username' => 'my_token', 'password' => 'gitlab-ci-token'], 'Using GitLab CI job token authentication', 'JOB-TOKEN: my_token', 'https://gitlab.com/api/v4/projects/foo%2Fbar/repository/files/composer%2Ejson/raw?ref=abc'],
+            'CI job token, repository API on sub-path install' => [['username' => 'gitlab-ci-token', 'password' => 'my_token'], 'Using GitLab CI job token authentication', 'JOB-TOKEN: my_token', 'https://gitlab.com/gitlab/api/v4/projects/123/repository/tags?per_page=100'],
+            'CI job token, job artifacts' => [['username' => 'gitlab-ci-token', 'password' => 'my_token'], 'Using GitLab CI job token authentication', 'JOB-TOKEN: my_token', 'https://gitlab.com/api/v4/projects/123/jobs/artifacts/main/download?job=build'],
+            'CI job token, registry-like query string' => [['username' => 'gitlab-ci-token', 'password' => 'my_token'], 'Using GitLab CI job token authentication', 'JOB-TOKEN: my_token', 'https://gitlab.com/api/v4/projects/123/repository/files/foo/raw?ref=/api/v4/projects/x/packages/composer/'],
+            'CI job token, project root' => [['username' => 'gitlab-ci-token', 'password' => 'my_token'], 'Using GitLab CI job token authentication', 'JOB-TOKEN: my_token', 'https://gitlab.com/api/v4/projects/foo%2Fbar'],
         ];
     }
 
@@ -153,7 +167,7 @@ class AuthHelperTest extends TestCase
      *
      * @phpstan-param array{username: string, password: string} $auth
      */
-    public function testAddAuthenticationHeaderWithGitlabToken(array $auth, string $expectedMessage, string $expectedHeader): void
+    public function testAddAuthenticationHeaderWithGitlabToken(array $auth, string $expectedMessage, string $expectedHeader, string $url): void
     {
         $headers = [
             'Accept-Encoding: gzip',
@@ -161,7 +175,6 @@ class AuthHelperTest extends TestCase
         ];
         $options = ['http' => ['header' => $headers]];
         $origin = 'gitlab.com';
-        $url = 'https://api.gitlab.com/';
 
         $this->expectsAuthentication($origin, $auth);
 
@@ -367,6 +380,28 @@ class AuthHelperTest extends TestCase
             $expectedHeaders,
             $this->authHelper->addAuthenticationHeader($headers, $origin, $url)
         );
+    }
+
+    public function testAddAuthenticationOptionsWarnsAndIgnoresNonStringCustomHeaders(): void
+    {
+        $origin = 'example.org';
+        $this->io->expects($this->exactly(2))
+            ->method('hasAuthentication')
+            ->with($origin)
+            ->willReturn(true);
+        $this->io->expects($this->exactly(2))
+            ->method('getAuthentication')
+            ->with($origin)
+            ->willReturn(['username' => '{"X-Foo": 1, "X-Bar": ["a"]}', 'password' => 'custom-headers']);
+
+        $this->io->expects($this->once())
+            ->method('writeError')
+            ->with('<warning>Ignoring custom-headers authentication for example.org as it is not a list of header strings</warning>');
+
+        $options = $this->authHelper->addAuthenticationOptions([], $origin, 'https://example.org/packages.json');
+        $this->authHelper->addAuthenticationOptions([], $origin, 'https://example.org/p2/foo/bar.json');
+
+        self::assertSame([], $options['http']['header']);
     }
 
     /**
@@ -800,6 +835,29 @@ class AuthHelperTest extends TestCase
         self::assertSame(['retry' => true, 'storeAuth' => false], $result);
     }
 
+    public function testPromptAuthIfNeededReportsWhyGitHubRefusedTheTokenWhenNotInteractive(): void
+    {
+        $this->config->method('get')->willReturnMap([
+            ['github-domains', 0, ['github.com']],
+            ['gitlab-domains', 0, []],
+        ]);
+        $this->io->method('hasAuthentication')->with('github.com')->willReturn(true);
+        $this->io->method('isInteractive')->willReturn(false);
+
+        self::expectException('Composer\Downloader\TransportException');
+        self::expectExceptionMessage('Could not authenticate against github.com: Could not fetch https://api.github.com/repos/acme/sdk/zipball/abc: `acme` forbids access via a personal access token (classic).');
+
+        $this->authHelper->promptAuthIfNeeded(
+            'https://api.github.com/repos/acme/sdk/zipball/abc',
+            'github.com',
+            403,
+            'HTTP/2 403 ',
+            [],
+            1,
+            '{"message":"`acme` forbids access via a personal access token (classic).","status":"403"}'
+        );
+    }
+
     public static function findAuthOriginProvider() : array
     {
         return [
@@ -846,5 +904,16 @@ class AuthHelperTest extends TestCase
                 null,
             ]
         ];
+    }
+
+    public function testStripCredentialHeadersOnRedirect(): void
+    {
+        $options = ['http' => ['header' => ['Authorization: Bearer abc', 'Proxy-Authorization: Basic xyz', 'Cookie: a=b', 'Accept: */*']]];
+
+        self::assertSame($options, AuthHelper::stripCredentialHeadersOnRedirect($options, 'https://example.org/a', 'https://EXAMPLE.org:443/b'));
+        self::assertSame(['Proxy-Authorization: Basic xyz', 'Accept: */*'], AuthHelper::stripCredentialHeadersOnRedirect($options, 'https://example.org/a', 'https://example.net/b')['http']['header']);
+
+        $stringHeaders = ['http' => ['header' => "Accept: */*\nAuthorization: Bearer abc"]];
+        self::assertSame(['Accept: */*'], AuthHelper::stripCredentialHeadersOnRedirect($stringHeaders, 'https://example.org/a', 'http://example.org/b')['http']['header']);
     }
 }

@@ -16,8 +16,10 @@ use Composer\Config;
 use Composer\Package\Version\VersionGuesser;
 use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
+use Composer\Util\Filesystem;
 use Composer\Util\Git as GitUtil;
 use Composer\Util\Platform;
+use Composer\Util\ProcessExecutor;
 
 class VersionGuesserTest extends TestCase
 {
@@ -46,6 +48,8 @@ class VersionGuesserTest extends TestCase
     public function testHgGuessVersionReturnsData(): void
     {
         $branch = 'default';
+        $dir = self::getUniqueTmpDirectory();
+        mkdir($dir.'/.hg');
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
@@ -53,20 +57,55 @@ class VersionGuesserTest extends TestCase
             ['cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'], 'return' => 128],
             ['cmd' => ['git', 'describe', '--exact-match', '--tags'], 'return' => 128],
             ['cmd' => ['git', 'rev-list', '--no-commit-header', '--format=%H', '-n1', 'HEAD', '--no-show-signature'], 'return' => 128],
-            ['cmd' => ['hg', 'branch'], 'return' => 0, 'stdout' => $branch],
-            ['cmd' => ['hg', 'branches'], 'return' => 0],
+            ['cmd' => ['hg', 'branches'], 'return' => 0, 'callback' => static function (): void {
+                self::assertSame('1', Platform::getEnv('HGRCSKIPREPO'));
+            }],
             ['cmd' => ['hg', 'bookmarks'], 'return' => 0],
         ], true);
 
         $config = new Config;
         $config->merge(['repositories' => ['packagist' => false]]);
         $guesser = new VersionGuesser($config, $process, new VersionParser());
-        $versionArray = $guesser->guessVersion([], 'dummy/path');
+        try {
+            $versionArray = $guesser->guessVersion([], $dir);
+        } finally {
+            (new Filesystem())->removeDirectory($dir);
+        }
 
+        self::assertFalse(Platform::getEnv('HGRCSKIPREPO'));
         self::assertIsArray($versionArray);
         self::assertEquals("dev-".$branch, $versionArray['version']);
         self::assertEquals("dev-".$branch, $versionArray['pretty_version']);
         self::assertEmpty($versionArray['commit']);
+    }
+
+    public function testHgGuessVersionReadsNamedBranchFromParentDirectory(): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        mkdir($dir.'/.hg');
+        mkdir($dir.'/sub');
+        file_put_contents($dir.'/.hg/branch', "1.5\n");
+
+        $process = $this->getProcessExecutorMock();
+        $process->expects([
+            ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.33.0'],
+            ['cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'], 'return' => 128],
+            ['cmd' => ['git', 'describe', '--exact-match', '--tags'], 'return' => 128],
+            ['cmd' => ['git', 'rev-list', '--no-commit-header', '--format=%H', '-n1', 'HEAD', '--no-show-signature'], 'return' => 128],
+        ], true);
+
+        $config = new Config;
+        $config->merge(['repositories' => ['packagist' => false]]);
+        $guesser = new VersionGuesser($config, $process, new VersionParser());
+        try {
+            $versionArray = $guesser->guessVersion([], $dir.'/sub');
+        } finally {
+            (new Filesystem())->removeDirectory($dir);
+        }
+
+        self::assertIsArray($versionArray);
+        self::assertSame('1.5.9999999.9999999-dev', $versionArray['version']);
+        self::assertSame('1.5.x-dev', $versionArray['pretty_version']);
     }
 
     public function testGuessVersionReturnsData(): void
@@ -150,6 +189,30 @@ class VersionGuesserTest extends TestCase
         self::assertArrayHasKey('feature_version', $versionArray);
         self::assertEquals("dev-feature", $versionArray['feature_version']);
         self::assertEquals("dev-feature", $versionArray['feature_pretty_version']);
+    }
+
+    public function testGuessVersionIgnoresBranchesStartingWithDash(): void
+    {
+        $commitHash = '03a15d220da53c52eddd5f32ffca64a7b3801bea';
+        $anotherCommitHash = '13a15d220da53c52eddd5f32ffca64a7b3801bea';
+
+        $process = $this->getProcessExecutorMock();
+        $process->expects([
+            ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
+            [
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
+                'stdout' => "  --foo $commitHash Commit message\n  arbitrary $commitHash Commit message\n* feature $anotherCommitHash Another message\n",
+            ],
+        ]);
+
+        $config = new Config;
+        $config->merge(['repositories' => ['packagist' => false]]);
+        $guesser = new VersionGuesser($config, $process, new VersionParser());
+        $versionArray = $guesser->guessVersion(['version' => 'self.version', 'non-feature-branches' => ['arbitrary', '--foo']], 'dummy/path');
+
+        // all candidates are equally distant here, so --foo would win as the last one if it was compared
+        self::assertIsArray($versionArray);
+        self::assertEquals("dev-arbitrary", $versionArray['version']);
     }
 
     public function testGuessVersionReadsAndRespectsNonFeatureBranchesConfigurationForArbitraryNamingRegex(): void
@@ -391,6 +454,46 @@ class VersionGuesserTest extends TestCase
         self::assertIsArray($versionData);
         self::assertEquals("1.5.x-dev", $versionData['pretty_version']);
         self::assertEquals("1.5.9999999.9999999-dev", $versionData['version']);
+    }
+
+    public function testGuessVersionDoesNotFetchFromPromisorRemote(): void
+    {
+        $process = new ProcessExecutor();
+        $gitVersion = GitUtil::getVersion($process);
+        if ($gitVersion === null || version_compare($gitVersion, '2.45.0', '<')) {
+            self::markTestSkipped('git 2.45+ is required');
+        }
+
+        $lazyFetch = Platform::getEnv('GIT_NO_LAZY_FETCH');
+        Platform::clearEnv('GIT_NO_LAZY_FETCH');
+
+        $dir = self::getUniqueTmpDirectory();
+        try {
+            $base = strtr($dir, '\\', '/');
+            $marker = $base.'/marker';
+            mkdir($dir.'/repo/.git/objects', 0777, true);
+            mkdir($dir.'/repo/.git/refs/heads', 0777, true);
+            file_put_contents($dir.'/repo/.git/HEAD', "ref: refs/heads/main\n");
+            // branch pointing to an object that is missing locally
+            file_put_contents($dir.'/repo/.git/refs/heads/main', str_repeat('1', 40)."\n");
+            file_put_contents(
+                $dir.'/repo/.git/config',
+                "[core]\n\trepositoryformatversion = 1\n".
+                "[extensions]\n\tpartialClone = origin\n".
+                "[remote \"origin\"]\n\turl = ".$base."/missing\n\tpromisor = true\n\tuploadpack = touch ".$marker."\n"
+            );
+
+            $config = new Config;
+            $config->merge(['repositories' => ['packagist' => false]]);
+            $guesser = new VersionGuesser($config, $process, new VersionParser());
+            $guesser->guessVersion([], $dir.'/repo');
+
+            self::assertFileDoesNotExist($marker);
+            self::assertFalse(Platform::getEnv('GIT_NO_LAZY_FETCH'));
+        } finally {
+            GitUtil::restoreLazyFetch($lazyFetch);
+            (new Filesystem())->removeDirectory($dir);
+        }
     }
 
     /**

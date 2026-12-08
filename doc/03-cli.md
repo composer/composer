@@ -1306,7 +1306,9 @@ The `COMPOSER_AUTH` var allows you to set up authentication as an environment va
 The contents of the variable should be a JSON formatted object containing [http-basic,
 github-oauth, bitbucket-oauth, ... objects as needed](articles/authentication-for-private-packages.md),
 and following the
-[spec from the config](06-config.md).
+[spec from the config](06-config.md). Any other config setting found in there is
+ignored, except for `github-domains`, `gitlab-domains` and `forgejo-domains`. The
+same applies to a project's `auth.json` file.
 
 ### COMPOSER_BIN_COMPAT
 
@@ -1438,6 +1440,13 @@ defaults to 12 and must be between 1 and 50. If your proxy has issues with
 concurrency maybe you want to lower this. Increasing it should generally not result
 in performance gains.
 
+### COMPOSER_HTTP_STALL_TIMEOUT
+
+Set to a number of seconds after which a download that received no data at all
+is aborted and retried. This defaults to 30. Set it higher if a server you use is
+slow to start responding, or to `0` to disable the check entirely. This only works
+when the curl extension is used for downloads.
+
 ### COMPOSER_MAX_PARALLEL_PROCESSES
 
 Set to an integer to configure how many processes can be executed in parallel.
@@ -1479,7 +1488,7 @@ Set to `ignore`, `report` or `fail` to override the [policy.abandoned.audit](06-
 
 ### COMPOSER_POLICY
 
-Main dependency policy switch. Set to `0` to disable all dependency policy enforcement on updates, installs and audits, or `1` to enable it. Setting this to `1` will use the policy configuration in the composer.json. If you want to change the config value, use `composer config policy 1` instead.
+Main dependency policy switch. Set to `0` to disable all dependency policy enforcement on updates, installs and audits, or `1` to enable it. When disabled, `composer audit` does not check anything and only prints a warning saying so. Setting this to `1` will use the policy configuration in the composer.json. If you want to change the config value, use `composer config policy 1` instead.
 
 When set to `0`, all policy specific overrides below are ignored — the whole dependency policy config is short-circuited to disabled.
 

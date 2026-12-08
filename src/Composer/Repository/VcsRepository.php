@@ -27,6 +27,7 @@ use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 use Composer\Util\HttpDownloader;
 use Composer\Util\Url;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Composer\Semver\Constraint\Constraint;
 use Composer\IO\IOInterface;
 use Composer\Config;
@@ -74,6 +75,10 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
     private $versionTransportExceptions = [];
     /** @var ?non-empty-string */
     private $onlyBranchesRegex = null;
+    /** @var ?non-empty-string */
+    private $excludeBranchesRegex = null;
+    /** @var array<string, list<string>> */
+    private $rootRequiredBranches = [];
 
     /**
      * @param array{url: string, type?: string}&array<string, mixed> $repoConfig
@@ -107,13 +112,8 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
         $this->httpDownloader = $httpDownloader;
         $this->processExecutor = $process ?? new ProcessExecutor($io);
 
-        if (isset($repoConfig['only-branches'])) {
-            if (!is_array($repoConfig['only-branches']) || count(array_filter($repoConfig['only-branches'], 'is_string')) !== count($repoConfig['only-branches'])) {
-                throw new \InvalidArgumentException('"only-branches" key for repository '.Url::sanitize($this->url).' should be an array of strings');
-            }
-            // branch names are case-sensitive, unlike package names
-            $this->onlyBranchesRegex = BasePackage::packageNamesToRegexp($repoConfig['only-branches'], '{^(?:%s)$}D');
-        }
+        $this->onlyBranchesRegex = $this->createBranchFilterRegex('only-branches');
+        $this->excludeBranchesRegex = $this->createBranchFilterRegex('exclude-branches');
     }
 
     public function getRepoName()
@@ -135,6 +135,15 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
     public function setLoader(LoaderInterface $loader): void
     {
         $this->loader = $loader;
+    }
+
+    /**
+     * @internal
+     * @param array<string, list<string>> $branches normalized branch versions indexed by lowercased package name
+     */
+    public function setRootRequiredBranches(array $branches): void
+    {
+        $this->rootRequiredBranches = $branches;
     }
 
     public function getDriver(): ?VcsDriverInterface
@@ -229,7 +238,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
 
         foreach ($driver->getTags() as $tag => $identifier) {
             $tag = (string) $tag;
-            $msg = 'Reading composer.json of <info>' . ($this->packageName ?: Url::sanitize($this->url)) . '</info> (<comment>' . $tag . '</comment>)';
+            $msg = 'Reading composer.json of <info>' . ($this->packageName ?: Url::sanitize($this->url)) . '</info> (<comment>' . OutputFormatter::escape($tag) . '</comment>)';
 
             // strip the release- prefix from tags if present
             $tag = str_replace('release-', '', $tag);
@@ -248,7 +257,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
 
             if (!$parsedTag = $this->validateTag($tag)) {
                 if ($isVeryVerbose) {
-                    $this->io->writeError('<warning>Skipped tag '.$tag.', invalid tag name</warning>');
+                    $this->io->writeError('<warning>Skipped tag '.OutputFormatter::escape($tag).', invalid tag name</warning>');
                 }
                 continue;
             }
@@ -263,7 +272,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
                 $data = $driver->getComposerInformation($identifier);
                 if (null === $data) {
                     if ($isVeryVerbose) {
-                        $this->io->writeError('<warning>Skipped tag '.$tag.', no composer file</warning>');
+                        $this->io->writeError('<warning>Skipped tag '.OutputFormatter::escape($tag).', no composer file</warning>');
                     }
                     $this->emptyReferences[] = $identifier;
                     continue;
@@ -289,9 +298,9 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
                 if ($data['version_normalized'] !== $parsedTag) {
                     if ($isVeryVerbose) {
                         if (Preg::isMatch('{(^dev-|[.-]?dev$)}i', $parsedTag)) {
-                            $this->io->writeError('<warning>Skipped tag '.$tag.', invalid tag name, tags can not use dev prefixes or suffixes</warning>');
+                            $this->io->writeError('<warning>Skipped tag '.OutputFormatter::escape($tag).', invalid tag name, tags can not use dev prefixes or suffixes</warning>');
                         } else {
-                            $this->io->writeError('<warning>Skipped tag '.$tag.', tag ('.$parsedTag.') does not match version ('.$data['version_normalized'].') in composer.json</warning>');
+                            $this->io->writeError('<warning>Skipped tag '.OutputFormatter::escape($tag).', tag ('.$parsedTag.') does not match version ('.$data['version_normalized'].') in composer.json</warning>');
                         }
                     }
                     continue;
@@ -300,7 +309,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
                 $tagPackageName = $this->packageName ?: ($data['name'] ?? '');
                 if ($existingPackage = $this->findPackage($tagPackageName, $data['version_normalized'])) {
                     if ($isVeryVerbose) {
-                        $this->io->writeError('<warning>Skipped tag '.$tag.', it conflicts with an another tag ('.$existingPackage->getPrettyVersion().') as both resolve to '.$data['version_normalized'].' internally</warning>');
+                        $this->io->writeError('<warning>Skipped tag '.OutputFormatter::escape($tag).', it conflicts with an another tag ('.$existingPackage->getPrettyVersion().') as both resolve to '.$data['version_normalized'].' internally</warning>');
                     }
                     continue;
                 }
@@ -324,7 +333,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
                     }
                 }
                 if ($isVeryVerbose) {
-                    $this->io->writeError('<warning>Skipped tag '.$tag.', '.($e instanceof TransportException ? 'no composer file was found (' . $e->getCode() . ' HTTP status code)' : $e->getMessage()).'</warning>');
+                    $this->io->writeError('<warning>Skipped tag '.OutputFormatter::escape($tag).', '.($e instanceof TransportException ? 'no composer file was found (' . $e->getCode() . ' HTTP status code)' : $e->getMessage()).'</warning>');
                 }
                 continue;
             }
@@ -343,7 +352,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
 
         foreach ($branches as $branch => $identifier) {
             $branch = (string) $branch;
-            $msg = 'Reading composer.json of <info>' . ($this->packageName ?: Url::sanitize($this->url)) . '</info> (<comment>' . $branch . '</comment>)';
+            $msg = 'Reading composer.json of <info>' . ($this->packageName ?: Url::sanitize($this->url)) . '</info> (<comment>' . OutputFormatter::escape($branch) . '</comment>)';
             if ($isVeryVerbose) {
                 $this->io->writeError($msg);
             } elseif ($isVerbose) {
@@ -352,7 +361,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
 
             if (!$parsedBranch = $this->validateBranch($branch)) {
                 if ($isVeryVerbose) {
-                    $this->io->writeError('<warning>Skipped branch '.$branch.', invalid name</warning>');
+                    $this->io->writeError('<warning>Skipped branch '.OutputFormatter::escape($branch).', invalid name</warning>');
                 }
                 continue;
             }
@@ -382,7 +391,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
                 $data = $driver->getComposerInformation($identifier);
                 if (null === $data) {
                     if ($isVeryVerbose) {
-                        $this->io->writeError('<warning>Skipped branch '.$branch.', no composer file</warning>');
+                        $this->io->writeError('<warning>Skipped branch '.OutputFormatter::escape($branch).', no composer file</warning>');
                     }
                     $this->emptyReferences[] = $identifier;
                     continue;
@@ -416,7 +425,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
                     throw $e;
                 }
                 if ($isVeryVerbose) {
-                    $this->io->writeError('<warning>Skipped branch '.$branch.', no composer file was found (' . $e->getCode() . ' HTTP status code)</warning>');
+                    $this->io->writeError('<warning>Skipped branch '.OutputFormatter::escape($branch).', no composer file was found (' . $e->getCode() . ' HTTP status code)</warning>');
                 }
                 continue;
             } catch (\Exception $e) {
@@ -427,7 +436,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
                     $this->io->writeError('');
                 }
                 $this->branchErrorOccurred = true;
-                $this->io->writeError('<error>Skipped branch '.$branch.', '.$e->getMessage().'</error>');
+                $this->io->writeError('<error>Skipped branch '.OutputFormatter::escape($branch).', '.$e->getMessage().'</error>');
                 $this->io->writeError('');
                 continue;
             }
@@ -475,14 +484,15 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
     }
 
     /**
-     * Restricts the branches to the ones matching the "only-branches" repo config patterns, the default branch is always kept
+     * Restricts the branches to the ones matching "only-branches" and not matching "exclude-branches", the default branch is always kept
+     * and branches required by the root package bypass "only-branches"
      *
      * @param array<int|string, string> $branches
      * @return array<int|string, string>
      */
     private function filterBranches(array $branches, string $rootIdentifier): array
     {
-        if (null === $this->onlyBranchesRegex) {
+        if (null === $this->onlyBranchesRegex && null === $this->excludeBranchesRegex) {
             return $branches;
         }
 
@@ -492,15 +502,60 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
             if ($branch === $rootIdentifier || $identifier === $rootIdentifier) {
                 continue;
             }
-            if (!Preg::isMatch($this->onlyBranchesRegex, $branch)) {
-                if ($this->isVeryVerbose) {
-                    $this->io->writeError('<warning>Skipped branch '.$branch.', not matching the only-branches filter</warning>');
-                }
-                unset($branches[$branch]);
+            if (null !== $this->onlyBranchesRegex && !Preg::isMatch($this->onlyBranchesRegex, $branch) && !$this->isRequiredByRoot($branch)) {
+                $reason = 'not matching the only-branches filter';
+            } elseif (null !== $this->excludeBranchesRegex && Preg::isMatch($this->excludeBranchesRegex, $branch)) {
+                $reason = 'matching the exclude-branches filter';
+            } else {
+                continue;
             }
+            if ($this->isVeryVerbose) {
+                $this->io->writeError('<warning>Skipped branch '.OutputFormatter::escape($branch).', '.$reason.'</warning>');
+            }
+            unset($branches[$branch]);
         }
 
         return $branches;
+    }
+
+    private function isRequiredByRoot(string $branch): bool
+    {
+        // without a known package name we can't tell which requirements apply to this repo
+        if (null === $this->packageName) {
+            return false;
+        }
+
+        $required = $this->rootRequiredBranches[strtolower($this->packageName)] ?? [];
+        if ([] === $required) {
+            return false;
+        }
+
+        try {
+            // match the version initialize() loads, which turns # into +
+            return in_array(str_replace('#', '+', $this->versionParser->normalizeBranch($branch)), $required, true);
+        } catch (\UnexpectedValueException $e) {
+            return false;
+        }
+    }
+
+    /**
+     * @return ?non-empty-string
+     */
+    private function createBranchFilterRegex(string $key): ?string
+    {
+        if (!isset($this->repoConfig[$key])) {
+            return null;
+        }
+        if (!is_array($this->repoConfig[$key]) || count(array_filter($this->repoConfig[$key], 'is_string')) !== count($this->repoConfig[$key])) {
+            throw new \InvalidArgumentException('"'.$key.'" key for repository '.Url::sanitize($this->url).' should be an array of strings');
+        }
+        // excluding nothing needs no filtering, whereas an empty only-branches list keeps only the default branch
+        if ('exclude-branches' === $key && [] === $this->repoConfig[$key]) {
+            return null;
+        }
+
+        // branch names are case-sensitive, unlike package names
+        return BasePackage::packageNamesToRegexp($this->repoConfig[$key], '{^(?:%s)$}D');
     }
 
     /**
@@ -546,14 +601,14 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
         $cachedPackage = $this->versionCache->getVersionPackage($version, $identifier);
         if ($cachedPackage === false) {
             if ($isVeryVerbose) {
-                $this->io->writeError('<warning>Skipped '.$version.', no composer file (cached from ref '.$identifier.')</warning>');
+                $this->io->writeError('<warning>Skipped '.OutputFormatter::escape($version).', no composer file (cached from ref '.$identifier.')</warning>');
             }
 
             return false;
         }
 
         if ($cachedPackage) {
-            $msg = 'Found cached composer.json of <info>' . ($this->packageName ?: Url::sanitize($this->url)) . '</info> (<comment>' . $version . '</comment>)';
+            $msg = 'Found cached composer.json of <info>' . ($this->packageName ?: Url::sanitize($this->url)) . '</info> (<comment>' . OutputFormatter::escape($version) . '</comment>)';
             if ($isVeryVerbose) {
                 $this->io->writeError($msg);
             } elseif ($isVerbose) {
@@ -567,7 +622,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
 
             if ($existingPackage = $this->findPackage($cachedPackage['name'], new Constraint('=', $cachedPackage['version_normalized']))) {
                 if ($isVeryVerbose) {
-                    $this->io->writeError('<warning>Skipped cached version '.$version.', it conflicts with an another tag ('.$existingPackage->getPrettyVersion().') as both resolve to '.$cachedPackage['version_normalized'].' internally</warning>');
+                    $this->io->writeError('<warning>Skipped cached version '.OutputFormatter::escape($version).', it conflicts with an another tag ('.$existingPackage->getPrettyVersion().') as both resolve to '.$cachedPackage['version_normalized'].' internally</warning>');
                 }
                 $cachedPackage = null;
             }

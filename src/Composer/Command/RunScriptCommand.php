@@ -17,6 +17,7 @@ use Composer\Script\ScriptEvents;
 use Composer\Util\ProcessExecutor;
 use Composer\Util\Platform;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Composer\Console\Input\InputOption;
 use Composer\Console\Input\InputArgument;
@@ -151,7 +152,7 @@ EOT
         $io->writeError('<info>scripts:</info>');
         $table = [];
         foreach ($scripts as $script) {
-            $table[] = ['  '.$script['name'], $script['description']];
+            $table[] = ['  '.OutputFormatter::escape($script['name']), OutputFormatter::escape($script['description'])];
         }
 
         $this->renderTable($table, $output);

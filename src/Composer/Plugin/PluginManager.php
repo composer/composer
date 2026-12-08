@@ -12,6 +12,7 @@
 
 namespace Composer\Plugin;
 
+use Composer\Autoload\ClassLoader;
 use Composer\Composer;
 use Composer\EventDispatcher\EventSubscriberInterface;
 use Composer\Installer\InstallerInterface;
@@ -27,6 +28,7 @@ use Composer\Pcre\Preg;
 use Composer\Repository\RepositoryInterface;
 use Composer\Repository\InstalledRepository;
 use Composer\Repository\RepositoryUtils;
+use Composer\Repository\FilesystemRepository;
 use Composer\Repository\RootPackageRepository;
 use Composer\Package\PackageInterface;
 use Composer\Package\Link;
@@ -73,6 +75,9 @@ class PluginManager
 
     /** @var array<string, true> */
     private $autoloadedPackages = [];
+
+    /** @var array<string, array{PackageInterface, bool}> packages not found at their install path yet, with whether they are global */
+    private $missingAutoloadPackages = [];
 
     /** @var int */
     private static $classCounter = 0;
@@ -247,7 +252,6 @@ class PluginManager
         $autoloadPackages = [$package->getName() => $package];
         $autoloadPackages = $this->collectDependencies($installedRepo, $autoloadPackages, $package);
 
-        $generator = $this->composer->getAutoloadGenerator();
         $autoloads = [];
         if ($this->shouldAutoloadPackage($rootPackage, '')) {
             $autoloads[] = [$rootPackage, ''];
@@ -257,8 +261,15 @@ class PluginManager
                 continue;
             }
 
-            $installPath = $this->getInstallPath($autoloadPackage, $globalRepo && $globalRepo->hasPackage($autoloadPackage));
+            $isGlobalPackage = $globalRepo && $globalRepo->hasPackage($autoloadPackage);
+            $installPath = $this->getInstallPath($autoloadPackage, $isGlobalPackage);
             if ($installPath === null) {
+                continue;
+            }
+            // the installer deciding where a dependency lives may not be registered yet (it can even be
+            // provided by the plugin being loaded here), so skip what is not present at the expected path
+            if ($autoloadPackage !== $package && !is_dir($installPath)) {
+                $this->missingAutoloadPackages[$autoloadPackage->getName()] = [$autoloadPackage, $isGlobalPackage];
                 continue;
             }
             // call shouldAutoloadPackage first here to ensure the plugin package gets marked in the autoloadedPackages array
@@ -271,19 +282,7 @@ class PluginManager
             throw new \LogicException('At least the plugin package should always be autoloaded for the code below to work');
         }
 
-        $map = $generator->parseAutoloads($autoloads, $rootPackage);
-        $classLoader = $generator->createLoader($map, $this->composer->getConfig()->get('vendor-dir'));
-        $classLoader->register(false);
-
-        foreach ($map['files'] as $fileIdentifier => $file) {
-            // exclude laminas/laminas-zendframework-bridge:src/autoload.php as it breaks Composer in some conditions
-            // see https://github.com/composer/composer/issues/10349 and https://github.com/composer/composer/issues/10401
-            // this hack can be removed once this deprecated package stop being installed
-            if ($fileIdentifier === '7e9bd612cc444b3eed788ebbe46263a0') {
-                continue;
-            }
-            \Composer\Autoload\composerRequire($fileIdentifier, $file);
-        }
+        $classLoader = $this->registerAutoloads($autoloads, $rootPackage);
 
         foreach ($classes as $class) {
             if (class_exists($class, false)) {
@@ -326,6 +325,46 @@ class PluginManager
                 throw new \UnexpectedValueException('Plugin '.$package->getName().' could not be initialized, class not found: '.$class);
             }
         }
+
+        // retry the packages missing so far (for any plugin) as the plugin may have registered the installer which knows where they are
+        $autoloads = [];
+        foreach ($this->missingAutoloadPackages as $name => [$missingPackage, $isGlobalPackage]) {
+            $installPath = $this->getInstallPath($missingPackage, $isGlobalPackage);
+            if ($installPath !== null && is_dir($installPath)) {
+                unset($this->missingAutoloadPackages[$name]);
+                if ($this->shouldAutoloadPackage($missingPackage, $installPath)) {
+                    $autoloads[] = [$missingPackage, $installPath];
+                }
+            }
+        }
+        if (\count($autoloads) > 0) {
+            $this->registerAutoloads($autoloads, $rootPackage);
+        }
+    }
+
+    /**
+     * @param non-empty-array<int, array{PackageInterface, string}> $autoloads
+     */
+    private function registerAutoloads(array $autoloads, RootPackageInterface $rootPackage): ClassLoader
+    {
+        $generator = $this->composer->getAutoloadGenerator();
+        $map = $generator->parseAutoloads($autoloads, $rootPackage);
+        $vendorDir = $this->composer->getConfig()->get('vendor-dir');
+        FilesystemRepository::primeInstalledVersionsForVendorDir($vendorDir);
+        $classLoader = $generator->createLoader($map, $vendorDir);
+        $classLoader->register(false);
+
+        foreach ($map['files'] as $fileIdentifier => $file) {
+            // exclude laminas/laminas-zendframework-bridge:src/autoload.php as it breaks Composer in some conditions
+            // see https://github.com/composer/composer/issues/10349 and https://github.com/composer/composer/issues/10401
+            // this hack can be removed once this deprecated package stop being installed
+            if ($fileIdentifier === '7e9bd612cc444b3eed788ebbe46263a0') {
+                continue;
+            }
+            \Composer\Autoload\composerRequire($fileIdentifier, $file);
+        }
+
+        return $classLoader;
     }
 
     private function shouldAutoloadPackage(PackageInterface $package, string $path): bool

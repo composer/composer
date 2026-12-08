@@ -317,8 +317,12 @@ class ArrayLoader implements LoaderInterface
             }
         }
 
-        if ($this->loadOptions && isset($config['transport-options'])) {
-            $package->setTransportOptions($config['transport-options']);
+        if ($this->loadOptions && isset($config['transport-options']) && is_array($config['transport-options'])) {
+            $transportOptions = $config['transport-options'];
+            // these options are invoked as callables while downloading, so they must never be
+            // taken from externally provided package data such as the lock or installed.json
+            unset($transportOptions['prevent_url_access_callable'], $transportOptions['prevent_ip_access_callable']);
+            $package->setTransportOptions($transportOptions);
         }
 
         if ($aliasNormalized = $this->getBranchAlias($config)) {
@@ -335,7 +339,7 @@ class ArrayLoader implements LoaderInterface
     }
 
     /**
-     * @param array<string, array<string, array<int|string, array<int|string, array{string, Link}>>>> $linkCache
+     * @param array<string, array<string, array<int|string, array<int|string, Link>>>> $linkCache
      * @param mixed[]                                                                             $config
      */
     private function configureCachedLinks(array &$linkCache, PackageInterface $package, array $config): void
@@ -357,12 +361,8 @@ class ArrayLoader implements LoaderInterface
                     if ($constraint === 'self.version') {
                         $links[$target] = $this->createLink($name, $prettyVersion, $linkType, $target, $constraint);
                     } else {
-                        if (!isset($linkCache[$name][$type][$target][$constraint])) {
-                            $linkCache[$name][$type][$target][$constraint] = [$target, $this->createLink($name, $prettyVersion, $linkType, $target, $constraint)];
-                        }
-
-                        [$target, $link] = $linkCache[$name][$type][$target][$constraint];
-                        $links[$target] = $link;
+                        $links[$target] = $linkCache[$name][$type][$target][$constraint]
+                            ?? ($linkCache[$name][$type][$target][$constraint] = $this->createLink($name, $prettyVersion, $linkType, $target, $constraint));
                     }
                 }
 

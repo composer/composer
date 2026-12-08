@@ -602,11 +602,6 @@ parameters:
 			path: ../src/Composer/Command/ShowCommand.php
 
 		-
-			message: "#^Cannot call method getInstallationManager\\(\\) on Composer\\\\Composer\\|null\\.$#"
-			count: 2
-			path: ../src/Composer/Command/ShowCommand.php
-
-		-
 			message: "#^Foreach overwrites \\$packages with its value variable\\.$#"
 			count: 1
 			path: ../src/Composer/Command/ShowCommand.php
@@ -724,11 +719,6 @@ parameters:
 		-
 			message: "#^Parameter \\#1 \\$str of function strtok expects string, array\\|string given\\.$#"
 			count: 1
-			path: ../src/Composer/Command/ShowCommand.php
-
-		-
-			message: "#^Parameter \\#1 \\$str of function strtok expects string, string\\|false given\\.$#"
-			count: 2
 			path: ../src/Composer/Command/ShowCommand.php
 
 		-
@@ -1707,11 +1697,6 @@ parameters:
 			path: ../src/Composer/Package/Archiver/BaseExcludeFilter.php
 
 		-
-			message: "#^Parameter \\#1 \\$lines of method Composer\\\\Package\\\\Archiver\\\\BaseExcludeFilter\\:\\:parseLines\\(\\) expects array\\<string\\>, array\\<int, string\\>\\|false given\\.$#"
-			count: 1
-			path: ../src/Composer/Package/Archiver/GitExcludeFilter.php
-
-		-
 			message: "#^Only numeric types are allowed in \\-, int\\<0, max\\>\\|false given on the left side\\.$#"
 			count: 1
 			path: ../src/Composer/Package/Archiver/PharArchiver.php
@@ -2540,11 +2525,6 @@ parameters:
 			path: ../src/Composer/Repository/RepositoryFactory.php
 
 		-
-			message: "#^Parameter \\#1 \\$str of function strtr expects string, string\\|false given\\.$#"
-			count: 1
-			path: ../src/Composer/Repository/RepositoryFactory.php
-
-		-
 			message: "#^Only booleans are allowed in an if condition, Composer\\\\Package\\\\BasePackage\\|null given\\.$#"
 			count: 1
 			path: ../src/Composer/Repository/RepositoryManager.php
@@ -3126,7 +3106,7 @@ parameters:
 
 		-
 			message: "#^Casting to string something that's already string\\.$#"
-			count: 1
+			count: 2
 			path: ../src/Composer/Util/Http/CurlDownloader.php
 
 		-
@@ -3275,6 +3255,16 @@ parameters:
 			path: ../src/Composer/Util/Http/CurlDownloader.php
 
 		-
+			message: "#^Parameter \\$job of method Composer\\\\Util\\\\Http\\\\CurlDownloader\\:\\:isRetryableMethod\\(\\) has invalid type CurlHandle\\.$#"
+			count: 1
+			path: ../src/Composer/Util/Http/CurlDownloader.php
+
+		-
+			message: "#^Parameter \\$job of method Composer\\\\Util\\\\Http\\\\CurlDownloader\\:\\:isRetryWithoutAuthNeeded\\(\\) has invalid type CurlHandle\\.$#"
+			count: 1
+			path: ../src/Composer/Util/Http/CurlDownloader.php
+
+		-
 			message: "#^Parameter \\$job of method Composer\\\\Util\\\\Http\\\\CurlDownloader\\:\\:isStatusCodeRetryNeeded\\(\\) has invalid type CurlHandle\\.$#"
 			count: 1
 			path: ../src/Composer/Util/Http/CurlDownloader.php
@@ -3300,7 +3290,7 @@ parameters:
 			path: ../src/Composer/Util/Http/CurlDownloader.php
 
 		-
-			message: "#^Property Composer\\\\Util\\\\Http\\\\CurlDownloader\\:\\:\\$jobs \\(array\\<array\\{url\\: non\\-empty\\-string, origin\\: string, attributes\\: array\\{retryAuthFailure\\: bool, redirects\\: int\\<0, max\\>, retries\\: int\\<0, max\\>, authRetries\\: int\\<0, max\\>, storeAuth\\: 'prompt'\\|bool, ipResolve\\: 4\\|6\\|null\\}, options\\: array, progress\\: array, curlHandle\\: CurlHandle, filename\\: string\\|null, headerHandle\\: resource, \\.\\.\\.\\}\\>\\) does not accept non\\-empty\\-array\\<array\\{url\\: non\\-empty\\-string, origin\\: string, attributes\\: array\\{retryAuthFailure\\: bool, redirects\\: int\\<0, max\\>, retries\\: int\\<0, max\\>, authRetries\\: int\\<0, max\\>, storeAuth\\: 'prompt'\\|bool, ipResolve\\: 4\\|6\\|null\\}, options\\: array, progress\\: array, curlHandle\\: CurlHandle\\|resource\\|false, filename\\: string\\|null, headerHandle\\: resource, \\.\\.\\.\\}\\>\\.$#"
+			message: "#^Property Composer\\\\Util\\\\Http\\\\CurlDownloader\\:\\:\\$jobs \\(array\\<array\\{url\\: non\\-empty\\-string, origin\\: string, attributes\\: array\\{retryAuthFailure\\: bool, idempotent\\: bool, redirects\\: int\\<0, max\\>, retries\\: int\\<0, max\\>, authRetries\\: int\\<0, max\\>, storeAuth\\: 'prompt'\\|bool, ipResolve\\: 4\\|6\\|null, authFailure\\: Composer\\\\Util\\\\Http\\\\Response\\|null\\}, options\\: array, progress\\: array, curlHandle\\: CurlHandle, filename\\: string\\|null, headerHandle\\: resource, \\.\\.\\.\\}\\>\\) does not accept non\\-empty\\-array\\<array\\{url\\: non\\-empty\\-string, origin\\: string, attributes\\: array\\{retryAuthFailure\\: bool, idempotent\\: bool, redirects\\: int\\<0, max\\>, retries\\: int\\<0, max\\>, authRetries\\: int\\<0, max\\>, storeAuth\\: 'prompt'\\|bool, ipResolve\\: 4\\|6\\|null, authFailure\\: Composer\\\\Util\\\\Http\\\\Response\\|null\\}, options\\: array, progress\\: array, curlHandle\\: CurlHandle\\|resource\\|false, filename\\: string\\|null, headerHandle\\: resource, \\.\\.\\.\\}\\>\\.$#"
 			count: 1
 			path: ../src/Composer/Util/Http/CurlDownloader.php
 
@@ -4001,7 +3991,7 @@ parameters:
 
 		-
 			message: "#^Only booleans are allowed in and, null given on the right side\\.$#"
-			count: 1
+			count: 3
 			path: ../tests/Composer/Test/Downloader/ZipDownloaderTest.php
 
 		-

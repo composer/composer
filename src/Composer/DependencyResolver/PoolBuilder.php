@@ -454,12 +454,14 @@ class PoolBuilder
                 break;
             }
 
+            $namesFound = false;
             foreach ($packageBatches as $batchIndex => $packageBatch) {
                 $result = $repository->loadPackages($packageBatch, $this->acceptableStabilities, $this->stabilityFlags, $this->loadedPerRepo[$repoIndex] ?? []);
 
                 foreach ($result['namesFound'] as $name) {
                     // avoid loading the same package again from other repositories once it has been found
                     unset($packageBatches[$batchIndex][$name]);
+                    $namesFound = true;
                 }
                 foreach ($result['packages'] as $package) {
                     $this->loadedPerRepo[$repoIndex][$package->getName()][$package->getVersion()] = $package;
@@ -471,7 +473,9 @@ class PoolBuilder
                 }
             }
 
-            $packageBatches = array_chunk(array_merge(...$packageBatches), self::LOAD_BATCH_SIZE, true);
+            if ($namesFound) {
+                $packageBatches = array_chunk(array_merge(...$packageBatches), self::LOAD_BATCH_SIZE, true);
+            }
         }
     }
 
@@ -664,6 +668,8 @@ class PoolBuilder
                 $this->io->writeError('<warning>Pattern "' . $pattern . '" listed for update matches platform packages, but these cannot be updated by Composer.</warning>');
             } elseif (strpos($pattern, '*') !== false) {
                 $this->io->writeError('<warning>Pattern "' . $pattern . '" listed for update does not match any locked packages.</warning>');
+            } elseif (Preg::isMatch('{^([^@]+)@(v?\d.*)$}', $pattern, $match)) {
+                $this->io->writeError('<warning>Package "' . $pattern . '" listed for update is not locked. Did you mean "' . $match[1] . ':' . $match[2] . '"?</warning>');
             } else {
                 $this->io->writeError('<warning>Package "' . $pattern . '" listed for update is not locked.</warning>');
             }

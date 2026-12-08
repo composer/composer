@@ -39,13 +39,15 @@ class HgDownloader extends VcsDownloader
      */
     protected function doInstall(PackageInterface $package, string $path, string $url): PromiseInterface
     {
+        $this->assertValidReference($package->getSourceReference());
+
         $hgUtils = new HgUtils($this->io, $this->config, $this->process);
 
         $cloneCommand = static function (string $url) use ($path): array {
             return ['hg', 'clone', '--', $url, $path];
         };
 
-        $hgUtils->runCommand($cloneCommand, $url, $path);
+        $hgUtils->runCommand($cloneCommand, $url, null);
 
         $command = ['hg', 'up', '--', (string) $package->getSourceReference()];
         if (0 !== $this->process->execute($command, $ignoredOutput, realpath($path))) {
@@ -63,6 +65,7 @@ class HgDownloader extends VcsDownloader
         $hgUtils = new HgUtils($this->io, $this->config, $this->process);
 
         $ref = $target->getSourceReference();
+        $this->assertValidReference($ref);
         $this->io->writeError(" Updating to ".$target->getSourceReference());
 
         if (!$this->hasMetadataRepository($path)) {
@@ -103,6 +106,9 @@ class HgDownloader extends VcsDownloader
      */
     protected function getCommitLogs(string $fromReference, string $toReference, string $path): string
     {
+        $this->assertValidReference($fromReference);
+        $this->assertValidReference($toReference);
+
         $command = ['hg', 'log', '-r', $fromReference.':'.$toReference, '--style', 'compact'];
 
         if (0 !== $this->process->execute($command, $output, realpath($path))) {

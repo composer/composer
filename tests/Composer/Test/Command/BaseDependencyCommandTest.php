@@ -14,7 +14,6 @@ namespace Composer\Test\Command;
 
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Semver\Constraint\MultiConstraint;
-use Symfony\Component\Console\Command\Command;
 use UnexpectedValueException;
 use InvalidArgumentException;
 use Composer\Test\TestCase;
@@ -44,7 +43,7 @@ class BaseDependencyCommandTest extends TestCase
         $this->expectExceptionMessage($expectedExceptionMessage);
 
         $appTester = $this->getApplicationTester();
-        self::assertEquals(Command::FAILURE, $appTester->run(['command' => $command] + $parameters));
+        $appTester->run(['command' => $command] + $parameters);
     }
 
     /**
@@ -96,12 +95,7 @@ class BaseDependencyCommandTest extends TestCase
         $this->expectExceptionMessage('A valid composer.lock file is required to run this command with --locked');
 
         $appTester = $this->getApplicationTester();
-        self::assertEquals(
-            Command::FAILURE,
-            $appTester->run(
-                ['command' => $command] + $parameters + ['--locked' => true]
-            )
-        );
+        $appTester->run(['command' => $command] + $parameters + ['--locked' => true]);
     }
 
     /**
@@ -125,10 +119,7 @@ class BaseDependencyCommandTest extends TestCase
         $this->expectExceptionMessage(sprintf('Could not find package "%s" in your project', $packageToBeInspected));
 
         $appTester = $this->getApplicationTester();
-        self::assertEquals(
-            Command::FAILURE,
-            $appTester->run(['command' => $command] + $parameters)
-        );
+        $appTester->run(['command' => $command] + $parameters);
     }
 
     /**
@@ -164,7 +155,7 @@ class BaseDependencyCommandTest extends TestCase
 
         $appTester = $this->getApplicationTester();
 
-        self::assertEquals(Command::FAILURE, $appTester->run(['command' => $command] + $parameters));
+        $appTester->run(['command' => $command] + $parameters);
     }
 
     /**
@@ -297,6 +288,49 @@ class BaseDependencyCommandTest extends TestCase
         self::assertSame($expectedStatusCode, $appTester->getStatusCode());
 
         self::assertEquals(trim($expectedOutput), $this->trimLines($appTester->getDisplay(true)));
+    }
+
+    /**
+     * @dataProvider provideTreeFlag
+     */
+    public function testPackageDataIsEscapedAndSanitized(bool $tree): void
+    {
+        $this->initTempComposer([
+            'require' => [
+                'vendor1/package1' => '*',
+            ],
+        ]);
+
+        $package = self::getPackage('vendor1/package1', "dev-\x1B[31m<fg=foo>x");
+        $package->setRequires([
+            'vendor1/package2' => new Link(
+                'vendor1/package1',
+                'vendor1/package2',
+                new MatchAllConstraint(),
+                Link::TYPE_REQUIRE,
+                "^2 || dev-\x1B[31m<fg=foo>y"
+            ),
+        ]);
+        $dependency = self::getPackage('vendor1/package2', '2.3.0');
+        $this->createComposerLock([$package, $dependency]);
+        $this->createInstalledJson([$package, $dependency]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'why', 'package' => 'vendor1/package2', '--tree' => $tree]);
+
+        self::assertSame(0, $appTester->getStatusCode());
+        $output = $appTester->getDisplay(true);
+        self::assertStringNotContainsString("\x1B", $output);
+        self::assertStringContainsString('vendor1/package1 dev-<fg=foo>x', $output);
+        self::assertStringContainsString('^2 || dev-<fg=foo>y', $output);
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function provideTreeFlag(): array
+    {
+        return ['table' => [false], 'tree' => [true]];
     }
 
     /**

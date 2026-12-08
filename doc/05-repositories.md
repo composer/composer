@@ -638,7 +638,9 @@ Repositories with a large number of branches can be slow to load, as the
 `composer.json` of every branch has to be read. You can restrict which
 branches are loaded with the `only-branches` key, which takes a list of branch
 names that may contain `*` wildcards. The default branch is always loaded,
-so an empty list loads only the default branch.
+so an empty list loads only the default branch. Branches the root package
+requires (e.g. `dev-feature-x` in `require`) are loaded as well, even if they
+do not match `only-branches`.
 
 ```json
 {
@@ -652,13 +654,32 @@ so an empty list loads only the default branch.
 }
 ```
 
+The `exclude-branches` key does the opposite and skips the branches matching
+its patterns, which lets you leave out bot-managed or otherwise short-lived
+branches. Both keys can be combined, in which case a branch is loaded only if
+it matches `only-branches` and does not match `exclude-branches`. Branches
+matching `exclude-branches` are skipped even if the root package requires them.
+
+```json
+{
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/acme/foo",
+            "exclude-branches": ["dependabot/*", "renovate/*", "gh-pages"]
+        }
+    ]
+}
+```
+
 Patterns are matched case-sensitively against the branch names as they appear
-in the repository (e.g. `7.4`, not `7.4.x-dev`). Tags are not affected by this
-option.
+in the repository (e.g. `7.4`, not `7.4.x-dev`). Tags are not affected by these
+options.
 
 > **Note:** For Mercurial and Perforce repositories the default branch is not
-> detected, so make sure it is included in `only-branches` (e.g. `default` for
-> Mercurial, `master` for Perforce) or it will be skipped.
+> detected and thus not protected by these options, so make sure it is included
+> in `only-branches` (e.g. `default` for Mercurial, `master` for Perforce) and
+> not matched by `exclude-branches`, or it will be skipped.
 
 #### Bitbucket Driver Configuration
 
@@ -815,6 +836,13 @@ monolithic repository.
     ]
 }
 ```
+
+If the package is installed to the directory the repository points to, for
+example through a
+[custom installer path](faqs/how-do-i-install-a-package-to-a-custom-path-for-my-framework.md),
+it is neither symlinked nor copied, and the console will read
+`Source already present`. Removing the package leaves the directory in place.
+This allows a package to be developed where it is installed.
 
 Leading tildes are expanded to the current user's home folder, and environment
 variables are parsed in both Windows and Linux/Mac notations. For example
@@ -994,11 +1022,11 @@ There are a few tools that can help you create a `composer` repository.
 
 ### Private Packagist
 
-[Private Packagist](https://packagist.com/) is a hosted or self-hosted
+[Private Packagist](https://packagist.com/?utm_source=getcomposer.org&utm_medium=docs&utm_campaign=repositories) is a hosted or self-hosted
 application providing private package hosting as well as mirroring of
 GitHub, Packagist.org and other package repositories.
 
-Check out [Packagist.com](https://packagist.com/) for more information.
+Check out [Packagist.com](https://packagist.com/?utm_source=getcomposer.org&utm_medium=docs&utm_campaign=repositoriesmore) for more information.
 
 ### Satis
 
@@ -1009,8 +1037,7 @@ You give it a `composer.json` containing repositories, typically VCS and
 package repository definitions. It will fetch all the packages that are
 `require`d and dump a `packages.json` that is your `composer` repository.
 
-Check [the satis GitHub repository](https://github.com/composer/satis) and
-the [handling private packages article](articles/handling-private-packages.md) for more
+Check the [Satis documentation](https://composer.github.io/satis/) for more
 information.
 
 ## Disabling Packagist.org
