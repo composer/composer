@@ -100,6 +100,31 @@ class AuditCommandTest extends TestCase
         self::assertEquals('No packages - skipping audit.', trim($appTester->getDisplay(true)));
     }
 
+    public function testSuccessfulResponseCodeWhenOnlyPlatformPackagesAreInstalled(): void
+    {
+        $this->initTempComposer(['require' => ['php' => '*', 'ext-json' => '*']]);
+        $this->createInstalledJson();
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'audit']);
+
+        $appTester->assertCommandIsSuccessful();
+        self::assertEquals('No packages - skipping audit.', trim($appTester->getDisplay(true)));
+    }
+
+    public function testNoDevIgnoresMissingDevRequires(): void
+    {
+        $this->initTempComposer(['require' => ['php' => '*'], 'require-dev' => ['dummy/pkg' => '1.0.0']]);
+        $this->createInstalledJson();
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'audit', '--no-dev' => true]);
+        $appTester->assertCommandIsSuccessful();
+
+        $appTester->run(['command' => 'audit']);
+        self::assertSame(Auditor::STATUS_FAILED, $appTester->getStatusCode());
+    }
+
     public function testSuccessfulResponseCodeWhenRequiresAreProvidedByRootPackage(): void
     {
         $this->initTempComposer([
