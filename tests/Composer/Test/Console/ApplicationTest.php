@@ -415,6 +415,53 @@ class ApplicationTest extends TestCase
     }
 
     /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     * @dataProvider provideScriptClassLoadingCases
+     * @param array<string, mixed> $input
+     */
+    public function testScriptCommandClassLoading(array $input, bool $expectLoaded): void
+    {
+        $dir = $this->initTempComposer([
+            'autoload' => ['psr-4' => ['ScriptClassProbe\\' => 'src/']],
+            'scripts' => [
+                'probe-cmd' => 'ScriptClassProbe\\ProbeCommand',
+            ],
+        ]);
+        mkdir($dir.'/src');
+        file_put_contents($dir.'/src/ProbeCommand.php', '<?php namespace ScriptClassProbe; class ProbeCommand extends \Symfony\Component\Console\Command\Command {}');
+
+        $application = new Application();
+        $application->setAutoExit(false);
+        $application->setCatchExceptions(false);
+        // @phpstan-ignore function.alreadyNarrowedType
+        if (method_exists($application, 'setCatchErrors')) {
+            $application->setCatchErrors(false);
+        }
+
+        $application->doRun(new ArrayInput($input), new BufferedOutput());
+
+        self::assertSame($expectLoaded, class_exists('ScriptClassProbe\ProbeCommand', false));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, bool}>
+     */
+    public static function provideScriptClassLoadingCases(): iterable
+    {
+        foreach ([[], ['command' => 'list'], ['command' => 'help'], ['command' => 'info'], ['command' => 'valid']] as $input) {
+            yield 'no-scripts '.($input['command'] ?? 'bare') => [$input + ['--no-scripts' => true], false];
+        }
+
+        // scripts cannot override exact built-in names or aliases, so they need not be loaded
+        yield 'alias' => [['command' => 'info'], false];
+        yield 'full name' => [['command' => 'show'], false];
+
+        yield 'list' => [['command' => 'list'], true];
+        yield 'abbreviation' => [['command' => 'valid'], true];
+    }
+
+    /**
      * @dataProvider provideTelemetryCommandNames
      */
     public function testGetTelemetryCommandName(SymfonyCommand $command, string $expected): void
