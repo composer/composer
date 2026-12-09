@@ -652,8 +652,12 @@ class PerforceTest extends TestCase
 
     public function testSyncCodeBaseWithoutStream()
     {
-        $expectedCommand = 'p4 -u ' . ProcessExecutor::escape('user') . ' -c ' . ProcessExecutor::escape('composer_perforce_TEST_depot') . ' -p ' . ProcessExecutor::escape('port') . ' sync -f ' . ProcessExecutor::escape('@label');
         $this->processExecutor->expects($this->at(0))
+            ->method('execute')
+            ->with($this->equalTo($this->getFstatCommand('composer_perforce_TEST_depot')))
+            ->will($this->returnValue(0));
+        $expectedCommand = 'p4 -u ' . ProcessExecutor::escape('user') . ' -c ' . ProcessExecutor::escape('composer_perforce_TEST_depot') . ' -p ' . ProcessExecutor::escape('port') . ' sync -f ' . ProcessExecutor::escape('@label');
+        $this->processExecutor->expects($this->at(1))
             ->method('execute')
             ->with($this->equalTo($expectedCommand), $this->equalTo(null))
             ->will($this->returnValue(0));
@@ -664,13 +668,134 @@ class PerforceTest extends TestCase
     public function testSyncCodeBaseWithStream()
     {
         $this->setPerforceToStream();
-        $expectedCommand = 'p4 -u ' . ProcessExecutor::escape('user') . ' -c ' . ProcessExecutor::escape('composer_perforce_TEST_depot_branch') . ' -p ' . ProcessExecutor::escape('port') . ' sync -f ' . ProcessExecutor::escape('@label');
         $this->processExecutor->expects($this->at(0))
+            ->method('execute')
+            ->with($this->equalTo($this->getFstatCommand('composer_perforce_TEST_depot_branch')))
+            ->will($this->returnValue(0));
+        $expectedCommand = 'p4 -u ' . ProcessExecutor::escape('user') . ' -c ' . ProcessExecutor::escape('composer_perforce_TEST_depot_branch') . ' -p ' . ProcessExecutor::escape('port') . ' sync -f ' . ProcessExecutor::escape('@label');
+        $this->processExecutor->expects($this->at(1))
             ->method('execute')
             ->with($this->equalTo($expectedCommand))
             ->will($this->returnValue(0));
 
         $this->perforce->syncCodeBase('label');
+    }
+
+    public function testSyncCodeBaseAllowsSymlinksAndDeletedFilesBelowThem()
+    {
+        $fstat = "... clientFile /path/src/Foo.php\n... headType text\n... headAction add\n\n"
+            . "... clientFile /path/docs/latest\n... headType symlink\n... headAction edit\n\n"
+            . "... clientFile /path/docs/latest/old.md\n... headType text\n... headAction delete\n\n"
+            . "... clientFile /path/docs/latest-notes.md\n... headType text\n... headAction add\n\n";
+
+        $this->processExecutor->expects($this->at(0))
+            ->method('execute')
+            ->with($this->equalTo($this->getFstatCommand('composer_perforce_TEST_depot')))
+            ->will($this->returnCallback(function ($command, &$output) use ($fstat) {
+                $output = $fstat;
+
+                return 0;
+            }));
+        $expectedCommand = 'p4 -u ' . ProcessExecutor::escape('user') . ' -c ' . ProcessExecutor::escape('composer_perforce_TEST_depot') . ' -p ' . ProcessExecutor::escape('port') . ' sync -f ' . ProcessExecutor::escape('@label');
+        $this->processExecutor->expects($this->at(1))
+            ->method('execute')
+            ->with($this->equalTo($expectedCommand))
+            ->will($this->returnValue(0));
+
+        $this->perforce->syncCodeBase('label');
+    }
+
+    public function testSyncCodeBaseAllowsBackslashInFileNamesOutsideWindows()
+    {
+        $this->createNewPerforceWithWindowsFlag(false);
+        $fstat = "... clientFile /path/docs/latest\n... headType symlink\n... headAction add\n\n"
+            . "... clientFile /path/docs/latest\\\\notes.md\n... headType text\n... headAction add\n\n";
+
+        $this->processExecutor->expects($this->at(0))
+            ->method('execute')
+            ->with($this->equalTo($this->getFstatCommand('composer_perforce_TEST_depot')))
+            ->will($this->returnCallback(function ($command, &$output) use ($fstat) {
+                $output = $fstat;
+
+                return 0;
+            }));
+        $this->processExecutor->expects($this->at(1))
+            ->method('execute')
+            ->with($this->stringContains(' sync -f '))
+            ->will($this->returnValue(0));
+
+        $this->perforce->syncCodeBase('label');
+    }
+
+    public function testSyncCodeBaseDoesNotSyncIfFilesCannotBeListed()
+    {
+        $this->processExecutor->expects($this->once())
+            ->method('execute')
+            ->with($this->equalTo($this->getFstatCommand('composer_perforce_TEST_depot')))
+            ->will($this->returnValue(1));
+        $this->processExecutor->expects($this->once())
+            ->method('getErrorOutput')
+            ->will($this->returnValue('Request too large'));
+
+        $this->setExpectedException('RuntimeException', 'Failed to list the files of the Perforce source //depot: Request too large');
+
+        $this->perforce->syncCodeBase('label');
+    }
+
+    /**
+     * @dataProvider provideFilesBelowSymlinks
+     *
+     * @param string $fstat
+     */
+    public function testSyncCodeBaseRejectsFilesBelowSymlinks($fstat)
+    {
+        $this->processExecutor->expects($this->once())
+            ->method('execute')
+            ->with($this->equalTo($this->getFstatCommand('composer_perforce_TEST_depot')))
+            ->will($this->returnCallback(function ($command, &$output) use ($fstat) {
+                $output = $fstat;
+
+                return 0;
+            }));
+
+        $this->setExpectedException('RuntimeException', 'contains the symbolic link');
+
+        $this->perforce->syncCodeBase('label');
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideFilesBelowSymlinks()
+    {
+        return array(
+            'direct child' => array(
+                "... clientFile /path/docs/latest\n... headType symlink\n... headAction add\n\n"
+                . "... clientFile /path/docs/latest/file.md\n... headType text\n... headAction add\n\n",
+            ),
+            'nested, listed before the link, modified type' => array(
+                "... clientFile /path/docs/latest/a/b/file.md\n... headType text\n... headAction edit\n\n"
+                . "... clientFile /path/docs/latest\n... headType symlink+w\n... headAction add\n\n",
+            ),
+            'link and directory differing in case' => array(
+                "... clientFile /path/docs/Latest\n... headType symlink\n... headAction add\n\n"
+                . "... clientFile /path/docs/latest/file.md\n... headType text\n... headAction add\n\n",
+            ),
+            'windows paths and line endings' => array(
+                "... clientFile C:\\path\\docs\\latest\r\n... headType symlink\r\n... headAction add\r\n\r\n"
+                . "... clientFile C:\\path\\docs\\latest\\file.md\r\n... headType text\r\n... headAction add\r\n\r\n",
+            ),
+        );
+    }
+
+    /**
+     * @param string $client
+     *
+     * @return string
+     */
+    private function getFstatCommand($client)
+    {
+        return 'p4 -u ' . ProcessExecutor::escape('user') . ' -c ' . ProcessExecutor::escape($client) . ' -p ' . ProcessExecutor::escape('port') . ' fstat -T clientFile,headType,headAction ' . ProcessExecutor::escape('//' . $client . '/...@label');
     }
 
     public function testCheckServerExists()

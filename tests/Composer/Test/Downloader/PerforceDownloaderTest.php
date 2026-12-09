@@ -151,6 +151,19 @@ class PerforceDownloaderTest extends TestCase
         $this->downloader->doInstall($this->package, $this->testPath, 'url');
     }
 
+    public function testDoInstallCleansUpClientIfSyncFails()
+    {
+        $this->package->expects($this->once())->method('getSourceReference')->will($this->returnValue('SOURCE_REF@123'));
+        $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
+        $perforce->expects($this->once())->method('syncCodeBase')->will($this->throwException(new \RuntimeException('sync failed')));
+        $perforce->expects($this->once())->method('cleanupClientSpec');
+        $this->downloader->setPerforce($perforce);
+
+        $this->setExpectedException('RuntimeException', 'sync failed');
+
+        $this->downloader->doInstall($this->package, $this->testPath, 'url');
+    }
+
     /**
      * @depends testInitPerforceInstantiatesANewPerforceObject
      * @depends testInitPerforceDoesNothingIfPerforceAlreadySet

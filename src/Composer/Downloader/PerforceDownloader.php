@@ -47,8 +47,15 @@ class PerforceDownloader extends VcsDownloader
         $this->perforce->p4Login();
         $this->perforce->writeP4ClientSpec();
         $this->perforce->connectClient();
-        $this->perforce->syncCodeBase($label);
+        $exception = null;
+        try {
+            $this->perforce->syncCodeBase($label);
+        } catch (\Exception $exception) {
+        }
         $this->perforce->cleanupClientSpec();
+        if (null !== $exception) {
+            throw $exception;
+        }
 
         return \React\Promise\resolve();
     }
