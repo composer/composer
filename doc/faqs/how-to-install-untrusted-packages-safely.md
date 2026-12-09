@@ -37,6 +37,9 @@ to install untrusted dependencies you should sandbox them completely in a contai
 
 Also note that the `exec` command will always run third party code as the user which runs `composer`.
 
+See the [security model](../articles/security.md) article for the full description of what Composer
+trusts and what it protects against.
+
 See the [COMPOSER_ALLOW_SUPERUSER](../03-cli.md#composer_allow_superuser) environment variable for
 more info on how to disable the warnings.
 
