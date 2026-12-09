@@ -79,7 +79,7 @@ abstract class VcsDriver implements VcsDriverInterface
      */
     protected function shouldCache(string $identifier): bool
     {
-        return $this->cache && Preg::isMatch('{^[a-f0-9]{40}$}iD', $identifier);
+        return $this->cache && Preg::isMatch('{^[a-f0-9]{40}(?:[a-f0-9]{24})?$}iD', $identifier);
     }
 
     /**

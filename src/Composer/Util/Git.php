@@ -421,7 +421,7 @@ class Git
     public function fetchRefOrSyncMirror(string $url, string $dir, string $ref, ?string $prettyVersion = null): bool
     {
         if ($this->checkRefIsInMirror($dir, $ref)) {
-            if (Preg::isMatch('{^[a-f0-9]{40}$}', $ref) && $prettyVersion !== null) {
+            if (Preg::isMatch('{^[a-f0-9]{40}(?:[a-f0-9]{24})?$}', $ref) && $prettyVersion !== null) {
                 $branch = Preg::replace('{(?:^dev-|(?:\.x)?-dev$)}i', '', $prettyVersion);
                 $branches = null;
                 $tags = null;
@@ -531,7 +531,7 @@ class Git
         }
 
         // Filter out "commit <hash>" lines for older git versions
-        return Preg::replace('{^commit [a-f0-9]{40}\n?}m', '', $output);
+        return Preg::replace('{^commit [a-f0-9]{40}(?:[a-f0-9]{24})?\n?}m', '', $output);
     }
 
     private function checkRefIsInMirror(string $dir, string $ref): bool

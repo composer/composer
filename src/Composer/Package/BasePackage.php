@@ -237,8 +237,8 @@ abstract class BasePackage implements PackageInterface
             return $this->getPrettyVersion();
         }
 
-        // if source reference is a sha1 hash -- truncate
-        if ($truncate && \strlen($reference) === 40 && $this->getSourceType() !== 'svn') {
+        // if source reference is a sha1 or sha256 hash -- truncate
+        if ($truncate && \in_array(\strlen($reference), [40, 64], true) && $this->getSourceType() !== 'svn') {
             return $this->getPrettyVersion() . ' ' . substr($reference, 0, 7);
         }
 
