@@ -167,24 +167,21 @@ class PluginInstallerTest extends TestCase
         );
     }
 
-    public function testPluginFailingToLoadIsSkippedWithWarning(): void
+    public function testPluginFailingToLoadNamesThePlugin(): void
     {
-        // plugin-v10's file fails with an engine-level \Error while being
-        // loaded, the same category of failure as a parse error in plugin
-        // code written for a newer PHP: the plugin must be skipped with a
-        // warning instead of taking Composer down entirely
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
             ->will($this->returnValue([]));
 
-        $this->pm->registerPackage($this->packages[9]);
-
-        self::assertCount(0, $this->pm->getPlugins());
-        self::assertStringContainsString(
-            'The "plugin-v10" plugin was skipped because it failed to load:',
-            $this->io->getOutput()
-        );
+        try {
+            $this->pm->registerPackage($this->packages[9]);
+            self::fail('Expected the plugin load failure to abort');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('The "plugin-v10" plugin failed to load: ', $e->getMessage());
+            self::assertStringContainsString('"--no-plugins"', $e->getMessage());
+            self::assertInstanceOf(\Error::class, $e->getPrevious());
+        }
     }
 
     public function testInstallPluginWithRootPackageHavingFilesAutoload(): void

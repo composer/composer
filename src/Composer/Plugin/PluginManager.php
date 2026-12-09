@@ -327,15 +327,8 @@ class PluginManager
                 }
             }
         } catch (\Error $e) {
-            // engine-level failures while loading plugin code (parse errors, missing parent
-            // classes or interfaces, typed property errors, e.g. when the plugin requires a
-            // newer PHP than the one running) should not take Composer down entirely, so
-            // skip the plugin with a warning, consistent with the plugin API version
-            // mismatch handling above; exceptions thrown by the plugin itself or Composer's
-            // own validation errors remain fatal
-            $this->io->writeError('<warning>The "' . $package->getName() . '" plugin '.($isGlobalPlugin || $this->runningInGlobalDir ? '(installed globally) ' : '').'was skipped because it failed to load: '.$e->getMessage().' You may need to run composer update with the "--no-plugins" option if other plugins interfere.</warning>');
-
-            return;
+            // name the culprit as a raw ParseError/TypeError does not say a plugin is involved
+            throw new \RuntimeException('The "'.$package->getName().'" plugin '.($isGlobalPlugin || $this->runningInGlobalDir ? '(installed globally) ' : '').'failed to load: '.$e->getMessage().' in '.$e->getFile().':'.$e->getLine().PHP_EOL.'You can run Composer with the "--no-plugins" option to bypass it, for example to update or remove it.', 0, $e);
         }
 
         // retry the packages missing so far (for any plugin) as the plugin may have registered the installer which knows where they are
