@@ -583,7 +583,8 @@ class Installer
         $this->io->writeError("Analyzed ".count($pool)." packages to resolve dependencies", true, IOInterface::VERBOSE);
         $this->io->writeError("Analyzed ".$ruleSetSize." rules to resolve dependencies", true, IOInterface::VERBOSE);
 
-        $pool = null;
+        // the policy caches results per pool object id, which may get recycled, so drop it with the pool
+        $pool = $policy = null;
 
         if (!$this->lockTransaction->getOperations()) {
             $this->io->writeError('Nothing to modify in lock file');
@@ -593,7 +594,7 @@ class Installer
             }
         }
 
-        $exitCode = $this->extractDevPackages($this->lockTransaction, $platformRepo, $aliases, $policy, $lockedRepository);
+        $exitCode = $this->extractDevPackages($this->lockTransaction, $platformRepo, $aliases, $this->createPolicy(true, $request), $lockedRepository);
         if ($exitCode !== 0) {
             return $exitCode;
         }
