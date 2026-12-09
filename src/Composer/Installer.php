@@ -739,6 +739,7 @@ class Installer
 
         $request = $this->createRequest($this->fixedRootPackage, $platformRepo);
         $this->requirePackagesForUpdate($request, $lockedRepository, false);
+        $request->allowProvidersNotRequiredByName();
 
         $pool = $repositorySet->createPoolWithAllPackages();
 

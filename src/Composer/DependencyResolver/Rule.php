@@ -38,6 +38,7 @@ abstract class Rule
     public const RULE_PACKAGE_ALIAS = 13; // BasePackage
     public const RULE_PACKAGE_INVERSE_ALIAS = 14; // BasePackage
     public const RULE_LOCKED_FILTER_LIST_REMOVED = 15; // array{package: BasePackage}
+    public const RULE_PACKAGE_PROVIDER_NOT_REQUIRED = 16; // BasePackage
 
     // bitfield defs
     private const BITFIELD_TYPE = 0;
@@ -270,6 +271,20 @@ abstract class Rule
             case self::RULE_LOCKED_FILTER_LIST_REMOVED:
                 $package = $this->deduplicateDefaultBranchAlias($this->getReasonData()['package']);
                 return $package->getPrettyName().' '.$package->getPrettyVersion().' was removed by a dependency policy (e.g. malware) and cannot be installed.';
+
+            case self::RULE_PACKAGE_PROVIDER_NOT_REQUIRED:
+                $package = $this->deduplicateDefaultBranchAlias($pool->literalToPackage($literals[0]));
+                $text = $package->getPrettyString().' can only be installed if something requires it by name, providing or replacing a required package is not enough';
+                if (\count($literals) > 1) {
+                    $requirers = [];
+                    foreach (array_slice($literals, 1) as $literal) {
+                        $requirers[] = $pool->literalToPackage($literal);
+                    }
+
+                    return $text.' -> required by '.$this->formatPackagesUnique($pool, $requirers, $isVerbose).'.';
+                }
+
+                return $text.', and nothing does.';
 
             case self::RULE_PACKAGE_CONFLICT:
                 $package1 = $this->deduplicateDefaultBranchAlias($pool->literalToPackage($literals[0]));
