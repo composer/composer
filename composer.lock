@@ -8,16 +8,16 @@
     "packages": [
         {
             "name": "composer/ca-bundle",
-            "version": "1.4.16",
+            "version": "1.4.17",
             "source": {
                 "type": "git",
                 "url": "https://github.com/composer/ca-bundle.git",
-                "reference": "b51ae45d50330c67de665b252275c4021fe2d7ef"
+                "reference": "70d8903db633a49eceba72c8bf4b2f777651f75e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/composer/ca-bundle/zipball/b51ae45d50330c67de665b252275c4021fe2d7ef",
-                "reference": "b51ae45d50330c67de665b252275c4021fe2d7ef",
+                "url": "https://api.github.com/repos/composer/ca-bundle/zipball/70d8903db633a49eceba72c8bf4b2f777651f75e",
+                "reference": "70d8903db633a49eceba72c8bf4b2f777651f75e",
                 "shasum": ""
             },
             "require": {
@@ -64,7 +64,7 @@
             "support": {
                 "irc": "irc://irc.freenode.org/composer",
                 "issues": "https://github.com/composer/ca-bundle/issues",
-                "source": "https://github.com/composer/ca-bundle/tree/1.4.16"
+                "source": "https://github.com/composer/ca-bundle/tree/1.4.17"
             },
             "funding": [
                 {
@@ -76,7 +76,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-10-20T20:14:07+00:00"
+            "time": "2026-12-09T15:07:28+00:00"
         },
         {
             "name": "composer/metadata-minifier",
