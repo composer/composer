@@ -531,7 +531,7 @@ class Git
         }
 
         // Filter out "commit <hash>" lines for older git versions
-        return Preg::replace('{^commit [a-f0-9]{40}(?:[a-f0-9]{24})?\n?}m', '', $output);
+        return Preg::replace('{^commit [a-f0-9]{40}(?:[a-f0-9]{24})?$\n?}m', '', $output);
     }
 
     private function checkRefIsInMirror(string $dir, string $ref): bool

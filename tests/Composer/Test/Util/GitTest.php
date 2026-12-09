@@ -516,4 +516,24 @@ class GitTest extends TestCase
                 ['github-protocols', 0, ['https']],
             ]);
     }
+
+    public function testParseRevListOutputStripsSha1AndSha256CommitHeadersOnOldGit(): void
+    {
+        $version = new \ReflectionProperty(Git::class, 'version');
+        if (\PHP_VERSION_ID < 80100) {
+            $version->setAccessible(true);
+        }
+        $previous = $version->getValue();
+        $version->setValue(null, '2.30.0');
+
+        try {
+            $output = 'commit '.str_repeat('a', 40)."\n1700000000\n"
+                .'commit '.str_repeat('b', 64)."\n1700000001\n"
+                .'commit '.str_repeat('c', 50)."\n";
+
+            self::assertSame("1700000000\n1700000001\ncommit ".str_repeat('c', 50)."\n", Git::parseRevListOutput($output, $this->process));
+        } finally {
+            $version->setValue(null, $previous);
+        }
+    }
 }
