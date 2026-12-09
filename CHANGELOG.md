@@ -1,3 +1,45 @@
+### [2.11.4] 2026-12-09
+
+  * Security: Fixed project code being loaded when running Composer in an untrusted project directory with `--no-plugins` and `--no-scripts`, as the project autoloader was loaded to register composer.json scripts as commands (GHSA-9hpw-685q-356f)
+  * Security: Fixed Perforce sources containing files below a symlink being able to write outside of the package directory, such sources are now refused (#13366)
+  * Security: Fixed archives that unwrap to a symlinked directory being able to move files into the package directory, local paths from remote composer repositories being locked, and bin files of symlinked packages being chmod-ed (#13345)
+  * Security: Fixed `archive` following symlinks pointing outside of the archived directory when its path is a prefix of the target's, or into VCS directories such as `.git` (#13369)
+  * Security: Fixed git running a `core.fsmonitor` command or lazily fetching from a promisor remote configured in a package's or project's git config (#13334, #13336)
+  * Security: Fixed hg being run with the configuration of a repository found in the project dir when guessing the root version, the branch is now read from `.hg/branch` (#13335)
+  * Security: Fixed source references and branch names starting with a dash reaching VCS commands in some code paths (#13317)
+  * Security: Fixed control characters and console markup in tables, progress messages and the output of `depends`, `prohibits`, `check-platform-reqs` and `run-script --list` not being sanitized (#13315)
+  * Security: Fixed `browse` opening non-http(s) URLs taken from package metadata (#13340)
+  * Security: Fixed auth configured for a `host:port` not being applied after a redirect, and auth for a bare host being sent to any port of it, when curl is not available (#13294)
+  * Security: Fixed a project's `vendor/composer/installed.php` being read by `InstalledVersions` without validation when a plugin queried it (#13328)
+  * Improved `self-update` download size by fetching the brotli-compressed phar when curl supports it (#13314)
+  * Improved GitHub downloads by retrying without the token when GitHub refuses it (#13330)
+  * Improved error when a plugin fails to load, e.g. due to a parse error on an older PHP version, the plugin is now named and `--no-plugins` suggested (#13361)
+  * Improved `update` warning when a package argument uses `name@version`, it now hints at the `name:version` syntax (#13351)
+  * Fixed a `TypeError` with installer plugins such as roundcube/plugin-installer, a regression in 2.11.3 (#13371)
+  * Fixed `prefer-stable` being ignored and a dev version picked in some cases, a regression in 2.11.0 (#13358)
+  * Fixed partial updates failing with "but these were not loaded, likely because it conflicts with another require", or keeping older versions, when restricted by locked packages that may get removed (#13354)
+  * Fixed rare wrong package selections caused by stale or colliding dependency resolution caches (#13360, #13362)
+  * Fixed `audit` and the security blocking ignoring `ignore-severity` settings for advisories that were not fully loaded (#13304)
+  * Fixed `audit` failing outright on transient network errors on the advisories API, the request is now retried (#13359)
+  * Fixed `audit` reporting a missing install because of platform requirements or requirements provided by the root package (#13275)
+  * Fixed `update --lock` changing the locked reference of dist-only packages to whatever the repository serves now (#13186)
+  * Fixed `bump` rewriting `^0.0` and `0.0.*` constraints to one only allowing the installed version (#13302)
+  * Fixed `composer.lock` keeping its old modification time after a content-hash update, so rsync and Git for Windows missed the change, an up to date vendor dir is now touched too (#13306)
+  * Fixed `reinstall` not firing the `pre-autoload-dump` and `post-autoload-dump` events (#13279)
+  * Fixed `show --path` crashing for locked packages which are not installed, and the root package's path being empty (#13307)
+  * Fixed `archive` ignoring `export-ignore` on lines with multiple attributes or macros, and nested rules re-including paths of an export-ignored directory (#13309)
+  * Fixed `archive` leaving downloaded sources in the temp dir when the archive already exists or archiving fails (#13311)
+  * Fixed `--repository` crashing when given a `file://` URL to a packages.json (#13310)
+  * Fixed VCS repositories with `only-branches` not loading branches the root package requires (#13285)
+  * Fixed hg clone failing when the install path is relative, e.g. from installer-paths (#13356)
+  * Fixed ssh git URLs with an IPv6 host or a colon in the path being rejected (#13348)
+  * Fixed tar archives with a top-level directory alongside top-level files being unwrapped into that directory, matching zip handling (#13233)
+  * Fixed moving from a dev branch such as `dev-main` to a tagged version being reported as an upgrade (#13303)
+  * Fixed absolute paths in `autoload_static.php` for projects at a Windows drive root or autoload paths equal to the vendor dir (#13286)
+  * Fixed garbage collection staying disabled after `Installer::run()` fails, for processes using Composer as a library (#13296)
+  * Fixed a `PcreException` on very long invalid package names in `init` and platform package names (#13227, #13355)
+  * Fixed `only`/`exclude` repository filters being ignored by `FilterRepository::hasPackage()` (#13301)
+
 ### [2.11.3] 2026-11-24
 
   * Security: Fixed arbitrary code execution when running Composer in a directory whose `composer.json` and vendor directory were prepared by an attacker, a bypass of the CVE-2024-24821 fix (GHSA-374h-4mh9-7rpm)
@@ -2322,6 +2364,7 @@
 
   * Initial release
 
+[2.11.4]: https://github.com/composer/composer/compare/2.11.3...2.11.4
 [2.11.3]: https://github.com/composer/composer/compare/2.11.2...2.11.3
 [2.11.2]: https://github.com/composer/composer/compare/2.11.1...2.11.2
 [2.11.1]: https://github.com/composer/composer/compare/2.11.0...2.11.1
