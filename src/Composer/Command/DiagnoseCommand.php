@@ -260,7 +260,7 @@ EOT
         $methods = $extractor->getAvailableMethods();
         $reasons = $extractor->getUnavailableReasons();
         if ($methods === []) {
-            return '<warning>no extraction method available ('.implode(', ', $reasons).')</warning>';
+            return '<warning>no extraction method available ('.OutputFormatter::escape(implode(', ', $reasons)).')</warning>';
         }
 
         $labels = [
