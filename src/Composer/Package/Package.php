@@ -714,17 +714,33 @@ class Package extends BasePackage
     {
         $this->setSourceReference($reference);
 
-        // only bitbucket, codeberg, github and gitlab have auto generated dist URLs that easily allow replacing the reference in the dist URL
-        // TODO generalize this a bit for self-managed/on-prem versions? Some kind of replace token in dist urls which allow this?
-        if (
-            $this->getDistUrl() !== null
-            && Preg::isMatch('{^https?://(?:(?:www\.)?bitbucket\.org|(api\.)?github\.com|(?:www\.)?gitlab\.com|codeberg\.org)/}i', $this->getDistUrl())
-        ) {
+        $distUrl = $this->getDistUrl() !== null ? self::replaceDistUrlReference($this->getDistUrl(), $reference) : null;
+        if ($distUrl !== null) {
             $this->setDistReference($reference);
-            $this->setDistUrl(Preg::replace('{(?<=/|sha=)[a-f0-9]{40}(?=/|(?:\.zip)?(?:$|\?))}i', $reference, $this->getDistUrl()));
+            $this->setDistUrl($distUrl);
         } elseif ($this->getDistReference()) { // update the dist reference if there was one, but if none was provided ignore it
             $this->setDistReference($reference);
         }
+    }
+
+    /**
+     * Replaces the commit hash in a dist URL by the given reference
+     *
+     * @internal
+     * @param-out int $count number of replacements done
+     * @return string|null null if the URL is not in a format which allows replacing the reference
+     */
+    public static function replaceDistUrlReference(string $distUrl, string $reference, ?int &$count = null): ?string
+    {
+        $count = 0;
+
+        // only bitbucket, codeberg, github and gitlab have auto generated dist URLs that easily allow replacing the reference in the dist URL
+        // TODO generalize this a bit for self-managed/on-prem versions? Some kind of replace token in dist urls which allow this?
+        if (!Preg::isMatch('{^https?://(?:(?:www\.)?bitbucket\.org|(api\.)?github\.com|(?:www\.)?gitlab\.com|codeberg\.org)/}i', $distUrl)) {
+            return null;
+        }
+
+        return Preg::replace('{(?<=/|sha=)[a-f0-9]{40}(?=/|(?:\.zip)?(?:$|\?))}i', $reference, $distUrl, -1, $count);
     }
 
     /**
