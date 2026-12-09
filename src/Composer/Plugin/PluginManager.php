@@ -642,12 +642,7 @@ class PluginManager
         assert(null !== $composer);
         $repo = $composer->getRepositoryManager()->getLocalRepository();
 
-        try {
-            return $composer->getInstallationManager()->isPackageInstalled($repo, $package);
-        } catch (\Throwable $e) {
-            // an installer registered by a plugin may not be usable yet at this stage
-            return false;
-        }
+        return $composer->getInstallationManager()->isPackageInstalled($repo, $package);
     }
 
     /**
