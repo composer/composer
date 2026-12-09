@@ -262,14 +262,14 @@ class PluginManager
             }
 
             $isGlobalPackage = $globalRepo && $globalRepo->hasPackage($autoloadPackage);
-            $installPath = $this->getInstallPath($autoloadPackage, $isGlobalPackage);
-            if ($installPath === null) {
+            // the installer deciding where a dependency lives may not be registered yet (it can even be
+            // provided by the plugin being loaded here), so skip what it does not see as installed
+            if ($autoloadPackage !== $package && !$this->isPackageInstalled($autoloadPackage, $isGlobalPackage)) {
+                $this->missingAutoloadPackages[$autoloadPackage->getName()] = [$autoloadPackage, $isGlobalPackage];
                 continue;
             }
-            // the installer deciding where a dependency lives may not be registered yet (it can even be
-            // provided by the plugin being loaded here), so skip what is not present at the expected path
-            if ($autoloadPackage !== $package && !is_dir($installPath)) {
-                $this->missingAutoloadPackages[$autoloadPackage->getName()] = [$autoloadPackage, $isGlobalPackage];
+            $installPath = $this->getInstallPath($autoloadPackage, $isGlobalPackage);
+            if ($installPath === null) {
                 continue;
             }
             // call shouldAutoloadPackage first here to ensure the plugin package gets marked in the autoloadedPackages array
@@ -334,9 +334,12 @@ class PluginManager
         // retry the packages missing so far (for any plugin) as the plugin may have registered the installer which knows where they are
         $autoloads = [];
         foreach ($this->missingAutoloadPackages as $name => [$missingPackage, $isGlobalPackage]) {
+            if (!$this->isPackageInstalled($missingPackage, $isGlobalPackage)) {
+                continue;
+            }
+            unset($this->missingAutoloadPackages[$name]);
             $installPath = $this->getInstallPath($missingPackage, $isGlobalPackage);
-            if ($installPath !== null && is_dir($installPath)) {
-                unset($this->missingAutoloadPackages[$name]);
+            if ($installPath !== null) {
                 if ($this->shouldAutoloadPackage($missingPackage, $installPath)) {
                     $autoloads[] = [$missingPackage, $installPath];
                 }
@@ -628,6 +631,18 @@ class PluginManager
         }
 
         return $collected;
+    }
+
+    /**
+     * Checked before getInstallPath as some installers only know install paths once isInstalled was called
+     */
+    private function isPackageInstalled(PackageInterface $package, bool $global): bool
+    {
+        $composer = $global ? $this->globalComposer : $this->composer;
+        assert(null !== $composer);
+        $repo = $composer->getRepositoryManager()->getLocalRepository();
+
+        return $composer->getInstallationManager()->isPackageInstalled($repo, $package);
     }
 
     /**

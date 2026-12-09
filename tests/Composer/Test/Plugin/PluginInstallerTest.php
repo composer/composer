@@ -111,6 +111,11 @@ class PluginInstallerTest extends TestCase
             ->will($this->returnCallback(static function ($package): string {
                 return __DIR__.'/Fixtures/'.$package->getPrettyName();
             }));
+        $im->expects($this->any())
+            ->method('isPackageInstalled')
+            ->will($this->returnCallback(static function ($repo, $package): bool {
+                return is_dir(__DIR__.'/Fixtures/'.$package->getPrettyName());
+            }));
 
         $this->io = new BufferIO();
 
@@ -240,14 +245,34 @@ class PluginInstallerTest extends TestCase
         mkdir($realPath.'/src', 0777, true);
         file_put_contents($realPath.'/src/Foo.php', '<?php class PluginDependencyInstalledElsewhere {}');
 
-        // the real path is only returned on the second lookup, as if the plugin registered an installer for it
+        // the first check is answered by the default installer, later ones as if the plugin registered an
+        // installer for it which, like some real ones, only knows the install path once isInstalled was called
         $calls = 0;
+        $initialized = false;
         $im = $this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock();
         $im->expects($this->any())
-            ->method('getInstallPath')
-            ->will($this->returnCallback(static function ($package) use (&$calls, $realPath): string {
+            ->method('isPackageInstalled')
+            ->will($this->returnCallback(static function ($repo, $package) use (&$calls, &$initialized): bool {
                 if ($package->getName() === 'dummy/installed-elsewhere') {
-                    return $calls++ === 0 ? __DIR__.'/Fixtures/dummy/installed-elsewhere' : $realPath;
+                    if ($calls++ === 0) {
+                        return false;
+                    }
+                    $initialized = true;
+
+                    return true;
+                }
+
+                return is_dir(__DIR__.'/Fixtures/'.$package->getPrettyName());
+            }));
+        $im->expects($this->any())
+            ->method('getInstallPath')
+            ->will($this->returnCallback(static function ($package) use (&$initialized, $realPath): string {
+                if ($package->getName() === 'dummy/installed-elsewhere') {
+                    if (!$initialized) {
+                        throw new \TypeError('Install path requested before isInstalled was called');
+                    }
+
+                    return $realPath;
                 }
 
                 return __DIR__.'/Fixtures/'.$package->getPrettyName();
