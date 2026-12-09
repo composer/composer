@@ -1,3 +1,18 @@
+### [2.2.34] 2026-12-09
+
+  * Security: Fixed Perforce sources containing files below a symlink being able to write outside of the package directory, such sources are now refused (#13367)
+  * Security: Fixed bin files of symlinked (path repository) packages being made executable, archives unpacking to a symlinked directory being accepted, and packages from remote composer repositories using local paths being lockable (#13346)
+  * Security: Fixed git, hg, svn, fossil and perforce source references and branch names starting with a dash being passed to VCS commands, where they could be parsed as options (#13318)
+  * Security: Fixed `browse` handing non-http(s) URLs from package metadata to the system to open (#13344)
+  * Security: Fixed hg being run with the configuration of the project's repository when guessing the root version, the branch is now read from `.hg/branch` (#13333)
+  * Security: Fixed a git `core.fsmonitor` command configured in a project or package repository being executed by git commands Composer runs (#13332)
+  * Security: Fixed git lazily fetching from promisor remotes of partial clones when guessing the root or path repository version (#13337)
+  * Security: Fixed plugin class loaders making `InstalledVersions` include an unvalidated `vendor/composer/installed.php` (#13329)
+  * Security: Fixed control characters in output and markup in package names, versions, constraints and script descriptions being rendered by `depends`, `prohibits`, `check-platform-reqs`, `run-script --list` and tables, an invalid style tag could also make these commands fail (#13316)
+  * Security: Fixed auth configured for a bare host being sent to any port of that host after a redirect with the stream transport, and auth configured for `host:port` not being applied (#13295)
+  * Fixed `installed.php` files written by older Composer versions being rejected as invalid, making `InstalledVersions` report no installed packages (#13329)
+  * Fixed hg clones failing when the install path is relative, e.g. via `installer-paths` (#13280)
+
 ### [2.2.33] 2026-11-24
 
   * Security: Fixed code execution when running Composer in an untrusted project with a crafted vendor directory, bypassing the fix for CVE-2024-24821 (GHSA-374h-4mh9-7rpm)
@@ -1586,6 +1601,7 @@
 
   * Initial release
 
+[2.2.34]: https://github.com/composer/composer/compare/2.2.33...2.2.34
 [2.2.33]: https://github.com/composer/composer/compare/2.2.32...2.2.33
 [2.2.32]: https://github.com/composer/composer/compare/2.2.31...2.2.32
 [2.2.31]: https://github.com/composer/composer/compare/2.2.30...2.2.31
