@@ -77,7 +77,7 @@ class PluginInstallerTest extends TestCase
         $loader = new JsonLoader(new ArrayLoader());
         $this->packages = [];
         $this->directory = self::getUniqueTmpDirectory();
-        for ($i = 1; $i <= 8; $i++) {
+        for ($i = 1; $i <= 10; $i++) {
             $filename = '/Fixtures/plugin-v'.$i.'/composer.json';
             mkdir(dirname($this->directory . $filename), 0777, true);
             $this->packages[] = $loader->load(__DIR__ . $filename);
@@ -165,6 +165,23 @@ class PluginInstallerTest extends TestCase
             'activate v1'.PHP_EOL,
             $this->io->getOutput()
         );
+    }
+
+    public function testPluginFailingToLoadNamesThePlugin(): void
+    {
+        $this->repository
+            ->expects($this->any())
+            ->method('getPackages')
+            ->will($this->returnValue([]));
+
+        try {
+            $this->pm->registerPackage($this->packages[9]);
+            self::fail('Expected the plugin load failure to abort');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('The "plugin-v10" plugin failed to load: ', $e->getMessage());
+            self::assertStringContainsString('"--no-plugins"', $e->getMessage());
+            self::assertInstanceOf(\Error::class, $e->getPrevious());
+        }
     }
 
     public function testInstallPluginWithRootPackageHavingFilesAutoload(): void

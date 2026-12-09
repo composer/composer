@@ -282,48 +282,53 @@ class PluginManager
             throw new \LogicException('At least the plugin package should always be autoloaded for the code below to work');
         }
 
-        $classLoader = $this->registerAutoloads($autoloads, $rootPackage);
+        try {
+            $classLoader = $this->registerAutoloads($autoloads, $rootPackage);
 
-        foreach ($classes as $class) {
-            if (class_exists($class, false)) {
-                $class = trim($class, '\\');
-                $path = $classLoader->findFile($class);
-                $code = file_get_contents($path);
-                $separatorPos = strrpos($class, '\\');
-                $className = $class;
-                if ($separatorPos) {
-                    $className = substr($class, $separatorPos + 1);
+            foreach ($classes as $class) {
+                if (class_exists($class, false)) {
+                    $class = trim($class, '\\');
+                    $path = $classLoader->findFile($class);
+                    $code = file_get_contents($path);
+                    $separatorPos = strrpos($class, '\\');
+                    $className = $class;
+                    if ($separatorPos) {
+                        $className = substr($class, $separatorPos + 1);
+                    }
+                    $code = Preg::replace('{^((?:(?:final|readonly)\s+)*(?:\s*))class\s+('.preg_quote($className).')}mi', '$1class $2_composer_tmp'.self::$classCounter, $code, 1);
+                    $code = strtr($code, [
+                        '__FILE__' => var_export($path, true),
+                        '__DIR__' => var_export(dirname($path), true),
+                        '__CLASS__' => var_export($class, true),
+                    ]);
+                    $code = Preg::replace('/^\s*<\?(php)?/i', '', $code, 1);
+                    eval($code);
+                    $class .= '_composer_tmp'.self::$classCounter;
+                    self::$classCounter++;
                 }
-                $code = Preg::replace('{^((?:(?:final|readonly)\s+)*(?:\s*))class\s+('.preg_quote($className).')}mi', '$1class $2_composer_tmp'.self::$classCounter, $code, 1);
-                $code = strtr($code, [
-                    '__FILE__' => var_export($path, true),
-                    '__DIR__' => var_export(dirname($path), true),
-                    '__CLASS__' => var_export($class, true),
-                ]);
-                $code = Preg::replace('/^\s*<\?(php)?/i', '', $code, 1);
-                eval($code);
-                $class .= '_composer_tmp'.self::$classCounter;
-                self::$classCounter++;
-            }
 
-            if ($oldInstallerPlugin) {
-                if (!is_a($class, 'Composer\Installer\InstallerInterface', true)) {
-                    throw new \RuntimeException('Could not activate plugin "'.$package->getName().'" as "'.$class.'" does not implement Composer\Installer\InstallerInterface');
+                if ($oldInstallerPlugin) {
+                    if (!is_a($class, 'Composer\Installer\InstallerInterface', true)) {
+                        throw new \RuntimeException('Could not activate plugin "'.$package->getName().'" as "'.$class.'" does not implement Composer\Installer\InstallerInterface');
+                    }
+                    $this->io->writeError('<warning>Loading "'.$package->getName() . '" '.($isGlobalPlugin || $this->runningInGlobalDir ? '(installed globally) ' : '').'which is a legacy composer-installer built for Composer 1.x, it is likely to cause issues as you are running Composer 2.x.</warning>');
+                    $installer = new $class($this->io, $this->composer);
+                    $this->composer->getInstallationManager()->addInstaller($installer);
+                    $this->registeredPlugins[$package->getName()][] = $installer;
+                } elseif (class_exists($class)) {
+                    if (!is_a($class, 'Composer\Plugin\PluginInterface', true)) {
+                        throw new \RuntimeException('Could not activate plugin "'.$package->getName().'" as "'.$class.'" does not implement Composer\Plugin\PluginInterface');
+                    }
+                    $plugin = new $class();
+                    $this->addPlugin($plugin, $isGlobalPlugin, $package);
+                    $this->registeredPlugins[$package->getName()][] = $plugin;
+                } elseif ($failOnMissingClasses) {
+                    throw new \UnexpectedValueException('Plugin '.$package->getName().' could not be initialized, class not found: '.$class);
                 }
-                $this->io->writeError('<warning>Loading "'.$package->getName() . '" '.($isGlobalPlugin || $this->runningInGlobalDir ? '(installed globally) ' : '').'which is a legacy composer-installer built for Composer 1.x, it is likely to cause issues as you are running Composer 2.x.</warning>');
-                $installer = new $class($this->io, $this->composer);
-                $this->composer->getInstallationManager()->addInstaller($installer);
-                $this->registeredPlugins[$package->getName()][] = $installer;
-            } elseif (class_exists($class)) {
-                if (!is_a($class, 'Composer\Plugin\PluginInterface', true)) {
-                    throw new \RuntimeException('Could not activate plugin "'.$package->getName().'" as "'.$class.'" does not implement Composer\Plugin\PluginInterface');
-                }
-                $plugin = new $class();
-                $this->addPlugin($plugin, $isGlobalPlugin, $package);
-                $this->registeredPlugins[$package->getName()][] = $plugin;
-            } elseif ($failOnMissingClasses) {
-                throw new \UnexpectedValueException('Plugin '.$package->getName().' could not be initialized, class not found: '.$class);
             }
+        } catch (\Error $e) {
+            // name the culprit as a raw ParseError/TypeError does not say a plugin is involved
+            throw new \RuntimeException('The "'.$package->getName().'" plugin '.($isGlobalPlugin || $this->runningInGlobalDir ? '(installed globally) ' : '').'failed to load: '.$e->getMessage().' in '.$e->getFile().':'.$e->getLine().PHP_EOL.'You can run Composer with the "--no-plugins" option to bypass it, for example to update or remove it.', 0, $e);
         }
 
         // retry the packages missing so far (for any plugin) as the plugin may have registered the installer which knows where they are
