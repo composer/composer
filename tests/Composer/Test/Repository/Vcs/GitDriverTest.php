@@ -269,6 +269,31 @@ GIT;
         ], $branches);
     }
 
+    public function testGetTagsSupportsSha1AndSha256Hashes(): void
+    {
+        $process = $this->getProcessExecutorMock();
+        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+
+        $driver = new GitDriver(['url' => 'https://example.org/acme.git'], $io, $this->config, $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(), $process);
+        $this->setRepoDir($driver, $this->home);
+
+        $sha1 = '089681446ba44d6d9004350192486f2ceb4eaa06';
+        $sha256Tag = 'a3f6e0d8b9c2e1f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8';
+        $sha256Commit = '5e2a87f5c32a8e4b1c3cf1dbfb5fa0a0e4cbd6c31d1b4f3d0f6b0fbb2f2c44a6';
+        $tooLong = str_repeat('c', 50);
+
+        $process
+            ->expects([[
+                'cmd' => ['git', 'show-ref', '--tags', '--dereference'],
+                'stdout' => "$sha1 refs/tags/1.0.0\n$sha256Tag refs/tags/2.0.0\n$sha256Commit refs/tags/2.0.0^{}\n$tooLong refs/tags/3.0.0\n",
+            ]]);
+
+        self::assertSame([
+            '1.0.0' => $sha1,
+            '2.0.0' => $sha256Commit,
+        ], $driver->getTags());
+    }
+
     public function testFileGetContentInvalidIdentifier(): void
     {
         self::expectException('\RuntimeException');

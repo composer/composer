@@ -471,7 +471,7 @@ class GitDownloader extends VcsDownloader implements DvcsDownloaderInterface
 
         // check whether non-commitish are branches or tags, and fetch branches with the remote name
         $gitRef = $reference;
-        if (!Preg::isMatch('{^[a-f0-9]{40}$}', $reference)
+        if (!Preg::isMatch('{^[a-f0-9]{40}(?:[a-f0-9]{24})?$}', $reference)
             && null !== $branches
             && Preg::isMatch('{^\s+composer/'.preg_quote($reference).'$}m', $branches)
         ) {
@@ -484,7 +484,7 @@ class GitDownloader extends VcsDownloader implements DvcsDownloaderInterface
         }
 
         // try to checkout branch by name and then reset it so it's on the proper branch name
-        if (Preg::isMatch('{^[a-f0-9]{40}$}', $reference)) {
+        if (Preg::isMatch('{^[a-f0-9]{40}(?:[a-f0-9]{24})?$}', $reference)) {
             // add 'v' in front of the branch if it was stripped when generating the pretty name
             if (null !== $branches && !Preg::isMatch('{^\s+composer/'.preg_quote($branch).'$}m', $branches) && Preg::isMatch('{^\s+composer/v'.preg_quote($branch).'$}m', $branches)) {
                 $branch = 'v' . $branch;
@@ -637,7 +637,7 @@ class GitDownloader extends VcsDownloader implements DvcsDownloaderInterface
 
     protected function getShortHash(string $reference): string
     {
-        if (!$this->io->isVerbose() && Preg::isMatch('{^[0-9a-f]{40}$}', $reference)) {
+        if (!$this->io->isVerbose() && Preg::isMatch('{^[a-f0-9]{40}(?:[a-f0-9]{24})?$}', $reference)) {
             return substr($reference, 0, 10);
         }
 

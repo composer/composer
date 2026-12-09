@@ -12,6 +12,7 @@
 
 namespace Composer\Package;
 
+use Composer\Pcre\Preg;
 use Composer\Repository\RepositoryInterface;
 use Composer\Repository\PlatformRepository;
 
@@ -237,8 +238,8 @@ abstract class BasePackage implements PackageInterface
             return $this->getPrettyVersion();
         }
 
-        // if source reference is a sha1 hash -- truncate
-        if ($truncate && \strlen($reference) === 40 && $this->getSourceType() !== 'svn') {
+        // if source reference is a sha1 or sha256 hash -- truncate
+        if ($truncate && Preg::isMatch('{^[a-f0-9]{40}(?:[a-f0-9]{24})?$}', $reference) && $this->getSourceType() !== 'svn') {
             return $this->getPrettyVersion() . ' ' . substr($reference, 0, 7);
         }
 
