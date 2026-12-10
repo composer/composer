@@ -412,6 +412,19 @@ class Config
 
                 return $val !== 'false' && (bool) $val;
 
+            case 'optimize-autoloader':
+            case 'classmap-authoritative':
+            case 'apcu-autoloader':
+                $env = 'COMPOSER_' . strtoupper(strtr($key, '-', '_'));
+                $val = false !== $this->getComposerEnv($env) ? Platform::getBoolEnv($env) : null;
+                if (null === $val) {
+                    return $this->config[$key];
+                }
+
+                $this->setSourceOfConfigValue($val, $key, $env);
+
+                return $val;
+
             // booleans without env var support
             case 'disable-tls':
             case 'secure-http':
