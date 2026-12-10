@@ -137,6 +137,40 @@ class AuthHelperTest extends TestCase
         $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
 
         self::assertSame($certificateConfiguration, $options['ssl']);
+        self::assertSame([], $options['http']['header']);
+    }
+
+    public function testAddAuthenticationOptionsAppliesCanonicalDomainClientCertificateToApiDomain(): void
+    {
+        $certificateConfiguration = ['local_cert' => '/path/to/certificate.pem'];
+        $this->config->method('get')->willReturnMap([
+            ['client-certificate', 0, ['github.com' => $certificateConfiguration]],
+        ]);
+        $this->io->method('hasAuthentication')->willReturn(false);
+
+        $options = $this->authHelper->addAuthenticationOptions([], 'api.github.com', 'https://api.github.com/repos/acme/repo');
+
+        self::assertSame($certificateConfiguration, $options['ssl']);
+    }
+
+    public function testPromptAuthIfNeededAsksForCredentialsWhenOnlyAClientCertificateIsConfigured(): void
+    {
+        $origin = 'example.org';
+        $this->config->method('get')->willReturnMap([
+            ['github-domains', 0, []],
+            ['gitlab-domains', 0, []],
+            ['client-certificate', 0, [$origin => ['local_cert' => '/path/to/certificate.pem']]],
+            ['store-auths', 0, 'prompt'],
+        ]);
+        $this->io->method('isInteractive')->willReturn(true);
+        $this->io->method('hasAuthentication')->willReturn(false);
+        $this->io->expects($this->once())->method('ask')->willReturn('user');
+        $this->io->expects($this->once())->method('askAndHideAnswer')->willReturn('pass');
+        $this->io->expects($this->once())->method('setAuthentication')->with($origin, 'user', 'pass');
+
+        $result = $this->authHelper->promptAuthIfNeeded('https://example.org/packages.json', $origin, 401, 'Unauthorized');
+
+        self::assertSame(['retry' => true, 'storeAuth' => 'prompt'], $result);
     }
 
     public function testAddAuthenticationOptionsForClientCertificateAndGitlabToken(): void

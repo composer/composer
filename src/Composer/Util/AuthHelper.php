@@ -397,7 +397,14 @@ class AuthHelper
     private function getClientCertificateOptions(string $origin): array
     {
         $certificates = $this->config->get('client-certificate');
-        if (!is_array($certificates) || !isset($certificates[$origin]) || !is_array($certificates[$origin])) {
+        if (!is_array($certificates)) {
+            return [];
+        }
+        // same api.* fallback as findAuthOrigin()
+        if (!isset($certificates[$origin]) && in_array($origin, ['api.bitbucket.org', 'api.github.com'], true)) {
+            $origin = str_replace('api.', '', $origin);
+        }
+        if (!isset($certificates[$origin]) || !is_array($certificates[$origin])) {
             return [];
         }
 
