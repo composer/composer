@@ -19,6 +19,7 @@ use Composer\Pcre\Preg;
 use Composer\Util\ProcessExecutor;
 use Composer\Util\Perforce;
 use Composer\Util\Http\Response;
+use Composer\Util\VcsAccess;
 
 /**
  * @author Matt Whittom <Matt.Whittom@veteransunited.com>
@@ -37,6 +38,8 @@ class PerforceDriver extends VcsDriver
      */
     public function initialize(): void
     {
+        VcsAccess::assertAllowed($this->io, $this->config, 'perforce');
+
         $this->depot = $this->repoConfig['depot'];
         $this->branch = '';
         if (!empty($this->repoConfig['branch'])) {
