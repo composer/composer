@@ -175,7 +175,7 @@ abstract class ArchiveDownloader extends FileDownloader
 
             // metadata siblings must not prevent unwrapping a single top-level dir
             $contentDir = $getFolderContent($temporaryDir, true);
-            $singleDirAtTopLevel = 1 === count($contentDir) && is_dir((string) reset($contentDir));
+            $singleDirAtTopLevel = $this->unwrapsSingleDirectory() && 1 === count($contentDir) && is_dir((string) reset($contentDir));
             // unwrapping a symlink would make the package dir point anywhere on the filesystem
             if ($singleDirAtTopLevel && is_link((string) reset($contentDir))) {
                 throw new \RuntimeException('Installing '.$package.' failed as its archive contains a single top-level symlink instead of a directory, invalid package.');
@@ -210,6 +210,15 @@ abstract class ArchiveDownloader extends FileDownloader
 
             throw $e;
         });
+    }
+
+    /**
+     * Whether an archive holding a single directory gets that directory's contents installed, e.g. for GitHub
+     * archives, which wrap the files in a directory named after the repository and commit
+     */
+    protected function unwrapsSingleDirectory(): bool
+    {
+        return true;
     }
 
     /**

@@ -1196,6 +1196,31 @@ problems.
 php composer.phar diagnose
 ```
 
+## export-zstd-binary
+
+Composer extracts `tar.zst` archives with a `zstd-extract` binary bundled in
+`composer.phar`, which it copies to its cache directory to run it. Where that
+directory cannot be written to, e.g. in a container with a read-only filesystem,
+slower methods are used instead (see `diagnose`).
+
+This command copies the binary for the current platform next to
+`composer.phar` beforehand, e.g. while building a container image. Composer
+then runs it from there. Run it again after updating Composer, as the binary
+of another version is ignored.
+
+```shell
+php composer.phar export-zstd-binary
+php composer.phar export-zstd-binary /opt/composer
+```
+
+When copying to another directory, set the
+[`COMPOSER_ZSTD_BINARY`](#composer_zstd_binary) environment variable for
+Composer to find it.
+
+### Options
+
+* **--all:** Copy the binaries for all platforms instead of the current one only.
+
 ## archive
 
 This command is used to generate a zip/tar archive for a given package in a
@@ -1208,13 +1233,18 @@ php composer.phar archive vendor/package 2.0.21 --format=zip
 
 ### Options
 
-* **--format (-f):** Format of the resulting archive: tar, tar.gz, tar.bz2
-  or zip (default: "tar").
+* **--format (-f):** Format of the resulting archive: tar, tar.gz, tar.bz2,
+  tar.zst or zip (default: "tar"). tar.zst needs the `zstd` command to be
+  installed, and holds the package files at its root, as the `tar-zstd` dist
+  type expects.
 * **--dir:** Write the archive to this directory (default: ".")
 * **--file:** Write the archive with the given file name.
 * **--ignore-filters:** Don't apply the usual exclude rules, so files marked
   `export-ignore` in `.gitattributes` or listed in
   [archive.exclude](04-schema.md#archive) are archived too.
+* **--case-sensitive:** Allow file names which differ only by case (`Readme`
+  and `readme`) in tar.zst archives. These are refused by default, as they are
+  a single file on Windows and macOS.
 
 ## audit
 
@@ -1460,6 +1490,13 @@ curl extension is used for downloads.
 ### COMPOSER_SELF_UPDATE_TARGET
 
 If set, makes the self-update command write the new Composer phar file into that path instead of overwriting itself. Useful for updating Composer on a read-only filesystem.
+
+### COMPOSER_ZSTD_BINARY
+
+Path of a `zstd-extract` binary copied out of `composer.phar` with the
+[`export-zstd-binary`](#export-zstd-binary) command, or of the directory it is
+in. Composer runs it from there instead of copying it to its cache directory,
+as long as it is the binary of the running Composer version.
 
 ### COMPOSER_DISABLE_NETWORK
 

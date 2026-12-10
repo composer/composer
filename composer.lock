@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "bec70fe8804391f7584287121019226c",
+    "content-hash": "9e57b5f77563f7e1156ec549f00045e0",
     "packages": [
         {
             "name": "composer/ca-bundle",
@@ -512,6 +512,80 @@
             ],
             "time": "2026-11-25T19:20:28+00:00",
             "published-time": "2026-11-25T19:31:20+00:00"
+        },
+        {
+            "name": "composer/zstd",
+            "version": "dev-main",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/composer/zstd.git",
+                "reference": "143163395c4547065cc9ea3a4a38757bddb59cca"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/composer/zstd/zipball/143163395c4547065cc9ea3a4a38757bddb59cca",
+                "reference": "143163395c4547065cc9ea3a4a38757bddb59cca",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^7.2.5 || ^8.0"
+            },
+            "require-dev": {
+                "phpstan/phpstan": "^2",
+                "phpstan/phpstan-deprecation-rules": "^2",
+                "phpstan/phpstan-strict-rules": "^2",
+                "phpunit/phpunit": "^8.5 || ^9.6"
+            },
+            "suggest": {
+                "ext-zstd": "Fastest extraction, without running an external binary"
+            },
+            "default-branch": true,
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-main": "1.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Composer\\Zstd\\": "src"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Jordi Boggiano",
+                    "email": "j.boggiano@seld.be",
+                    "homepage": "http://seld.be"
+                }
+            ],
+            "description": "Safe .tar.zst extraction using ext-zstd, a bundled native binary, the zstd CLI or pure PHP, with identical results.",
+            "keywords": [
+                "archive",
+                "extract",
+                "tar",
+                "zstandard",
+                "zstd"
+            ],
+            "support": {
+                "issues": "https://github.com/composer/zstd/issues",
+                "source": "https://github.com/composer/zstd/tree/installed-binary"
+            },
+            "funding": [
+                {
+                    "url": "https://packagist.com",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://github.com/composer",
+                    "type": "github"
+                }
+            ],
+            "time": "2026-12-10T00:04:18+00:00",
+            "published-time": "2026-12-10T00:20:35+00:00"
         },
         {
             "name": "justinrainbow/json-schema",
@@ -2594,7 +2668,9 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "composer/zstd": 20
+    },
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
