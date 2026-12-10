@@ -13,6 +13,7 @@
 namespace Composer\Test\Util;
 
 use Composer\IO\BufferIO;
+use Composer\IO\IOInterface;
 use Composer\Util\Http\CurlDownloader;
 use Composer\Util\HttpDownloader;
 use PHPUnit\Framework\TestCase;
@@ -61,7 +62,7 @@ class HttpDownloaderTest extends TestCase
         }
 
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
-        $downloader = new HttpDownloader($io, $this->getConfigMock());
+        $downloader = $this->createDownloader($io);
 
         $this->expectException(\Composer\Downloader\TransportException::class);
         $this->expectExceptionMessage('Access to "https://example.org/blocked" is blocked.');
@@ -79,7 +80,7 @@ class HttpDownloaderTest extends TestCase
             self::markTestSkipped('curl extension is required');
         }
 
-        $downloader = new HttpDownloader(new BufferIO(), $this->getConfigMock());
+        $downloader = $this->createDownloader(new BufferIO());
         $downloader->enableAsync();
         $this->setProperty($downloader, 'maxJobs', 1);
 
@@ -104,8 +105,10 @@ class HttpDownloaderTest extends TestCase
             self::markTestSkipped('curl extension is required');
         }
 
-        $downloader = new HttpDownloader(new BufferIO(), $this->getConfigMock());
+        $downloader = $this->createDownloader(new BufferIO());
         $downloader->enableAsync();
+
+        $this->setProperty($downloader, 'maxJobs', 2);
 
         // the origin asked to be left alone, so only the request to the other one is sent
         $curl = $this->createCurlMock(0, 'example.org');
@@ -146,5 +149,17 @@ class HttpDownloaderTest extends TestCase
             $property->setAccessible(true);
         }
         $property->setValue($downloader, $value);
+    }
+
+    private function createDownloader(IOInterface $io): HttpDownloader
+    {
+        $config = $this->getConfigMock();
+        $server = $_SERVER;
+        $_SERVER['COMPOSER_DISABLE_NETWORK'] = '0';
+        try {
+            return new HttpDownloader($io, $config);
+        } finally {
+            $_SERVER = $server;
+        }
     }
 }

@@ -58,6 +58,8 @@ class HttpDownloader
     private $disabled;
     /** @var bool */
     private $allowAsync = false;
+    /** @var LoopWaitCoordinator|null */
+    private $waitState = null;
 
     /**
      * @param IOInterface $io         The IO instance
@@ -375,9 +377,15 @@ class HttpDownloader
      */
     public function wait(?int $index = null)
     {
-        do {
-            $jobCount = $this->countActiveJobs($index);
-        } while ($jobCount);
+        while (true) {
+            if (0 === $this->countActiveJobs($index)) {
+                return;
+            }
+
+            if (null === $this->waitState || !$this->waitState->lastTickWaited) {
+                usleep(1000);
+            }
+        }
     }
 
     /**
@@ -396,6 +404,10 @@ class HttpDownloader
      */
     public function countActiveJobs(?int $index = null): int
     {
+        $this->waitState = $this->waitState ?? new LoopWaitCoordinator();
+        $waitState = $this->waitState;
+        $waitState->lastTickWaited = false;
+
         foreach ($this->jobs as $job) {
             if ($job['status'] === self::STATUS_QUEUED && $this->canStartJob($job)) {
                 $this->startJob($job['id']);
@@ -403,7 +415,15 @@ class HttpDownloader
         }
 
         if ($this->curl) {
-            $this->curl->tick();
+            $curlState = LoopWaitCoordinator::forDownloader($this->curl);
+            $previous = $curlState->hasPendingProcesses;
+            $curlState->hasPendingProcesses = $waitState->hasPendingProcesses ?? $previous;
+            try {
+                $this->curl->tick();
+                $waitState->lastTickWaited = $curlState->lastTickWaited;
+            } finally {
+                $curlState->hasPendingProcesses = $previous;
+            }
         }
 
         if (null !== $index) {

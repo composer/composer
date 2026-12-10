@@ -17,6 +17,7 @@ use Composer\Downloader\MaxFileSizeExceededException;
 use Composer\IO\IOInterface;
 use Composer\Downloader\TransportException;
 use Composer\Pcre\Preg;
+use Composer\Util\LoopWaitCoordinator;
 use Composer\Util\Platform;
 use Composer\Util\StreamContextFactory;
 use Composer\Util\AuthHelper;
@@ -95,6 +96,8 @@ class CurlDownloader
     private $authHelper;
     /** @var float */
     private $selectTimeout = 5.0;
+    /** @var LoopWaitCoordinator|null */
+    private $waitState = null;
     /** @var int */
     private $maxRedirects = 20;
     /** @var int */
@@ -482,27 +485,39 @@ class CurlDownloader
 
     public function tick(): void
     {
-        if (count($this->jobs) === 0 && count($this->delayedJobs) === 0) {
-            return;
+        $this->waitState = $this->waitState ?? new LoopWaitCoordinator();
+        $waitState = $this->waitState;
+        $waitState->lastTickWaited = false;
+
+        if ([] !== $this->delayedJobs) {
+            $this->restartDueJobs();
         }
 
-        $this->restartDueJobs();
-
-        if (count($this->jobs) === 0) {
-            // only delayed retries are left, so there is no transfer this could hold up and the
-            // short sleep merely avoids spinning the CPU until the next one comes due
-            usleep(10000);
+        if ([] === $this->jobs) {
+            if ([] !== $this->delayedJobs) {
+                $deadlineWakeup = false;
+                $sleepUs = (int) ($this->getSelectTimeout(0.01, $deadlineWakeup) * 1000000);
+                if ($sleepUs > 0) {
+                    usleep($sleepUs);
+                }
+                $waitState->lastTickWaited = $deadlineWakeup || $sleepUs >= 1000;
+            } elseif ([] !== $this->retryAfterOrigins) {
+                $now = microtime(true);
+                foreach ($this->retryAfterOrigins as $origin => $hold) {
+                    if ($hold['until'] <= $now) {
+                        unset($this->retryAfterOrigins[$origin]);
+                    }
+                }
+            }
 
             return;
         }
 
         $active = true;
         $this->checkCurlResult(curl_multi_exec($this->multiHandle, $active));
-        if (-1 === curl_multi_select($this->multiHandle, $this->getSelectTimeout())) {
-            // sleep in case select returns -1 as it can happen on old php versions or some platforms where curl does not manage to do the select
-            usleep(150);
-        }
 
+        // Dispatch completions before selecting so a slow peer cannot hold up their callbacks.
+        $completed = false;
         while ($progress = curl_multi_info_read($this->multiHandle)) {
             $curlHandle = $progress['handle'];
             $result = $progress['result'];
@@ -510,6 +525,7 @@ class CurlDownloader
             if (!isset($this->jobs[$i])) {
                 continue;
             }
+            $completed = true;
 
             $progress = curl_getinfo($curlHandle);
             if (false === $progress) {
@@ -690,6 +706,20 @@ class CurlDownloader
             }
         }
 
+        $waited = false;
+        if (!$completed && count($this->jobs) > 0) {
+            $deadlineWakeup = false;
+            $timeout = $this->getSelectTimeout(null, $deadlineWakeup);
+            $beforeSelect = microtime(true);
+            $selectResult = curl_multi_select($this->multiHandle, $timeout);
+            $selectElapsed = microtime(true) - $beforeSelect;
+            if (-1 === $selectResult) {
+                // sleep in case select returns -1 as it can happen on old php versions or some platforms where curl does not manage to do the select
+                usleep(150);
+            }
+            $waited = LoopWaitCoordinator::didSelectWait($selectResult, $timeout, $selectElapsed, $deadlineWakeup);
+        }
+
         $this->announceRetryAfterWaits();
 
         foreach ($this->jobs as $i => $curlHandle) {
@@ -735,6 +765,10 @@ class CurlDownloader
                 // TODO progress
             }
         }
+
+        // restore this tick's wait state in case a callback triggered a nested tick();
+        // if a transfer completed in this tick, avoid adding an extra caller sleep before dispatching queued work
+        $waitState->lastTickWaited = $waited || $completed;
     }
 
     /**
@@ -995,16 +1029,33 @@ class CurlDownloader
     /**
      * @return float how long curl_multi_select may block for, in seconds
      */
-    private function getSelectTimeout(): float
+    private function getSelectTimeout(?float $timeout = null, bool &$deadlineWakeup = false): float
     {
-        $timeout = $this->selectTimeout;
-        $now = microtime(true);
-        foreach ($this->delayedJobs as $delayedJob) {
-            // never sleep past the point where a delayed retry comes due
-            $timeout = min($timeout, max(0.0, $this->getDueAt($delayedJob) - $now));
+        $timeout = $timeout ?? $this->selectTimeout;
+        $hasPendingProcesses = $this->waitState->hasPendingProcesses ?? null;
+        if (null !== $hasPendingProcesses && $hasPendingProcesses()) {
+            $timeout = min($timeout, LoopWaitCoordinator::PROCESS_POLL_SELECT_TIMEOUT);
         }
 
-        return $timeout;
+        $now = microtime(true);
+        $deadlineWakeup = false;
+        foreach ($this->delayedJobs as $delayedJob) {
+            $remaining = $this->getDueAt($delayedJob) - $now;
+            $deadlineWakeup = $deadlineWakeup || $remaining <= 0.0;
+            $timeout = min($timeout, $remaining);
+        }
+
+        foreach ($this->retryAfterOrigins as $origin => $hold) {
+            $remaining = $hold['until'] - $now;
+            if ($remaining <= 0.0) {
+                // Wake once so HttpDownloader can dispatch work that was still held at the start of this tick.
+                unset($this->retryAfterOrigins[$origin]);
+                $deadlineWakeup = true;
+            }
+            $timeout = min($timeout, $remaining);
+        }
+
+        return max(0.0, $timeout);
     }
 
     /**
@@ -1098,7 +1149,9 @@ class CurlDownloader
             }
 
             if (0 === $pending) {
-                unset($this->retryAfterOrigins[$origin]);
+                if ($retryAfterOrigin['until'] <= $now) {
+                    unset($this->retryAfterOrigins[$origin]);
+                }
                 continue;
             }
 
