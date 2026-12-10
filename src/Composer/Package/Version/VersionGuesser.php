@@ -24,6 +24,7 @@ use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 use Composer\Util\Svn as SvnUtil;
 use Symfony\Component\Process\Process;
+use Composer\Util\VcsAccess;
 
 /**
  * Try to guess the current version number based on different VCS configuration.
@@ -81,24 +82,33 @@ class VersionGuesser
             return null;
         }
 
-        $versionData = $this->guessGitVersion($packageConfig, $path);
-        if (null !== $versionData['version']) {
-            return $this->postprocess($versionData);
-        }
+        foreach (['git', 'hg', 'fossil', 'svn'] as $type) {
+            if (!VcsAccess::isAllowed($this->config, $type)) {
+                continue;
+            }
 
-        $versionData = $this->guessHgVersion($packageConfig, $path);
-        if (null !== $versionData && null !== $versionData['version']) {
-            return $this->postprocess($versionData);
-        }
+            switch ($type) {
+                case 'git':
+                    $versionData = $this->guessGitVersion($packageConfig, $path);
+                    break;
+                case 'hg':
+                    $versionData = $this->guessHgVersion($packageConfig, $path);
+                    break;
+                case 'fossil':
+                    $versionData = $this->guessFossilVersion($path);
+                    break;
+                default:
+                    $versionData = $this->guessSvnVersion($packageConfig, $path);
+                    break;
+            }
 
-        $versionData = $this->guessFossilVersion($path);
-        if (null !== $versionData['version']) {
-            return $this->postprocess($versionData);
-        }
+            if (null !== $versionData && null !== $versionData['version']) {
+                if (null !== $this->io) {
+                    VcsAccess::warnIfNotEnabledExplicitly($this->io, $this->config, $type);
+                }
 
-        $versionData = $this->guessSvnVersion($packageConfig, $path);
-        if (null !== $versionData && null !== $versionData['version']) {
-            return $this->postprocess($versionData);
+                return $this->postprocess($versionData);
+            }
         }
 
         return null;

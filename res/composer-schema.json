@@ -423,6 +423,13 @@
                         "type": ["boolean"]
                     }
                 },
+                "allow-vcs": {
+                    "type": "object",
+                    "description": "This is an object of {\"type\": true|false} defining which version control systems (git, hg, svn, fossil, perforce) Composer may execute. Defaults to {\"git\": true}, hg, svn, fossil and perforce have to be enabled explicitly.",
+                    "additionalProperties": {
+                        "type": ["boolean"]
+                    }
+                },
                 "process-timeout": {
                     "type": "integer",
                     "description": "The timeout in seconds for process executions, defaults to 300 (5mins)."
