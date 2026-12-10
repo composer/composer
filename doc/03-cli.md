@@ -1196,6 +1196,31 @@ problems.
 php composer.phar diagnose
 ```
 
+## export-zstd-binary
+
+Composer extracts `tar.zst` archives with a `zstd-extract` binary bundled in
+`composer.phar`, which it copies to its cache directory to run it. Where that
+directory cannot be written to, e.g. in a container with a read-only filesystem,
+slower methods are used instead (see `diagnose`).
+
+This command copies the binary for the current platform next to
+`composer.phar` beforehand, e.g. while building a container image. Composer
+then runs it from there. Run it again after updating Composer, as the binary
+of another version is ignored.
+
+```shell
+php composer.phar export-zstd-binary
+php composer.phar export-zstd-binary /opt/composer
+```
+
+When copying to another directory, set the
+[`COMPOSER_ZSTD_BINARY`](#composer_zstd_binary) environment variable for
+Composer to find it.
+
+### Options
+
+* **--all:** Copy the binaries for all platforms instead of the current one only.
+
 ## archive
 
 This command is used to generate a zip/tar archive for a given package in a
@@ -1465,6 +1490,13 @@ curl extension is used for downloads.
 ### COMPOSER_SELF_UPDATE_TARGET
 
 If set, makes the self-update command write the new Composer phar file into that path instead of overwriting itself. Useful for updating Composer on a read-only filesystem.
+
+### COMPOSER_ZSTD_BINARY
+
+Path of a `zstd-extract` binary copied out of `composer.phar` with the
+[`export-zstd-binary`](#export-zstd-binary) command, or of the directory it is
+in. Composer runs it from there instead of copying it to its cache directory,
+as long as it is the binary of the running Composer version.
 
 ### COMPOSER_DISABLE_NETWORK
 
