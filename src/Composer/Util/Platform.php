@@ -291,7 +291,7 @@ class Platform
      */
     public static function expandPath(string $path): string
     {
-        if (Preg::isMatch('#^~[\\/]#', $path)) {
+        if (Preg::isMatch('#^~[\\\\/]#', $path)) {
             return self::getUserDirectory() . substr($path, 1);
         }
 
