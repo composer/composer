@@ -1,0 +1,52 @@
+--TEST--
+A branch alias is not loaded when a policy.abandoned.ignore version constraint matches the alias but not the abandoned branch it aliases.
+--COMPOSER--
+{
+    "name": "acme/project",
+    "version": "1.0.0",
+    "minimum-stability": "dev",
+    "require": {
+        "acme/library": "^2.0"
+    },
+    "config": {
+        "policy": {
+            "abandoned": {
+                "block": true,
+                "ignore": {
+                    "acme/library": {
+                        "constraint": "^2.0"
+                    }
+                }
+            }
+        }
+    },
+    "repositories": [
+        {
+            "type": "package",
+            "package": [
+                {
+                    "name": "acme/library",
+                    "version": "dev-main",
+                    "abandoned": true,
+                    "extra": { "branch-alias": { "dev-main": "2.x-dev" } },
+                    "source": { "reference": "some.branch", "type": "git", "url": "" }
+                }
+            ]
+        }
+    ]
+}
+--RUN--
+update -v
+
+--EXPECT-EXIT-CODE--
+2
+
+--EXPECT-OUTPUT--
+Loading composer repositories with package information
+Updating dependencies
+Your requirements could not be resolved to an installable set of packages.
+
+  Problem 1
+    - Root composer.json requires acme/library ^2.0, found acme/library[dev-main, 2.x-dev (alias of dev-main)] but these were not loaded, because they are abandoned. To turn the feature off entirely, you can set "policy.abandoned.block" to false.
+
+--EXPECT--

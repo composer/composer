@@ -13,6 +13,7 @@
 namespace Composer\Policy;
 
 use Composer\Pcre\Preg;
+use Composer\Semver\CompilingMatcher;
 use Composer\Semver\Constraint\Constraint;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Semver\VersionParser;
@@ -76,6 +77,9 @@ abstract class ListPolicyConfig
      */
     public $ignore;
 
+    /** @var array{block: array<string, list<IgnorePackageRule>>, audit: array<string, list<IgnorePackageRule>>} */
+    private $ignoreForOperation;
+
     /**
      * @param array<string, list<IgnorePackageRule>> $ignore
      * @param self::AUDIT_* $audit
@@ -90,6 +94,10 @@ abstract class ListPolicyConfig
         $this->block = $block;
         $this->audit = $audit;
         $this->ignore = $ignore;
+        $this->ignoreForOperation = [
+            'block' => IgnorePackageRule::filterByOperation($ignore, 'block'),
+            'audit' => IgnorePackageRule::filterByOperation($ignore, 'audit'),
+        ];
     }
 
     protected function supportsInstallBlockScope(): bool
@@ -126,7 +134,7 @@ abstract class ListPolicyConfig
      */
     public function getIgnoreForOperation(string $operation): array
     {
-        return IgnorePackageRule::filterByOperation($this->ignore, $operation);
+        return $this->ignoreForOperation[$operation];
     }
 
     /**
@@ -137,22 +145,38 @@ abstract class ListPolicyConfig
      */
     public function getMatchingIgnoreRules(string $packageName, string $version, string $operation): array
     {
-        $ignore = $this->getIgnoreForOperation($operation);
-        if (count($ignore) === 0) {
-            return [];
-        }
+        return self::filterRulesByVersion($this->getIgnoreRulesForPackageName($packageName, $operation), $version);
+    }
 
-        $packageConstraint = new Constraint('==', $version);
+    /**
+     * Get the ignore rules for the given operation whose package name pattern matches, whatever their version constraint.
+     *
+     * @param 'block'|'audit' $operation
+     * @return list<IgnorePackageRule>
+     */
+    public function getIgnoreRulesForPackageName(string $packageName, string $operation): array
+    {
         $matches = [];
-        foreach ($ignore as $rules) {
+        foreach ($this->ignoreForOperation[$operation] as $rules) {
             foreach ($rules as $rule) {
-                if (Preg::isMatch($rule->packageNameRegex, $packageName) && $rule->constraint->matches($packageConstraint)) {
+                if (Preg::isMatch($rule->packageNameRegex, $packageName)) {
                     $matches[] = $rule;
                 }
             }
         }
 
         return $matches;
+    }
+
+    /**
+     * @param list<IgnorePackageRule> $rules
+     * @return list<IgnorePackageRule>
+     */
+    public static function filterRulesByVersion(array $rules, string $version): array
+    {
+        return array_values(array_filter($rules, static function (IgnorePackageRule $rule) use ($version): bool {
+            return CompilingMatcher::match($rule->constraint, Constraint::OP_EQ, $version);
+        }));
     }
 
     /**

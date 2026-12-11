@@ -234,6 +234,27 @@ class SecurityAdvisoryPoolFilterTest extends TestCase
         $this->assertSame(PolicyRemovalReason::ABANDONED, self::getRemovalType($filteredPool, 'acme/abandoned', '1.0.0.0'));
     }
 
+    public function testBranchAliasIsRemovedWithItsAbandonedPackage(): void
+    {
+        $policyConfig = self::policyConfig(
+            true,
+            true,
+            [],
+            IgnorePackageRule::parseIgnoreMap(['acme/abandoned' => ['constraint' => '^2.0']])
+        );
+        $filter = new SecurityAdvisoryPoolFilter(new Auditor(), $policyConfig, new NullIO());
+
+        $devPackage = new CompletePackage('acme/abandoned', 'dev-main', 'dev-main');
+        $devPackage->setAbandoned(true);
+        $branchAlias = new CompleteAliasPackage($devPackage, '2.9999999.9999999.9999999-dev', '2.x-dev');
+        $repository = new PackageRepository(['package' => []]);
+        $filteredPool = $filter->filter(new Pool([$devPackage, $branchAlias]), [$repository], new Request());
+
+        $this->assertSame([], $filteredPool->getPackages());
+        $this->assertSame(PolicyRemovalReason::ABANDONED, self::getRemovalType($filteredPool, 'acme/abandoned', 'dev-main'));
+        $this->assertSame(PolicyRemovalReason::ABANDONED, self::getRemovalType($filteredPool, 'acme/abandoned', '2.9999999.9999999.9999999-dev'));
+    }
+
     public function testDontFilterPackagesWithAbandonedPackage(): void
     {
         $packageNameIgnoreAbandoned = 'acme/ignore-abandoned';
