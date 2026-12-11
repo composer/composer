@@ -401,6 +401,28 @@ class RepositoryCommandTest extends TestCase
         ], $json);
     }
 
+    /**
+     * @testWith ["--before"]
+     *           ["--after"]
+     */
+    public function testAddRelativeToMissingRepositoryWithoutRepositoriesKey(string $option): void
+    {
+        $this->initTempComposer([]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('The referenced repository "packagist.org" does not exist.');
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run([
+            'command' => 'repo',
+            'action' => 'add',
+            'name' => 'foo',
+            'arg1' => 'vcs',
+            'arg2' => 'https://example.org/foo',
+            $option => 'packagist.org',
+        ]);
+    }
+
     public function testAddSameNameReplacesExisting(): void
     {
         $this->initTempComposer([]);
