@@ -44,13 +44,15 @@ class PartialSecurityAdvisory implements JsonSerializable
      */
     public static function create(string $packageName, array $data, VersionParser $parser): self
     {
+        // repositories may serve non-string values, which parseConstraints() used to cast
+        $affectedVersions = (string) $data['affectedVersions'];
         try {
-            $constraint = $parser->parseConstraints(self::includePreReleases($data['affectedVersions']));
-            $constraint->setPrettyString($data['affectedVersions']);
+            $constraint = $parser->parseConstraints(self::includePreReleases($affectedVersions));
+            $constraint->setPrettyString($affectedVersions);
         } catch (\UnexpectedValueException $e) {
             // try to keep only the essential part of the constraint to turn invalid ones like <=3.20-test2 into <=3.20 which is better than nothing
             try {
-                $affectedVersion = Preg::replace('{(^[>=<^~]*[\d.]+).*}', '$1', $data['affectedVersions']);
+                $affectedVersion = Preg::replace('{(^[>=<^~]*[\d.]+).*}', '$1', $affectedVersions);
                 $constraint = $parser->parseConstraints($affectedVersion);
             } catch (\UnexpectedValueException $e) {
                 $constraint = new Constraint('==', '0.0.0-invalid-version');

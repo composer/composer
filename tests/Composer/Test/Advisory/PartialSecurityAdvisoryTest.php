@@ -34,6 +34,15 @@ class PartialSecurityAdvisoryTest extends TestCase
         self::assertSame($affectedVersions, $advisory->affectedVersions->getPrettyString());
     }
 
+    public function testNonStringAffectedVersions(): void
+    {
+        $parser = new VersionParser();
+        $advisory = PartialSecurityAdvisory::create('acme/package', ['advisoryId' => 'PKSA-test', 'affectedVersions' => 1], $parser);
+
+        self::assertTrue($advisory->affectedVersions->matches(new Constraint('==', $parser->normalize('1'))));
+        self::assertFalse($advisory->affectedVersions->matches(new Constraint('==', $parser->normalize('2'))));
+    }
+
     /**
      * @return iterable<string, array{string, array<string, bool>}>
      */
