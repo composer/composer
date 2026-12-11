@@ -53,6 +53,7 @@ class PartialSecurityAdvisoryTest extends TestCase
         yield 'pre-releases below their release' => ['>=3.10.0-beta,<3.10.0', ['3.10.0-beta2' => true, '3.10.0-alpha1' => false, '3.10.0' => false]];
         yield 'several branches' => ['>=1.12.0-rc1,<1.12.0|>=1.0,<1.11.13', ['1.12.0-rc2' => true, '1.11.13-RC1' => true, '1.11.13' => false, '1.12.0' => false]];
         yield 'v prefix' => ['<v2.0.0', ['2.0.0-RC1' => true, '2.0.0' => false]];
+        yield 'uppercase V prefix' => ['<V2.0.0', ['2.0.0-RC1' => true, '2.0.0' => false]];
         yield 'upper bound with a stability' => ['<2.0.0-beta1', ['2.0.0-alpha1' => true, '2.0.0-beta1' => false, '2.0.0-RC1' => false]];
         yield 'inclusive upper bound' => ['<=2.0.0', ['2.0.0-RC1' => true, '2.0.0' => true, '2.0.1' => false]];
         yield 'not equal' => ['<>2.0.0', ['2.0.0' => false, '2.0.1' => true]];

@@ -72,7 +72,7 @@ class PartialSecurityAdvisory implements JsonSerializable
      */
     private static function includePreReleases(string $affectedVersions): string
     {
-        return Preg::replace('{(?<![<>=!])<\s*(v?\d+(?:\.\d+)*)(?![\w.@+*-])}', '<$1-stable', $affectedVersions);
+        return Preg::replace('{(?<![<>=!])<\s*(v?\d+(?:\.\d+)*)(?![\w.@+*-])}i', '<$1-stable', $affectedVersions);
     }
 
     public function __construct(string $packageName, string $advisoryId, ConstraintInterface $affectedVersions)
