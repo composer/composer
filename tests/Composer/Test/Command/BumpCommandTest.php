@@ -75,6 +75,26 @@ class BumpCommandTest extends TestCase
         self::assertStringContainsString("./composer.json is not writable.", $appTester->getErrorOutput());
     }
 
+    public function testBumpWithDisabledLockFile(): void
+    {
+        $this->initTempComposer([
+            'require' => [
+                'first/pkg' => '^2.0',
+            ],
+            'config' => [
+                'lock' => false,
+            ],
+        ]);
+        $this->createInstalledJson([self::getPackage('first/pkg', '2.3.4')]);
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(0, $appTester->run(['command' => 'bump']));
+
+        $json = new JsonFile('./composer.json');
+        self::assertSame(['first/pkg' => '^2.3.4'], $json->read()['require']);
+        self::assertFileDoesNotExist('./composer.lock');
+    }
+
     public static function provideTests(): \Generator
     {
         yield 'bump all by default' => [
