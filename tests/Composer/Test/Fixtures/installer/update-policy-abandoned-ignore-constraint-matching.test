@@ -1,0 +1,46 @@
+--TEST--
+A policy.abandoned.ignore package rule with a version constraint unblocks abandoned versions inside the constraint.
+--COMPOSER--
+{
+    "name": "acme/project",
+    "version": "1.0.0",
+    "require": {
+        "acme/library": "^1.0"
+    },
+    "config": {
+        "policy": {
+            "abandoned": {
+                "block": true,
+                "ignore": {
+                    "acme/library": {
+                        "constraint": "^1.0"
+                    }
+                }
+            }
+        }
+    },
+    "repositories": [
+        {
+            "type": "package",
+            "package": [
+                {
+                    "name": "acme/library",
+                    "version": "1.0.0",
+                    "abandoned": true,
+                    "source": { "reference": "some.branch", "type": "git", "url": "" }
+                },
+                {
+                    "name": "acme/library",
+                    "version": "2.0.0",
+                    "abandoned": true,
+                    "source": { "reference": "some.branch", "type": "git", "url": "" }
+                }
+            ]
+        }
+    ]
+}
+--RUN--
+update
+
+--EXPECT--
+Installing acme/library (1.0.0)
