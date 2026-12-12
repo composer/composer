@@ -62,7 +62,10 @@ class PlatformTest extends TestCase
         putenv('TESTENV=/home/test');
         self::assertEquals('/home/test/myPath', Platform::expandPath('%TESTENV%/myPath'));
         self::assertEquals('/home/test/myPath', Platform::expandPath('$TESTENV/myPath'));
-        self::assertEquals((getenv('HOME') ?: getenv('USERPROFILE')) . '/test', Platform::expandPath('~/test'));
+
+        $home = getenv('HOME') ?: getenv('USERPROFILE');
+        self::assertEquals($home . '/test', Platform::expandPath('~/test'));
+        self::assertEquals($home . '\\test', Platform::expandPath('~\\test'));
     }
 
     /**
