@@ -1300,6 +1300,12 @@ Composer to process these archives anyway. PHP 8.0+ is unaffected and ignores th
 
 If set to 1, this env allows running Composer when the Xdebug extension is enabled, without restarting PHP without it.
 
+### COMPOSER_APCU_AUTOLOADER
+
+If set to `1`, enables the APCu autoloader cache, and if set to `0`, disables it even
+when the [`apcu-autoloader`](06-config.md#apcu-autoloader) config setting is enabled.
+The `--apcu-autoloader` and `--apcu-autoloader-prefix` flags still enable it.
+
 ### COMPOSER_AUTH
 
 The `COMPOSER_AUTH` var allows you to set up authentication as an environment variable.
@@ -1337,6 +1343,12 @@ and container builds.
 
 By setting this environmental value, you can set a path to a certificate bundle
 file to be used during SSL/TLS peer verification.
+
+### COMPOSER_CLASSMAP_AUTHORITATIVE
+
+If set to `1`, makes the autoloader classmap authoritative, and if set to `0`, disables it
+even when the [`classmap-authoritative`](06-config.md#classmap-authoritative) config setting
+is enabled. The `--classmap-authoritative` flag still enables it.
 
 ### COMPOSER_DISABLE_XDEBUG_WARN
 
@@ -1400,6 +1412,13 @@ repository options.
 
 If set to 1, this env var will make Composer behave as if you passed the
 `--no-interaction` flag to every command. This can be set on build boxes/CI.
+
+### COMPOSER_OPTIMIZE_AUTOLOADER
+
+If set to `1`, optimizes the autoloader when it is dumped, and if set to `0`, disables
+optimization even when the [`optimize-autoloader`](06-config.md#optimize-autoloader) config
+setting is enabled. The `--optimize-autoloader` flag still enables it, and an authoritative
+classmap always implies optimization.
 
 ### COMPOSER_PROCESS_TIMEOUT
 
