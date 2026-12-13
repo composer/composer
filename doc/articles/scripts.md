@@ -428,8 +428,10 @@ the PHP executable available in it as a `PHP_BINARY` env var.
 
 As of Composer 2.8, you can control how additional arguments are passed to script commands.
 
-When running scripts like `composer script-name arg arg2` or `composer script-name -- --option`,
-Composer will by default append `arg`, `arg2` and `--option` to the script's command.
+By default, Composer appends positional arguments to the script's command.
+Use `--` to separate Composer's options from arguments meant for the script.
+For example, `composer script-name -- arg arg2 --option` passes `arg`, `arg2`
+and `--option` to the script. The separator itself is not passed along.
 
 If you do not want these args in a given command, you can put `@no_additional_args`
 anywhere in it, that will remove the default behavior and that flag will be removed
@@ -438,7 +440,7 @@ as well before running the command.
 If you want the args to be added somewhere else than at the very end, then you can put
 `@additional_args` to be able to choose exactly where they go.
 
-For example running `composer run-commands ARG` with the below config:
+Consider the following configuration.
 
 ```json
 {
@@ -451,11 +453,11 @@ For example running `composer run-commands ARG` with the below config:
 }
 ```
 
-Would end up executing these commands:
+Running `composer run-commands -- ARG --option` executes these commands in order.
 
 ```
 echo hello
-command-with-args ARG && do-something-without-args --here
+command-with-args ARG --option && do-something-without-args --here
 ```
 
 ## Setting environment variables
