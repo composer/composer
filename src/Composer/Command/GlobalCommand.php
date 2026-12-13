@@ -70,17 +70,12 @@ class GlobalCommand extends BaseCommand
 Use this command as a wrapper to run other Composer commands
 within the global context of COMPOSER_HOME.
 
-You can use this to install CLI utilities globally, all you need
-is to add the COMPOSER_HOME/vendor/bin dir to your PATH env var.
+To run installed CLI utilities directly from any directory, add the
+global binary directory to your PATH. To print its absolute path, run:
 
-COMPOSER_HOME is c:\Users\<user>\AppData\Roaming\Composer on Windows
-and /home/<user>/.composer on unix systems.
+  composer global config bin-dir --absolute
 
-If your system uses freedesktop.org standards, then it will first check
-XDG_CONFIG_HOME or default to /home/<user>/.config/composer
-
-Note: This path may vary depending on customizations to bin-dir in
-composer.json or the environmental variable COMPOSER_BIN_DIR.
+This includes overrides from the bin-dir setting or COMPOSER_BIN_DIR.
 
 Read more at https://getcomposer.org/doc/03-cli.md#global
 EOT
