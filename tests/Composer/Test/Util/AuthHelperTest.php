@@ -689,11 +689,11 @@ class AuthHelperTest extends TestCase
      */
     public function testStripCredentialHeadersOnRedirect()
     {
-        $options = array('http' => array('header' => array('Authorization: Bearer abc', 'Proxy-Authorization: Basic xyz', 'Cookie: a=b', 'Accept: */*')));
+        $options = array('http' => array('header' => array('Authorization: Bearer abc', 'Proxy-Authorization: Basic xyz', 'Cookie: a=b', 'Accept: */*', 'X-Api-Key: secret', 'Private-Token: secret', 'User-Agent: Composer', 'If-Modified-Since: Mon, 09 Nov 2026 00:00:00 GMT')));
 
         $this->assertSame($options, AuthHelper::stripCredentialHeadersOnRedirect($options, 'https://example.org/a', 'https://EXAMPLE.org:443/b'));
         $result = AuthHelper::stripCredentialHeadersOnRedirect($options, 'https://example.org/a', 'https://example.net/b');
-        $this->assertSame(array('Proxy-Authorization: Basic xyz', 'Accept: */*'), $result['http']['header']);
+        $this->assertSame(array('Proxy-Authorization: Basic xyz', 'Accept: */*', 'User-Agent: Composer', 'If-Modified-Since: Mon, 09 Nov 2026 00:00:00 GMT'), $result['http']['header']);
 
         $stringHeaders = array('http' => array('header' => "Accept: */*\nAuthorization: Bearer abc"));
         $result = AuthHelper::stripCredentialHeadersOnRedirect($stringHeaders, 'https://example.org/a', 'http://example.org/b');

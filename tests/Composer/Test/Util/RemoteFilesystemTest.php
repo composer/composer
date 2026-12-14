@@ -324,7 +324,7 @@ class RemoteFilesystemTest extends TestCase
 
         $this->assertStringContainsString('Authorization: Bearer abc', $sentHeaders[0]);
         $this->assertSame($expectAuthHeader, false !== strpos($sentHeaders[1], 'Authorization: Bearer abc'));
-        $this->assertStringContainsString('X-Custom: 1', $sentHeaders[1]);
+        $this->assertSame($expectAuthHeader, false !== strpos($sentHeaders[1], 'X-Custom: 1'));
     }
 
     /**
