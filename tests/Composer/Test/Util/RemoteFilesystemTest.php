@@ -312,7 +312,7 @@ class RemoteFilesystemTest extends TestCase
 
         self::assertStringContainsString('Authorization: Bearer abc', $sentHeaders[0]);
         self::assertSame($expectAuthHeader, str_contains($sentHeaders[1], 'Authorization: Bearer abc'));
-        self::assertStringContainsString('X-Custom: 1', $sentHeaders[1]);
+        self::assertSame($expectAuthHeader, str_contains($sentHeaders[1], 'X-Custom: 1'));
     }
 
     /**
