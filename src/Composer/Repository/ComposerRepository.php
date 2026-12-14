@@ -1886,7 +1886,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
 
                 if ($cacheKey && !$this->cache->isReadOnly()) {
                     if ($storeLastModifiedTime) {
-                        $lastModifiedDate = $response->getHeader('last-modified');
+                        $lastModifiedDate = self::filterLastModified($response->getHeader('last-modified'));
                         if ($lastModifiedDate) {
                             $data['last-modified'] = $lastModifiedDate;
                             $json = JsonFile::encode($data, 0);
@@ -1969,7 +1969,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             $data = $response->decodeJson();
             ResponseWarnings::output($this->io, $this->url, $data);
 
-            $lastModifiedDate = $response->getHeader('last-modified');
+            $lastModifiedDate = self::filterLastModified($response->getHeader('last-modified'));
             $response->collect();
             if ($lastModifiedDate) {
                 $data['last-modified'] = $lastModifiedDate;
@@ -1996,6 +1996,26 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
 
             return true;
         }
+    }
+
+    /**
+     * Returns the Last-Modified header value if it is safe to store in the cache
+     *
+     * A date too far in the future (e.g. due to a misconfigured server clock) would be
+     * sent back as If-Modified-Since and could keep stale metadata cached indefinitely.
+     */
+    private static function filterLastModified(?string $lastModified): ?string
+    {
+        if ($lastModified === null || $lastModified === '') {
+            return null;
+        }
+
+        $timestamp = strtotime($lastModified);
+        if ($timestamp !== false && $timestamp > time() + 600) {
+            return null;
+        }
+
+        return $lastModified;
     }
 
     /**
@@ -2068,7 +2088,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             $data = $response->decodeJson();
             ResponseWarnings::output($io, $url, $data);
 
-            $lastModifiedDate = $response->getHeader('last-modified');
+            $lastModifiedDate = self::filterLastModified($response->getHeader('last-modified'));
             $response->collect();
             if ($lastModifiedDate) {
                 $data['last-modified'] = $lastModifiedDate;

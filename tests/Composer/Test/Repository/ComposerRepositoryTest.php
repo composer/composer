@@ -1059,7 +1059,7 @@ class ComposerRepositoryTest extends TestCase
                             'summary-url' => '/lists/all/summary.json',
                         ],
                     ]),
-                    'headers' => ['Last-Modified: Tue, 01 Jan 2099 00:00:00 GMT'],
+                    'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT'],
                 ],
                 [
                     'url' => 'https://example.org/lists/all/summary.json',
@@ -1068,7 +1068,7 @@ class ComposerRepositoryTest extends TestCase
                             'malware' => ['evil/pkg' => '*'],
                         ],
                     ]),
-                    'headers' => ['Last-Modified: Tue, 01 Jan 2099 00:00:00 GMT'],
+                    'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT'],
                 ],
                 [
                     'url' => 'https://example.org/p2/evil/pkg.json',
@@ -1082,7 +1082,7 @@ class ComposerRepositoryTest extends TestCase
                             ]],
                         ],
                     ]),
-                    'headers' => ['Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT'],
+                    'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT'],
                 ],
             ],
             true
@@ -1141,9 +1141,9 @@ class ComposerRepositoryTest extends TestCase
         $httpDownloader->expects(
             [
                 // First call: fresh fetches, populating the on-disk cache.
-                ['url' => 'https://example.org/packages.json', 'body' => $packagesJsonBody, 'headers' => ['Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT']],
-                ['url' => 'https://example.org/lists/all/summary.json', 'body' => $summaryBody, 'headers' => ['Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT']],
-                ['url' => 'https://example.org/p2/evil/pkg.json', 'body' => $metadataBody, 'headers' => ['Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT']],
+                ['url' => 'https://example.org/packages.json', 'body' => $packagesJsonBody, 'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT']],
+                ['url' => 'https://example.org/lists/all/summary.json', 'body' => $summaryBody, 'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT']],
+                ['url' => 'https://example.org/p2/evil/pkg.json', 'body' => $metadataBody, 'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT']],
                 // Second call: cache age on packages.json keeps it cache-fresh; summary + metadata revalidate via 304.
                 ['url' => 'https://example.org/lists/all/summary.json', 'status' => 304, 'body' => ''],
                 ['url' => 'https://example.org/p2/evil/pkg.json', 'status' => 304, 'body' => ''],
