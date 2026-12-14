@@ -229,8 +229,9 @@ class AuthHelper
     }
 
     /**
-     * Drops credential headers from request options when a redirect leaves the origin (scheme, host and port)
-     * of the previous request. Auth configured per origin is re-added for the new URL by addAuthenticationHeader.
+     * Drops headers from request options when a redirect leaves the origin (scheme, host and port) of the
+     * previous request, keeping only a known safe set. Custom headers may carry credentials (e.g. API keys), so
+     * they are not sent to another origin. Auth configured per origin is re-added for the new URL by addAuthenticationHeader.
      *
      * @internal
      * @param mixed[] $options
@@ -252,7 +253,8 @@ class AuthHelper
 
         $kept = array();
         foreach ((array) $headers as $header) {
-            if (!is_string($header) || !Preg::isMatch('{^\s*(?:authorization|cookie)\s*:}i', $header)) {
+            // Proxy-Authorization is kept as the proxy does not change with the redirect target
+            if (!is_string($header) || Preg::isMatch('{^\s*(?:accept|accept-encoding|accept-language|connection|content-type|if-modified-since|if-none-match|proxy-authorization|user-agent)\s*:}i', $header)) {
                 $kept[] = $header;
             }
         }
