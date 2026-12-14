@@ -27,7 +27,7 @@ use React\Promise\Promise;
  * @internal
  * @author Jordi Boggiano <j.boggiano@seld.be>
  * @author Nicolas Grekas <p@tchwork.com>
- * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null}
+ * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, queueRestarts: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null}
  * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null}
  * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6}
  * @phpstan-type DelayedJob array{job: Job, url: non-empty-string, attributes: RetryAttributes, at: float}
@@ -87,6 +87,14 @@ class CurlDownloader
     private $maxRedirects = 20;
     /** @var int */
     private $maxRetries = 3;
+    /**
+     * How often a transfer which timed out waiting for a free connection to its host is started again before the
+     * timeout is treated like any other, see wasWaitingForAConnection(). Each restart waits for up to the 10s
+     * connect timeout again, so this bounds the wait when the other transfers to the host stay busy for good
+     *
+     * @var int<0, max>
+     */
+    private $maxQueueRestarts = 9;
     /**
      * Seconds a transfer may go without receiving anything before it is given up on and retried, so a server
      * which accepted the connection but stopped answering does not hold the request for the whole CURLOPT_TIMEOUT
@@ -196,7 +204,7 @@ class CurlDownloader
     /**
      * @param mixed[]  $options
      *
-     * @param array{retryAuthFailure?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null} $attributes
+     * @param array{retryAuthFailure?: bool, redirects?: int<0, max>, retries?: int<0, max>, authRetries?: int<0, max>, queueRestarts?: int<0, max>, storeAuth?: 'prompt'|bool, ipResolve?: 4|6|null} $attributes
      * @param non-empty-string $url
      *
      * @return int internal job id
@@ -208,6 +216,7 @@ class CurlDownloader
             'redirects' => 0,
             'retries' => 0,
             'authRetries' => 0,
+            'queueRestarts' => 0,
             'storeAuth' => false,
             'ipResolve' => null,
         ], $attributes);
@@ -513,10 +522,15 @@ class CurlDownloader
                     }
                     $progress['error_code'] = $errno;
 
-                    // the request was never sent, so starting it again costs the server nothing and is not a retry
-                    if ($errno === 28 /* CURLE_OPERATION_TIMEDOUT */ && $this->wasWaitingForAConnection($job['url'], $progress)) {
-                        $this->io->writeError('Restarting ' . Url::sanitize($job['url']) . ' which timed out waiting for a free connection to its host', true, IOInterface::DEBUG);
-                        $this->restartJob($job, $job['url']);
+                    // the request was never sent, so starting it again costs the server nothing and is not a retry,
+                    // but only up to a point, so a host whose connections stay busy cannot keep the job waiting forever
+                    if (
+                        $errno === 28 /* CURLE_OPERATION_TIMEDOUT */
+                        && $job['attributes']['queueRestarts'] < $this->maxQueueRestarts
+                        && $this->wasWaitingForAConnection($job['url'], $progress)
+                    ) {
+                        $this->io->writeError('Restarting ('.($job['attributes']['queueRestarts'] + 1).') ' . Url::sanitize($job['url']) . ' which timed out waiting for a free connection to its host', true, IOInterface::DEBUG);
+                        $this->restartJob($job, $job['url'], ['queueRestarts' => $job['attributes']['queueRestarts'] + 1]);
                         continue;
                     }
 
@@ -960,7 +974,7 @@ class CurlDownloader
      * @param  Job    $job
      * @param non-empty-string $url
      *
-     * @param  array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries?: int<1, max>, authRetries?: int<1, max>, ipResolve?: 4|6} $attributes
+     * @param  array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries?: int<1, max>, authRetries?: int<1, max>, queueRestarts?: int<1, max>, ipResolve?: 4|6} $attributes
      */
     private function restartJob(array $job, string $url, array $attributes = []): void
     {

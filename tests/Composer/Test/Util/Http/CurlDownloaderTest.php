@@ -260,6 +260,51 @@ class CurlDownloaderTest extends TestCase
         fclose($server);
 
         self::assertStringNotContainsString('due to curl error 28', $io->getOutput());
+        self::assertStringContainsString('Restarting (1) ', $io->getOutput());
+    }
+
+    public function testTransferWaitingForAConnectionIsOnlyRestartedAFewTimes(): void
+    {
+        if (!defined('CURLMOPT_MAX_HOST_CONNECTIONS')) {
+            self::markTestSkipped('curl does not support CURLMOPT_MAX_HOST_CONNECTIONS');
+        }
+
+        $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+        if (false === $server) {
+            self::fail('Could not listen on a local port: '.$errstr);
+        }
+        $port = (int) parse_url('tcp://'.stream_socket_get_name($server, false), PHP_URL_PORT);
+        $io = new BufferIO('', OutputInterface::VERBOSITY_DEBUG);
+        $downloader = $this->createDownloader($io);
+        // as if the waiting transfer had already used up its restarts
+        $this->writeProperty($downloader, 'maxQueueRestarts', 0);
+
+        // one transfer more than the 8 connections allowed per host, so the last one has to wait for a connection
+        $ids = [];
+        for ($i = 0; $i <= 8; $i++) {
+            $ids[] = $downloader->download(
+                static function (): void {
+                },
+                static function (): void {
+                },
+                '127.0.0.1:'.$port,
+                'http://127.0.0.1:'.$port.'/file'.$i,
+                []
+            );
+        }
+
+        // once out of restarts, the timeout is a timeout like any other and counts against the retries
+        $deadline = microtime(true) + 12;
+        while (microtime(true) < $deadline && false === strpos($io->getOutput(), 'due to curl error 28')) {
+            $downloader->tick();
+        }
+        foreach ($ids as $id) {
+            $downloader->abortRequest($id);
+        }
+        fclose($server);
+
+        self::assertStringContainsString('Retrying (1) http://127.0.0.1:', $io->getOutput());
+        self::assertStringNotContainsString('Restarting (', $io->getOutput());
     }
 
     public function testUnauthorizedRequestWhichWasOnlyRetriedForNetworkErrorsGetsCredentialsFromAnotherRequest(): void
@@ -688,7 +733,7 @@ class CurlDownloaderTest extends TestCase
         return [
             'url' => 'https://'.$origin.'/packages.json',
             'origin' => $origin,
-            'attributes' => ['retryAuthFailure' => false, 'redirects' => 0, 'retries' => $retries, 'authRetries' => 0, 'storeAuth' => false, 'ipResolve' => null],
+            'attributes' => ['retryAuthFailure' => false, 'redirects' => 0, 'retries' => $retries, 'authRetries' => 0, 'queueRestarts' => 0, 'storeAuth' => false, 'ipResolve' => null],
             'options' => [],
             'filename' => null,
             'curlHandle' => curl_init(),
