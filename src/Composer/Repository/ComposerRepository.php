@@ -1887,7 +1887,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                 if ($cacheKey && !$this->cache->isReadOnly()) {
                     if ($storeLastModifiedTime) {
                         $lastModifiedDate = self::filterLastModified($response->getHeader('last-modified'));
-                        if ($lastModifiedDate) {
+                        if ($lastModifiedDate !== null) {
                             $data['last-modified'] = $lastModifiedDate;
                             $json = JsonFile::encode($data, 0);
                         }
@@ -1971,7 +1971,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
 
             $lastModifiedDate = self::filterLastModified($response->getHeader('last-modified'));
             $response->collect();
-            if ($lastModifiedDate) {
+            if ($lastModifiedDate !== null) {
                 $data['last-modified'] = $lastModifiedDate;
                 $json = JsonFile::encode($data, 0);
             }
@@ -2090,7 +2090,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
 
             $lastModifiedDate = self::filterLastModified($response->getHeader('last-modified'));
             $response->collect();
-            if ($lastModifiedDate) {
+            if ($lastModifiedDate !== null) {
                 $data['last-modified'] = $lastModifiedDate;
                 $json = JsonFile::encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             }

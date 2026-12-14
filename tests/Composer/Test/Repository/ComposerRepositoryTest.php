@@ -1391,6 +1391,40 @@ class ComposerRepositoryTest extends TestCase
         self::assertFalse($repository->isOwnDistUrl($package), 'a mirror must not make the repository claim ownership of the dist URL');
     }
 
+    public function testLastModifiedTooFarInTheFutureIsNotCached(): void
+    {
+        $config = FactoryMock::createConfig();
+        $repoArgs = ['url' => 'https://example.org/packages.json', 'options' => ['http' => ['verify_peer' => false]]];
+        $options = ['http' => ['verify_peer' => false]];
+
+        $packagesJsonBody = JsonFile::encode(['metadata-url' => 'https://example.org/p2/%package%.json']);
+        $metadataBody = JsonFile::encode(['packages' => ['foo/bar' => [['name' => 'foo/bar', 'version' => '1.0.0']]]]);
+        $emptyMetadataBody = JsonFile::encode(['packages' => ['foo/bar' => []]]);
+        $futureDate = gmdate('D, d M Y H:i:s', time() + 3600).' GMT';
+        $nearFutureDate = gmdate('D, d M Y H:i:s', time() + 60).' GMT';
+
+        $httpDownloader = $this->getHttpDownloaderMock();
+        $httpDownloader->expects(
+            [
+                // First run: Last-Modified 1h in the future must not be stored, 1min in the future is tolerated
+                ['url' => 'https://example.org/packages.json', 'options' => $options, 'body' => $packagesJsonBody, 'headers' => ['Last-Modified: '.$futureDate]],
+                ['url' => 'https://example.org/p2/foo/bar.json', 'options' => $options, 'body' => $metadataBody, 'headers' => ['Last-Modified: '.$nearFutureDate]],
+                ['url' => 'https://example.org/p2/foo/bar~dev.json', 'options' => $options, 'body' => $emptyMetadataBody],
+                // Second run: packages.json is re-fetched without If-Modified-Since, p2 file is revalidated with it
+                ['url' => 'https://example.org/packages.json', 'options' => $options, 'body' => $packagesJsonBody],
+                ['url' => 'https://example.org/p2/foo/bar.json', 'options' => ['http' => ['verify_peer' => false, 'header' => ['If-Modified-Since: '.$nearFutureDate]]], 'status' => 304, 'body' => ''],
+                ['url' => 'https://example.org/p2/foo/bar~dev.json', 'options' => $options, 'body' => $emptyMetadataBody],
+            ],
+            true
+        );
+
+        $firstRepo = new ComposerRepository($repoArgs, new NullIO(), $config, $httpDownloader);
+        self::assertNotNull($firstRepo->findPackage('foo/bar', '1.0.0'));
+
+        $secondRepo = new ComposerRepository($repoArgs, new NullIO(), $config, $httpDownloader);
+        self::assertNotNull($secondRepo->findPackage('foo/bar', '1.0.0'));
+    }
+
     public function testRequirePublishedTimeOption(): void
     {
         $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
