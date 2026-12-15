@@ -1014,12 +1014,12 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             $cached = json_decode($cached, true);
             if (is_array($cached)) {
                 $contents = $cached;
-                $lastModified = $cached['last-modified'] ?? null;
+                $lastModified = self::getCachedLastModified($cached);
             }
         }
 
         $data = null;
-        $promise = $this->asyncFetchFile($this->filterConfig->summaryUrl, $cacheKey, $lastModified)
+        $promise = $this->asyncFetchFile($this->filterConfig->summaryUrl, $cacheKey, $lastModified, $contents !== null)
             ->then(static function ($response) use (&$data, $contents): void {
                 if (true === $response) {
                     $data = $contents;
@@ -1245,8 +1245,8 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                     if (isset($alreadyLoaded[$name])) {
                         $packages = $contents;
                         $packagesSource = 'cached file ('.$cacheKey.' originating from '.Url::sanitize($url).')';
-                    } elseif (isset($contents['last-modified'])) {
-                        $response = $this->fetchFileIfLastModified($url, $cacheKey, $contents['last-modified']);
+                    } elseif (null !== ($lastModified = self::getCachedLastModified($contents))) {
+                        $response = $this->fetchFileIfLastModified($url, $cacheKey, $lastModified);
                         $packages = true === $response ? $contents : $response;
                         $packagesSource = true === $response ? 'cached file ('.$cacheKey.' originating from '.Url::sanitize($url).')' : 'downloaded file ('.Url::sanitize($url).')';
                     }
@@ -1476,10 +1476,10 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         $lastModified = null;
         if ($contents = $this->cache->read($cacheKey)) {
             $contents = json_decode($contents, true);
-            $lastModified = $contents['last-modified'] ?? null;
+            $lastModified = self::getCachedLastModified($contents);
         }
 
-        return $this->asyncFetchFile($url, $cacheKey, $lastModified)
+        return $this->asyncFetchFile($url, $cacheKey, $lastModified, is_array($contents))
             ->then(static function ($response) use ($url, $cacheKey, $contents, $packageName): array {
                 $packagesSource = 'downloaded file ('.Url::sanitize($url).')';
 
@@ -1555,8 +1555,8 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             $cachedData = json_decode($cachedData, true);
             if ($rootMaxAge !== null && ($age = $this->cache->getAge('packages.json')) !== false && $age <= $rootMaxAge) {
                 $data = $cachedData;
-            } elseif (isset($cachedData['last-modified'])) {
-                $response = $this->fetchFileIfLastModified($this->getPackagesJsonUrl(), 'packages.json', $cachedData['last-modified']);
+            } elseif (null !== ($lastModified = self::getCachedLastModified($cachedData))) {
+                $response = $this->fetchFileIfLastModified($this->getPackagesJsonUrl(), 'packages.json', $lastModified);
                 $data = true === $response ? $cachedData : $response;
             }
         }
@@ -1999,9 +1999,31 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
     }
 
     /**
+     * Returns the last-modified value stored in a cache entry if it can be used for an If-Modified-Since request
+     *
+     * A date too far in the future (e.g. stored from a server with a misconfigured clock) could make
+     * the server answer 304 Not Modified indefinitely and keep stale metadata cached, so it is ignored.
+     *
+     * @param mixed $cachedData
+     */
+    private static function getCachedLastModified($cachedData): ?string
+    {
+        if (!is_array($cachedData) || !isset($cachedData['last-modified']) || !is_string($cachedData['last-modified']) || $cachedData['last-modified'] === '') {
+            return null;
+        }
+
+        $timestamp = strtotime($cachedData['last-modified']);
+        if ($timestamp !== false && $timestamp > time() + 600) {
+            return null;
+        }
+
+        return $cachedData['last-modified'];
+    }
+
+    /**
      * @phpstan-return PromiseInterface<array<mixed>|true> true if the response was a 304 and the cache is fresh, otherwise it returns the decoded json
      */
-    private function asyncFetchFile(string $filename, string $cacheKey, ?string $lastModifiedTime = null): PromiseInterface
+    private function asyncFetchFile(string $filename, string $cacheKey, ?string $lastModifiedTime = null, bool $isCached = false): PromiseInterface
     {
         if ('' === $filename) {
             throw new \InvalidArgumentException('$filename should not be an empty string');
@@ -2011,7 +2033,8 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             return \React\Promise\resolve(['packages' => []]);
         }
 
-        if (isset($this->freshMetadataUrls[$filename]) && $lastModifiedTime) {
+        // $lastModifiedTime may be null for a cached entry whose stored date was ignored, so check $isCached too
+        if (isset($this->freshMetadataUrls[$filename]) && ($isCached || (bool) $lastModifiedTime)) {
             // make it look like we got a 304 response
             /** @var PromiseInterface<true> $promise */
             $promise = \React\Promise\resolve(true);
