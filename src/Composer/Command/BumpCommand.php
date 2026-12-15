@@ -121,17 +121,16 @@ EOT
         unset($contents);
 
         $composer = $this->requireComposer();
-        $hasLockfileDisabled = !$composer->getConfig()->has('lock') || $composer->getConfig()->get('lock');
-        if (!$hasLockfileDisabled) {
-            $repo = $composer->getLocker()->getLockedRepository(true);
-        } elseif ($composer->getLocker()->isLocked()) {
-            if (!$composer->getLocker()->isFresh()) {
+        $locker = $composer->getLocker();
+        if ($locker->isLocked()) {
+            // if the lock file is disabled, this is the lock data an update kept in memory, so there is no file to compare with
+            if ($composer->getConfig()->get('lock') && !$locker->isFresh()) {
                 $io->writeError('<error>The lock file is not up to date with the latest changes in composer.json. Run the appropriate `update` to fix that before you use the `bump` command.</error>');
 
                 return self::ERROR_LOCK_OUTDATED;
             }
 
-            $repo = $composer->getLocker()->getLockedRepository(true);
+            $repo = $locker->getLockedRepository(true);
         } else {
             $repo = $composer->getRepositoryManager()->getLocalRepository();
         }
