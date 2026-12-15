@@ -237,7 +237,7 @@ outeropt: set
         self::assertSame(2, $appTester->getStatusCode());
 
         $appTester = $this->getApplicationTester();
-        $appTester->run(['command' => 'test-ref', '--outeropt' => true, 'req-arg' => 'lala']);
+        $appTester->run(['command' => 'test-ref', '--outeropt' => '1', 'req-arg' => 'lala']);
 
         self::assertSame('innerarg
 lala
