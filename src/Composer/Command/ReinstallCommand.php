@@ -78,15 +78,13 @@ EOT
 
         $localRepo = $composer->getRepositoryManager()->getLocalRepository();
         $packagesToReinstall = [];
-        $packageNamesToReinstall = [];
         if (\count($input->getOption('type')) > 0) {
             if (\count($input->getArgument('packages')) > 0) {
                 throw new \InvalidArgumentException('You cannot specify package names and filter by type at the same time.');
             }
             foreach ($localRepo->getCanonicalPackages() as $package) {
                 if (in_array($package->getType(), $input->getOption('type'), true)) {
-                    $packagesToReinstall[] = $package;
-                    $packageNamesToReinstall[] = $package->getName();
+                    $packagesToReinstall[$package->getName()] = $package;
                 }
             }
         } else {
@@ -99,8 +97,7 @@ EOT
                 foreach ($localRepo->getCanonicalPackages() as $package) {
                     if (Preg::isMatch($patternRegexp, $package->getName())) {
                         $matched = true;
-                        $packagesToReinstall[] = $package;
-                        $packageNamesToReinstall[] = $package->getName();
+                        $packagesToReinstall[$package->getName()] = $package;
                     }
                 }
 
@@ -125,7 +122,7 @@ EOT
         $presentPackages = $localRepo->getPackages();
         $resultPackages = $presentPackages;
         foreach ($presentPackages as $index => $package) {
-            if (in_array($package->getName(), $packageNamesToReinstall, true)) {
+            if (isset($packagesToReinstall[$package->getName()])) {
                 unset($presentPackages[$index]);
             }
         }
