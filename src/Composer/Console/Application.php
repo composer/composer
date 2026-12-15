@@ -290,12 +290,13 @@ class Application extends BaseApplication
                 if ($uid = (int) Platform::getEnv('SUDO_UID')) {
                     // Silently clobber any sudo credentials on the invoking user to avoid privilege escalations later on
                     // ref. https://github.com/composer/composer/issues/5119
-                    Silencer::call('exec', "sudo -u \\#{$uid} sudo -K > /dev/null 2>&1");
+                    Silencer::call('exec', "sudo -u \\#{$uid} sudo -k > /dev/null 2>&1");
                 }
             }
 
             // Silently clobber any remaining sudo leases on the current user as well to avoid privilege escalations
-            Silencer::call('exec', 'sudo -K > /dev/null 2>&1');
+            // -k only resets this session's lease, which is the one child processes would use, and leaves other terminals alone
+            Silencer::call('exec', 'sudo -k > /dev/null 2>&1');
         }
 
         // avoid loading plugins/initializing the Composer instance earlier than necessary if no plugin command is needed
