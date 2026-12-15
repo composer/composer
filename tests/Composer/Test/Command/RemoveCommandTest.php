@@ -406,6 +406,22 @@ Lock file operations: 0 installs, 0 updates, 2 removals
         self::assertStringContainsString('composer why --locked root/req', $appTester->getDisplay(true));
     }
 
+    public function testRemoveWithNoInstallAndUpdateNoDevDetectsAPackageStillRequiredByADevPackage(): void
+    {
+        $this->initTempComposer([
+            'repositories' => [['type' => 'package', 'package' => ['name' => 'root/req', 'version' => '1.0.0']]],
+            'require' => ['root/req' => '1.*'],
+            'require-dev' => ['dev/tool' => '1.*'],
+        ]);
+        $tool = self::getPackage('dev/tool');
+        self::configureLinks($tool, ['require' => ['root/req' => '1.*']]);
+        $this->createComposerLock([self::getPackage('root/req')], [$tool]);
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(Command::INVALID, $appTester->run(['command' => 'remove', 'packages' => ['root/req'], '--no-install' => true, '--update-no-dev' => true, '--no-audit' => true, '--no-interaction' => true]));
+        self::assertStringContainsString('composer why --locked root/req', $appTester->getDisplay(true));
+    }
+
     public function testRemoveWithNoInstallLeavesInstalledPackagesUntouched(): void
     {
         $this->initTempComposer([

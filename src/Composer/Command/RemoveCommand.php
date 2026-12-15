@@ -306,7 +306,7 @@ EOT
 
         if (!$dryRun && $status === 0) {
             $noInstall = $input->getOption('no-install');
-            $repository = $noInstall ? $composer->getLocker()->getLockedRepository($updateDevMode) : $composer->getRepositoryManager()->getLocalRepository();
+            $repository = $noInstall ? $composer->getLocker()->getLockedRepository(true) : $composer->getRepositoryManager()->getLocalRepository();
             foreach ($packages as $package) {
                 if ($repository->findPackages($package)) {
                     $why = $noInstall && $composer->getConfig()->get('lock') ? 'composer why --locked' : 'composer why';
