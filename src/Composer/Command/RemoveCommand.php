@@ -304,10 +304,13 @@ EOT
             Filesystem::safeFilePutContents($jsonFile->getPath(), $composerBackup);
         }
 
-        if (!$dryRun) {
+        if (!$dryRun && $status === 0) {
+            $noInstall = $input->getOption('no-install');
+            $repository = $noInstall ? $composer->getLocker()->getLockedRepository($updateDevMode) : $composer->getRepositoryManager()->getLocalRepository();
             foreach ($packages as $package) {
-                if ($composer->getRepositoryManager()->getLocalRepository()->findPackages($package)) {
-                    $io->writeError('<error>Removal failed, '.$package.' is still present, it may be required by another package. See `composer why '.$package.'`.</error>');
+                if ($repository->findPackages($package)) {
+                    $why = $noInstall && $composer->getConfig()->get('lock') ? 'composer why --locked' : 'composer why';
+                    $io->writeError('<error>Removal failed, '.$package.' is still present, it may be required by another package. See `'.$why.' '.$package.'`.</error>');
 
                     return 2;
                 }

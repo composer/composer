@@ -391,7 +391,22 @@ Lock file operations: 0 installs, 0 updates, 2 removals
         self::assertEquals(['require' => ['root/req' => '1.*', 'root/another' => '1.*', 'another/req' => '1.*']], (new JsonFile('./composer.json'))->read());
     }
 
-    public function testPackageStillPresentErrorWhenNoInstallFlagUsed(): void
+    public function testRemoveWithNoInstallDetectsAPackageStillRequiredInTheLockFile(): void
+    {
+        $this->initTempComposer([
+            'repositories' => [['type' => 'package', 'package' => ['name' => 'root/req', 'version' => '1.0.0']]],
+            'require' => ['root/req' => '1.*', 'root/other' => '1.*'],
+        ]);
+        $other = self::getPackage('root/other');
+        self::configureLinks($other, ['require' => ['root/req' => '1.*']]);
+        $this->createComposerLock([self::getPackage('root/req'), $other]);
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(Command::INVALID, $appTester->run(['command' => 'remove', 'packages' => ['root/req'], '--no-install' => true, '--no-audit' => true, '--no-interaction' => true]));
+        self::assertStringContainsString('composer why --locked root/req', $appTester->getDisplay(true));
+    }
+
+    public function testRemoveWithNoInstallLeavesInstalledPackagesUntouched(): void
     {
         $this->initTempComposer([
             'repositories' => [],
@@ -405,12 +420,12 @@ Lock file operations: 0 installs, 0 updates, 2 removals
         $this->createComposerLock([$rootReqPackage]);
 
         $appTester = $this->getApplicationTester();
-        self::assertEquals(Command::INVALID, $appTester->run(['command' => 'remove', 'packages' => ['root/req'], '--no-install' => true, '--no-audit' => true, '--no-interaction' => true]));
+        self::assertEquals(Command::SUCCESS, $appTester->run(['command' => 'remove', 'packages' => ['root/req'], '--no-install' => true, '--no-audit' => true, '--no-interaction' => true]));
         self::assertStringContainsString('./composer.json has been updated', $appTester->getDisplay(true));
         self::assertStringContainsString('Lock file operations: 0 installs, 0 updates, 1 removal', $appTester->getDisplay(true));
         self::assertStringContainsString('- Removing root/req (1.0.0)', $appTester->getDisplay(true));
         self::assertStringContainsString('Writing lock file', $appTester->getDisplay(true));
-        self::assertStringContainsString('Removal failed, root/req is still present, it may be required by another package. See `composer why root/req`', $appTester->getDisplay(true));
+        self::assertStringNotContainsString('Removal failed', $appTester->getDisplay(true));
         self::assertSame(['repositories' => [['packagist.org' => false]]], (new JsonFile('./composer.json'))->read());
         self::assertEmpty((new JsonFile('./composer.lock'))->read()['packages']);
         self::assertEquals([['name' => 'root/req', 'version' => '1.0.0', 'version_normalized' => '1.0.0.0', 'type' => 'library', 'install-path' => '../root/req']], (new JsonFile('./vendor/composer/installed.json'))->read()['packages']);
