@@ -237,7 +237,6 @@ outeropt: set
         self::assertSame(2, $appTester->getStatusCode());
 
         $appTester = $this->getApplicationTester();
-        // explicit value as symfony/console 8.3+ stringifies true as a bare --outeropt, which then reads as null or consumes the next arg
         $appTester->run(['command' => 'test-ref', '--outeropt' => 'foo', 'req-arg' => 'lala']);
 
         self::assertSame('innerarg
