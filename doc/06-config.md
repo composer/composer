@@ -1250,6 +1250,10 @@ Defaults to `vendor`. You can install dependencies into a different directory if
 you want to. `$HOME` and `~` will be replaced by your home directory's path in
 vendor-dir and all `*-dir` options below.
 
+When set in `composer.json`, this option is only read from the
+[root package](04-schema.md#root-package). A dependency cannot use it to install
+its own dependencies into a separate vendor directory.
+
 ## bin-dir
 
 Defaults to `vendor/bin`. If a project includes binaries, they will be symlinked
