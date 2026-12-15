@@ -123,12 +123,16 @@ class VersionBumper
                 } else {
                     $replacement = $newPrettyConstraint.$suffix;
                 }
+                // never lower a part's lower bound, even if another part's bump keeps the whole constraint from getting looser
+                if ($parser->parseConstraints($replacement)->getLowerBound()->compareTo($parser->parseConstraints($match[0])->getLowerBound(), '<')) {
+                    continue;
+                }
                 $modified = substr_replace($modified, $replacement, $match[1], Platform::strlen($match[0]));
             }
 
-            // if it is strictly equal to the previous one then no need to change anything
             $newConstraint = $parser->parseConstraints($modified);
-            if (Intervals::isSubsetOf($newConstraint, $constraint) && Intervals::isSubsetOf($constraint, $newConstraint)) {
+            // if it is equal to the previous one then no need to change anything, and if it is looser (^2.3 + 2.x-dev -> ^2) it must not be changed
+            if (Intervals::isSubsetOf($constraint, $newConstraint)) {
                 return $prettyConstraint;
             }
 
