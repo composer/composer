@@ -123,6 +123,10 @@ class VersionBumper
                 } else {
                     $replacement = $newPrettyConstraint.$suffix;
                 }
+                // never lower a part's lower bound, even if another part's bump keeps the whole constraint from getting looser
+                if ($parser->parseConstraints($replacement)->getLowerBound()->compareTo($parser->parseConstraints($match[0])->getLowerBound(), '<')) {
+                    continue;
+                }
                 $modified = substr_replace($modified, $replacement, $match[1], Platform::strlen($match[0]));
             }
 

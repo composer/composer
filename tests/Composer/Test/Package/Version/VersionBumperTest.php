@@ -57,6 +57,7 @@ class VersionBumperTest extends TestCase
         yield 'leave caret untouched if the installed dev branch would lower it' => ['^2.3', '2.x-dev', '^2.3'];
         yield 'leave caret untouched if the installed dev branch would lower it/2' => ['^2.3.4@dev', '2.3.x-dev', '^2.3.4@dev'];
         yield 'leave tilde untouched if the installed dev branch would lower it' => ['~2.3.4@dev', '2.3.x-dev', '~2.3.4@dev'];
+        yield 'leave caret untouched if the installed dev branch would lower it while another part gets bumped' => ['~2.0.1 || ^2.3.4', '2.3.x-dev', '~2.3.0 || ^2.3.4'];
         yield 'leave bigger-or-eq untouched if the installed dev branch would lower it' => ['>=2.3', 'dev-main', '>=2.3', '2.x-dev'];
         yield 'non-stable versions abort upgrades' => ['~2', '2.1-beta.1', '~2'];
         yield 'dev reqs are skipped' => ['dev-main', 'dev-foo', 'dev-main'];
