@@ -144,6 +144,14 @@ class ReinstallCommandTest extends TestCase
 
     public function caseProvider(): Generator
     {
+        yield 'reinstall each package once when patterns overlap' => [
+            ['packages' => ['root/anotherreq*', 'root/anotherreq']],
+'- Removing root/anotherreq2 (1.0.0)
+  - Removing root/anotherreq (1.0.0)
+  - Installing root/anotherreq (1.0.0)
+  - Installing root/anotherreq2 (1.0.0)',
+        ];
+
         yield 'reinstall a package by name' => [
             ['packages' => ['root/req', 'root/anotherreq*']],
 '- Removing root/req (1.0.0)
