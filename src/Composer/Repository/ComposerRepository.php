@@ -1019,7 +1019,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         }
 
         $data = null;
-        $promise = $this->asyncFetchFile($this->filterConfig->summaryUrl, $cacheKey, $lastModified)
+        $promise = $this->asyncFetchFile($this->filterConfig->summaryUrl, $cacheKey, $lastModified, $contents !== null)
             ->then(static function ($response) use (&$data, $contents): void {
                 if (true === $response) {
                     $data = $contents;
@@ -1479,7 +1479,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             $lastModified = self::getCachedLastModified($contents);
         }
 
-        return $this->asyncFetchFile($url, $cacheKey, $lastModified)
+        return $this->asyncFetchFile($url, $cacheKey, $lastModified, is_array($contents))
             ->then(static function ($response) use ($url, $cacheKey, $contents, $packageName): array {
                 $packagesSource = 'downloaded file ('.Url::sanitize($url).')';
 
@@ -2023,7 +2023,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
     /**
      * @phpstan-return PromiseInterface<array<mixed>|true> true if the response was a 304 and the cache is fresh, otherwise it returns the decoded json
      */
-    private function asyncFetchFile(string $filename, string $cacheKey, ?string $lastModifiedTime = null): PromiseInterface
+    private function asyncFetchFile(string $filename, string $cacheKey, ?string $lastModifiedTime = null, bool $isCached = false): PromiseInterface
     {
         if ('' === $filename) {
             throw new \InvalidArgumentException('$filename should not be an empty string');
@@ -2033,7 +2033,8 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             return \React\Promise\resolve(['packages' => []]);
         }
 
-        if (isset($this->freshMetadataUrls[$filename]) && $lastModifiedTime) {
+        // $lastModifiedTime may be null for a cached entry whose stored date was ignored, so check $isCached too
+        if (isset($this->freshMetadataUrls[$filename]) && ($isCached || (bool) $lastModifiedTime)) {
             // make it look like we got a 304 response
             /** @var PromiseInterface<true> $promise */
             $promise = \React\Promise\resolve(true);

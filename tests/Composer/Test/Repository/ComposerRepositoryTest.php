@@ -1423,6 +1423,8 @@ class ComposerRepositoryTest extends TestCase
 
         $repository = new ComposerRepository(['url' => 'https://example.org/packages.json', 'options' => $options], new NullIO(), $config, $httpDownloader);
         self::assertNotNull($repository->findPackage('foo/bar', '1.0.0'));
+        // a second lookup reuses the metadata fetched above instead of downloading it again
+        self::assertNotNull($repository->findPackage('foo/bar', '1.0.0'));
     }
 
     public function testRequirePublishedTimeOption(): void
