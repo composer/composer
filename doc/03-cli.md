@@ -487,13 +487,17 @@ This can be used to install CLI utilities globally. Here is an example:
 php composer.phar global require friendsofphp/php-cs-fixer
 ```
 
-Now the `php-cs-fixer` binary is available globally. Make sure your global
-[vendor binaries](articles/vendor-binaries.md) directory is in your `$PATH`
-environment variable, you can get its location with the following command :
+To run `php-cs-fixer` directly from any directory, add the global
+[vendor binaries](articles/vendor-binaries.md) directory to your shell's
+`PATH`. Print the absolute path to add:
 
 ```shell
 php composer.phar global config bin-dir --absolute
 ```
+
+Use the path printed by Composer rather than assuming it is
+`COMPOSER_HOME/vendor/bin`: a custom [`bin-dir`](06-config.md#bin-dir)
+setting or [`COMPOSER_BIN_DIR`](#composer-bin-dir) can change it.
 
 If you wish to update the binary later on you can run a global update:
 
