@@ -519,6 +519,44 @@ OUTPUT
         ];
     }
 
+    public function testUpdateAuditReportsPinnedDevVersion(): void
+    {
+        $this->initTempComposer([
+            'repositories' => [
+                'packages' => [
+                    'type' => 'package',
+                    'package' => [
+                        ['name' => 'acme/lib', 'version' => '5.6.x-dev', 'source' => ['type' => 'git', 'url' => 'https://example.org/acme/lib.git', 'reference' => 'def5678def5678def5678def5678def5678def56']],
+                    ],
+                    'security-advisories' => [
+                        'acme/lib' => [[
+                            'advisoryId' => 'PKSA-test-pinned',
+                            'packageName' => 'acme/lib',
+                            'remoteId' => 'PKSA-test-pinned',
+                            'title' => 'Test Security Vulnerability',
+                            'link' => null,
+                            'cve' => null,
+                            'affectedVersions' => '<=5.6.1',
+                            'source' => 'test',
+                            'reportedAt' => '2026-11-19 19:49:13',
+                            'composerRepository' => 'Package Repository',
+                            'severity' => 'high',
+                            'sources' => [['name' => 'test', 'remoteId' => 'PKSA-test-pinned']],
+                        ]],
+                    ],
+                ],
+            ],
+            'require' => [
+                'acme/lib' => '5.6.x-dev#abc1234',
+            ],
+        ]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'update', '--no-install' => true]);
+
+        self::assertStringContainsString('Could not verify 1 pinned dev package against security advisories.', $appTester->getDisplay(true));
+    }
+
     public function testNoSecurityBlockingAllowsInsecurePackages(): void
     {
         $this->initTempComposer([

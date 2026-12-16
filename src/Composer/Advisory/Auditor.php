@@ -26,6 +26,9 @@ use Composer\Pcre\Preg;
 use Composer\Policy\ListPolicyConfig;
 use Composer\Policy\PolicyConfig;
 use Composer\Repository\RepositorySet;
+use Composer\Semver\Constraint\Constraint;
+use Composer\Semver\Constraint\ConstraintInterface;
+use Composer\Semver\Constraint\MultiConstraint;
 use Composer\Util\PackageInfo;
 use InvalidArgumentException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
@@ -74,11 +77,12 @@ class Auditor
      * @param PackageInterface[] $packages
      * @param self::FORMAT_* $format The format that will be used to output audit results.
      * @param bool $warningOnly If true, outputs a warning. If false, outputs an error.
+     * @param array<string, string> $rootReferences Commit references the root package pins dev requirements to, keyed by lowercase package name
      *
      * @return 0|1 Where 0 on success means no issues found, and 1 means there were issues found
      * @throws InvalidArgumentException If no packages are passed in
      */
-    public function audit(IOInterface $io, RepositorySet $repoSet, PolicyConfig $policyConfig, array $packages, string $format, bool $warningOnly = true, ?FilterListProviderSet $filterListProviderSet = null): int
+    public function audit(IOInterface $io, RepositorySet $repoSet, PolicyConfig $policyConfig, array $packages, string $format, bool $warningOnly = true, ?FilterListProviderSet $filterListProviderSet = null, array $rootReferences = []): int
     {
         $ignoreList = $policyConfig->advisories->getIgnoreListForOperation('audit');
         $ignoredSeverities = $policyConfig->advisories->getIgnoreSeverityForOperation('audit');
@@ -97,6 +101,11 @@ class Auditor
                 $allAdvisories = $result['advisories'];
                 $unreachableRepos = array_merge($unreachableRepos, $result['unreachableRepos']);
             }
+        }
+
+        $pinnedDevVersions = [];
+        if ($policyConfig->advisories->audit !== ListPolicyConfig::AUDIT_IGNORE && $policyConfig->advisories->auditPinnedDevVersions !== ListPolicyConfig::AUDIT_IGNORE) {
+            $pinnedDevVersions = $this->collectPinnedDevVersions($repoSet, $policyConfig, $packages, $rootReferences, $allAdvisories, $format, $ignoreList, $ignoredSeverities, $unreachableRepos);
         }
         ['advisories' => $advisories, 'ignoredAdvisories' => $ignoredAdvisories] = $this->processAdvisories($allAdvisories, $ignoreList, $ignoredSeverities);
 
@@ -155,7 +164,9 @@ class Auditor
             }
         }
 
-        $auditResult = (0 < $failedAdvisoriesCount || 0 < $abandonedCount || 0 < $filteredCount || 0 < $cooldownCount) ? self::STATUS_FAILED : self::STATUS_OK;
+        $pinnedFailCount = $policyConfig->advisories->auditPinnedDevVersions === ListPolicyConfig::AUDIT_FAIL ? count($pinnedDevVersions) : 0;
+
+        $auditResult = (0 < $failedAdvisoriesCount || 0 < $abandonedCount || 0 < $filteredCount || 0 < $cooldownCount || 0 < $pinnedFailCount) ? self::STATUS_FAILED : self::STATUS_OK;
 
         if (self::FORMAT_JSON === $format) {
             $json = [];
@@ -168,6 +179,9 @@ class Auditor
             }
             if ($unreachableRepos !== []) {
                 $json['unreachable-repositories'] = $unreachableRepos;
+            }
+            if ($pinnedDevVersions !== []) {
+                $json['pinned-dev-versions'] = $pinnedDevVersions;
             }
             $json['abandoned'] = array_reduce($abandonedPackages, static function (array $carry, CompletePackageInterface $package): array {
                 $carry[$package->getPrettyName()] = $package->getReplacementPackage();
@@ -246,7 +260,154 @@ class Auditor
             }
         }
 
+        if (count($pinnedDevVersions) > 0) {
+            $plurality = count($pinnedDevVersions) === 1 ? '' : 's';
+            $punctuation = $format === self::FORMAT_SUMMARY ? '.' : ':';
+            $style = $pinnedFailCount > 0 ? 'error' : 'warning';
+
+            $io->write(sprintf('<%s>Could not verify %d pinned dev package%s against security advisories%s</%s>', $style, count($pinnedDevVersions), $plurality, $punctuation, $style));
+            if ($format !== self::FORMAT_SUMMARY) {
+                $this->outputPinnedDevVersions($io, $pinnedDevVersions);
+            } elseif ($affectedPackagesCount === 0 && count($ignoredAdvisories) === 0) {
+                $io->write('Run "composer audit" for details.');
+            }
+        }
+
         return $auditResult;
+    }
+
+    /**
+     * @param array<string, array{version: string, reference: string, advisories: list<string>}> $pinnedDevVersions
+     */
+    private function outputPinnedDevVersions(IOInterface $io, array $pinnedDevVersions): void
+    {
+        foreach ($pinnedDevVersions as $name => $info) {
+            $count = count($info['advisories']);
+            $io->write(sprintf(
+                '  - %s %s#%s: %d advisor%s (%s%s)',
+                $name,
+                $info['version'],
+                $info['reference'],
+                $count,
+                $count === 1 ? 'y' : 'ies',
+                implode(', ', array_slice($info['advisories'], 0, 3)),
+                $count > 3 ? ', ...' : ''
+            ));
+        }
+        $io->write('Pin a tagged release, or ignore these advisories with policy.advisories.ignore-id once reviewed.');
+    }
+
+    /**
+     * Finds advisories overlapping the branch of dev packages the root pins to a commit, which the
+     * version match cannot check as it treats the branch as its latest commit
+     *
+     * @param PackageInterface[] $packages
+     * @param array<string, string> $rootReferences
+     * @param array<string, array<PartialSecurityAdvisory|SecurityAdvisory>> $allAdvisories
+     * @param self::FORMAT_* $format
+     * @param array<string, string|null> $ignoreList
+     * @param array<string, string|null> $ignoredSeverities
+     * @param array<string> $unreachableRepos
+     * @return array<string, array{version: string, reference: string, advisories: list<string>}>
+     */
+    private function collectPinnedDevVersions(RepositorySet $repoSet, PolicyConfig $policyConfig, array $packages, array $rootReferences, array $allAdvisories, string $format, array $ignoreList, array $ignoredSeverities, array &$unreachableRepos): array
+    {
+        $pinned = $this->getPinnedBranchConstraints($packages, $rootReferences);
+        if ($pinned === []) {
+            return [];
+        }
+
+        $findOverlapping = static function (array $advisoriesByName) use ($pinned, $allAdvisories): array {
+            $overlapping = [];
+            foreach ($pinned as $name => $info) {
+                $matchedIds = array_map(static function (PartialSecurityAdvisory $advisory): string {
+                    return $advisory->advisoryId;
+                }, $allAdvisories[$name] ?? []);
+                foreach ($advisoriesByName[$name] ?? [] as $advisory) {
+                    if (!in_array($advisory->advisoryId, $matchedIds, true) && $advisory->affectedVersions->matches($info['constraint'])) {
+                        $overlapping[$name][] = $advisory;
+                    }
+                }
+            }
+
+            return $overlapping;
+        };
+
+        $result = $repoSet->getSecurityAdvisories(array_keys($pinned), $format === self::FORMAT_SUMMARY, $policyConfig->ignoreUnreachable->audit);
+        $overlapping = $findOverlapping($result['advisories']);
+        // only reload full advisories when an overlapping one needs them to be filtered, so a pinned package does not cost an API request on every install
+        if ($format === self::FORMAT_SUMMARY && $this->needsCompleteAdvisoryLoad($overlapping, $ignoreList, $ignoredSeverities)) {
+            $result = $repoSet->getSecurityAdvisories(array_keys($overlapping), false, $policyConfig->ignoreUnreachable->audit);
+            $overlapping = $findOverlapping($result['advisories']);
+        }
+        $unreachableRepos = array_values(array_unique(array_merge($unreachableRepos, $result['unreachableRepos'])));
+
+        $pinnedDevVersions = [];
+        foreach ($this->processAdvisories($overlapping, $ignoreList, $ignoredSeverities)['advisories'] as $name => $advisories) {
+            $pinnedDevVersions[$name] = [
+                'version' => $pinned[$name]['package']->getPrettyVersion(),
+                'reference' => $pinned[$name]['reference'],
+                'advisories' => array_values(array_unique(array_map(static function (PartialSecurityAdvisory $advisory): string {
+                    return $advisory->advisoryId;
+                }, $advisories))),
+            ];
+        }
+
+        return $pinnedDevVersions;
+    }
+
+    /**
+     * Builds the range of the numbered branch (e.g. >=5.6.0 <5.7.0-dev for 5.6.x-dev) of each dev package pinned to a commit by the root
+     *
+     * @param PackageInterface[] $packages
+     * @param array<string, string> $rootReferences
+     * @return array<string, array{package: PackageInterface, constraint: ConstraintInterface, reference: string}>
+     */
+    private function getPinnedBranchConstraints(array $packages, array $rootReferences): array
+    {
+        $pinned = [];
+        foreach ($packages as $package) {
+            $name = $package->getName();
+            if (!isset($rootReferences[$name]) || ($package instanceof AliasPackage && $package->isRootPackageAlias()) || RepositorySet::isUnversionedBranch($package)) {
+                continue;
+            }
+            // the pinned commit is somewhere on the branch, so a numbered branch wins over the narrower alias its HEAD declares
+            if (isset($pinned[$name]) && $package instanceof AliasPackage) {
+                continue;
+            }
+
+            // the lock may still hold another commit if the reference was changed without updating
+            if (!str_starts_with((string) ($package->getSourceReference() ?? $package->getDistReference()), $rootReferences[$name])) {
+                continue;
+            }
+
+            $parts = explode('.', Preg::replace('{-dev$}', '', $package->getVersion()));
+            $branchParts = [];
+            foreach ($parts as $part) {
+                if ($part === '9999999') {
+                    break;
+                }
+                $branchParts[] = (int) $part;
+            }
+            if ($branchParts === [] || count($branchParts) === count($parts)) {
+                continue;
+            }
+
+            $upperParts = $branchParts;
+            $upperParts[count($upperParts) - 1]++;
+
+            // built as objects because parsing ">=5.6.0.0" yields a -dev lower bound, which overlaps advisories fixed in 5.6.0
+            $pinned[$name] = [
+                'package' => $package,
+                'constraint' => new MultiConstraint([
+                    new Constraint('>=', implode('.', array_pad($branchParts, 4, 0))),
+                    new Constraint('<', implode('.', array_pad($upperParts, 4, 0)).'-dev'),
+                ], true),
+                'reference' => $rootReferences[$name],
+            ];
+        }
+
+        return $pinned;
     }
 
     /**

@@ -228,6 +228,11 @@ class ConfigCommandTest extends TestCase
             ['setting-key' => 'policy.advisories.audit', 'setting-value' => ['report']],
             ['config' => ['policy' => ['advisories' => ['audit' => 'report']]]],
         ];
+        yield 'set policy.advisories.audit-pinned-dev-versions' => [
+            [],
+            ['setting-key' => 'policy.advisories.audit-pinned-dev-versions', 'setting-value' => ['fail']],
+            ['config' => ['policy' => ['advisories' => ['audit-pinned-dev-versions' => 'fail']]]],
+        ];
         yield 'set policy.malware.block false' => [
             [],
             ['setting-key' => 'policy.malware.block', 'setting-value' => ['false']],
