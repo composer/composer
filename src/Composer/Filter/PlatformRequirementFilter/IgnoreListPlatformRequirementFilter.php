@@ -41,10 +41,16 @@ final class IgnoreListPlatformRequirementFilter implements PlatformRequirementFi
     {
         $ignoreAll = $ignoreUpperBound = [];
         foreach ($reqList as $req) {
-            if (substr($req, -1) === '+') {
-                $ignoreUpperBound[] = substr($req, 0, -1);
+            $upperBoundOnly = substr($req, -1) === '+';
+            if ($upperBoundOnly) {
+                $req = substr($req, 0, -1);
+            }
+            // php subtypes (php-64bit, php-zts, ...) follow php, as they do for platform overrides
+            $names = strtolower($req) === 'php' ? [$req, 'php-*'] : [$req];
+            if ($upperBoundOnly) {
+                array_push($ignoreUpperBound, ...$names);
             } else {
-                $ignoreAll[] = $req;
+                array_push($ignoreAll, ...$names);
             }
         }
         $this->ignoreRegex = BasePackage::packageNamesToRegexp($ignoreAll);
