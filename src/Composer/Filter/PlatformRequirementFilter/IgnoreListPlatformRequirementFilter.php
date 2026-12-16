@@ -43,7 +43,7 @@ final class IgnoreListPlatformRequirementFilter implements PlatformRequirementFi
         foreach ($reqList as $req) {
             $upperBoundOnly = substr($req, -1) === '+';
             if ($upperBoundOnly) {
-                $req = substr($req, 0, -1);
+                $req = (string) substr($req, 0, -1);
             }
             // php subtypes (php-64bit, php-zts, ...) follow php, as they do for platform overrides
             $names = strtolower($req) === 'php' ? [$req, 'php-*'] : [$req];
