@@ -17,6 +17,7 @@ use Composer\Package\Link;
 use Composer\Package\Locker;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
+use Composer\Util\Platform;
 
 class UpdateCommandTest extends TestCase
 {
@@ -551,8 +552,17 @@ OUTPUT
             ],
         ]);
 
-        $appTester = $this->getApplicationTester();
-        $appTester->run(['command' => 'update', '--no-install' => true]);
+        // CI sets COMPOSER_NO_AUDIT=1, and this test needs the audit that runs after the update
+        $noAudit = Platform::getEnv('COMPOSER_NO_AUDIT');
+        Platform::clearEnv('COMPOSER_NO_AUDIT');
+        try {
+            $appTester = $this->getApplicationTester();
+            $appTester->run(['command' => 'update', '--no-install' => true]);
+        } finally {
+            if ($noAudit !== false) {
+                Platform::putEnv('COMPOSER_NO_AUDIT', $noAudit);
+            }
+        }
 
         self::assertStringContainsString('Could not verify 1 pinned dev package against security advisories.', $appTester->getDisplay(true));
     }
