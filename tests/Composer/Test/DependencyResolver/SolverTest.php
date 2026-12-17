@@ -1015,9 +1015,12 @@ class SolverTest extends TestCase
             'f/f' => new Link('d/d', 'f/f', self::getVersionConstraint('>=', '1.0'), Link::TYPE_REQUIRE),
         ]);
 
+        // g/g <= 2.0 through a virtual package, so the solver does not narrow g/g's candidates by it and still has to learn
         $packageE->setRequires([
-            'g/g' => new Link('e/e', 'g/g', self::getVersionConstraint('<=', '2.0'), Link::TYPE_REQUIRE),
+            'g/virtual' => new Link('e/e', 'g/virtual', self::getVersionConstraint('==', '1.0'), Link::TYPE_REQUIRE),
         ]);
+        $packageG1->setProvides(['g/virtual' => new Link('g/g', 'g/virtual', self::getVersionConstraint('==', '1.0'), Link::TYPE_PROVIDE)]);
+        $packageG2->setProvides(['g/virtual' => new Link('g/g', 'g/virtual', self::getVersionConstraint('==', '1.0'), Link::TYPE_PROVIDE)]);
 
         $this->reposComplete();
 
