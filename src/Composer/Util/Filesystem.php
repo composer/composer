@@ -248,6 +248,12 @@ class Filesystem
     {
         if (!is_dir($directory)) {
             if (file_exists($directory)) {
+                // Another process may have created the directory since the first check.
+                clearstatcache();
+                if (is_dir($directory)) {
+                    return;
+                }
+
                 throw new \RuntimeException(
                     $directory.' exists and is not a directory.'
                 );
