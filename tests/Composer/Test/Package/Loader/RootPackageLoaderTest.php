@@ -20,6 +20,7 @@ use Composer\Package\RootPackage;
 use Composer\Package\Version\VersionGuesser;
 use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
+use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 
 class RootPackageLoaderTest extends TestCase
@@ -166,6 +167,8 @@ class RootPackageLoaderTest extends TestCase
             ->getMock()
         ;
 
+        mkdir($this->initTempComposer().'/.git');
+        Platform::clearEnv('COMPOSER_ROOT_VERSION');
         $process = $this->getProcessExecutorMock();
         $process->expects([
             [
@@ -194,6 +197,8 @@ class RootPackageLoaderTest extends TestCase
             ->getMock()
         ;
 
+        mkdir($this->initTempComposer().'/.git');
+        Platform::clearEnv('COMPOSER_ROOT_VERSION');
         $process = $this->getProcessExecutorMock();
         $process->expects([
             [
