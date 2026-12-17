@@ -135,7 +135,8 @@ EOT
             $packages,
             $this->getAuditFormat($input, 'format'),
             false,
-            $filterListProviderSet
+            $filterListProviderSet,
+            $composer->getPackage()->getReferences()
         ));
 
     }

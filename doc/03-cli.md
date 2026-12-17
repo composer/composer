@@ -1234,6 +1234,10 @@ policies and returns the following exit codes based on the findings:
 * `0` No issues;
 * `1` Found packages matching dependency policies or failed due to missing required packages.
 
+Dev packages pinned to a commit in `composer.json` (like `1.x-dev#abc1234`) whose branch overlaps a
+security advisory are listed separately, as they cannot be verified against it. See
+[config.policy.advisories.audit-pinned-dev-versions](06-config.md#audit-pinned-dev-versions).
+
 ```shell
 php composer.phar audit
 ```
