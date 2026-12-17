@@ -12,6 +12,7 @@
 
 namespace Composer\Test\Downloader;
 
+use Composer\Downloader\DisabledVcsDownloader;
 use Composer\Downloader\DownloadManager;
 use Composer\Package\PackageInterface;
 use Composer\Test\TestCase;
@@ -254,6 +255,46 @@ class DownloadManagerTest extends TestCase
         $manager = new DownloadManager($this->io, false, $this->filesystem);
 
         self::expectException('InvalidArgumentException');
+        $manager->download($package, 'target_dir');
+    }
+
+    public function testDisabledSourceIsSkippedWhenDistIsAvailable(): void
+    {
+        $package = self::getPackage('foo/bar', '1.0.0');
+        $package->setSourceType('hg');
+        $package->setSourceUrl('https://example.org/foo/bar');
+        $package->setSourceReference('abc');
+        $package->setDistType('zip');
+        $package->setDistUrl('https://example.org/foo/bar.zip');
+
+        $downloader = $this->createDownloaderMock();
+        $downloader->method('getInstallationSource')->willReturn('dist');
+        $downloader
+            ->expects($this->once())
+            ->method('download')
+            ->with($package, 'target_dir')
+            ->will($this->returnValue(\React\Promise\resolve(null)));
+
+        $manager = new DownloadManager($this->io, true, $this->filesystem);
+        $manager->setDownloader('hg', new DisabledVcsDownloader('hg'));
+        $manager->setDownloader('zip', $downloader);
+
+        $manager->download($package, 'target_dir');
+        self::assertSame('dist', $package->getInstallationSource());
+    }
+
+    public function testDisabledSourceFailsWithoutDist(): void
+    {
+        $package = self::getPackage('foo/bar', '1.0.0');
+        $package->setSourceType('hg');
+        $package->setSourceUrl('https://example.org/foo/bar');
+        $package->setSourceReference('abc');
+
+        $manager = new DownloadManager($this->io, false, $this->filesystem);
+        $manager->setDownloader('hg', new DisabledVcsDownloader('hg'));
+
+        self::expectException(\RuntimeException::class);
+        self::expectExceptionMessage('Package foo/bar can not be handled from its hg source. The use of hg is disabled by the allow-vcs config option');
         $manager->download($package, 'target_dir');
     }
 

@@ -20,10 +20,12 @@ use Composer\Package\Version\VersionGuesser;
 use Composer\Package\Version\VersionParser;
 use Composer\Util\Platform;
 use Composer\Util\Filesystem;
+use Composer\Util\SafeMode;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem as SymfonyFilesystem;
 use Composer\DependencyResolver\Operation\InstallOperation;
 use Composer\DependencyResolver\Operation\UninstallOperation;
+use Composer\Util\VcsAccess;
 
 /**
  * Download a package from a local path.
@@ -54,6 +56,7 @@ class PathDownloader extends FileDownloader implements VcsCapableDownloaderInter
                 $package->getName()
             ));
         }
+        SafeMode::assertInsideProject($realUrl, 'The source path of '.$package->getName());
 
         if (realpath($path) === $realUrl) {
             return \React\Promise\resolve(null);
@@ -230,7 +233,7 @@ class PathDownloader extends FileDownloader implements VcsCapableDownloaderInter
         $packageConfig = $dumper->dump($package);
         $packageVersion = $guesser->guessVersion($packageConfig, $path);
         // a dir which is not the root of a git repository of its own would report the commit of an enclosing one, e.g. the root package's
-        if ($packageVersion !== null && 0 === $this->process->execute(['git', 'rev-parse', '--show-prefix'], $prefix, $path) && '' === trim($prefix)) {
+        if ($packageVersion !== null && VcsAccess::isAllowed($this->config, 'git') && 0 === $this->process->execute(['git', 'rev-parse', '--show-prefix'], $prefix, $path) && '' === trim($prefix)) {
             return $packageVersion['commit'];
         }
 

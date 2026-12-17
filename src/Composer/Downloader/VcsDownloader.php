@@ -24,6 +24,7 @@ use React\Promise\PromiseInterface;
 use Composer\DependencyResolver\Operation\UpdateOperation;
 use Composer\DependencyResolver\Operation\InstallOperation;
 use Composer\DependencyResolver\Operation\UninstallOperation;
+use Composer\Util\VcsAccess;
 
 /**
  * @author Jordi Boggiano <j.boggiano@seld.be>
@@ -65,6 +66,8 @@ abstract class VcsDownloader implements DownloaderInterface, ChangeReportInterfa
         if (!$package->getSourceReference()) {
             throw new \InvalidArgumentException('Package '.$package->getPrettyName().' is missing reference information');
         }
+
+        VcsAccess::warnIfNotEnabledExplicitly($this->io, $this->config, (string) $package->getSourceType());
 
         $urls = $this->prepareUrls($package->getSourceUrls());
 
