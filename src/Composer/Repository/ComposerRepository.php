@@ -757,7 +757,9 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             return $advisory;
         };
 
-        if ($this->securityAdvisoryConfig['metadata'] && ($allowPartialAdvisories || $apiUrl === null)) {
+        // Reuse metadata fetched during an update, but prefer a batch API request over
+        // fetching one metadata file per package for a standalone summary audit.
+        if ($this->securityAdvisoryConfig['metadata'] && ($apiUrl === null || ($allowPartialAdvisories && $this->freshMetadataUrls !== []))) {
             $promises = [];
             foreach ($packageConstraintMap as $name => $constraint) {
                 $name = strtolower($name);
