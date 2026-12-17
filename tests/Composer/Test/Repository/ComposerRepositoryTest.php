@@ -21,6 +21,7 @@ use Composer\Package\Package;
 use Composer\Json\JsonFile;
 use Composer\Repository\ComposerRepository;
 use Composer\Repository\RepositoryInterface;
+use Composer\Repository\RepositorySet;
 use Composer\Semver\Constraint\Constraint;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\Mock\FactoryMock;
@@ -1390,6 +1391,43 @@ class ComposerRepositoryTest extends TestCase
         $package->setDistMirrors([['url' => 'https://example.org/dists/foo.zip', 'preferred' => true]]);
 
         self::assertFalse($repository->isOwnDistUrl($package), 'a mirror must not make the repository claim ownership of the dist URL');
+    }
+
+    public function testPreloadDefersPackageCreationUntilLookup(): void
+    {
+        $httpDownloader = $this->getHttpDownloaderMock();
+        $httpDownloader->expects([
+            [
+                'url' => 'https://example.org/packages.json',
+                'body' => JsonFile::encode(['metadata-url' => 'https://example.org/p2/%package%.json']),
+            ],
+            [
+                'url' => 'https://example.org/p2/foo/bar.json',
+                'body' => JsonFile::encode(['packages' => ['foo/bar' => [['name' => 'foo/bar', 'version' => '1.0.0']]]]),
+            ],
+        ], true);
+
+        $repository = new ComposerRepository(['url' => 'https://example.org/packages.json'], new NullIO(), FactoryMock::createConfig(), $httpDownloader);
+        $loader = $this->getMockBuilder(ArrayLoader::class)->onlyMethods(['loadPackages'])->getMock();
+        $loader->expects(self::never())->method('loadPackages');
+        $property = new \ReflectionProperty($repository, 'loader');
+        if (\PHP_VERSION_ID < 80100) {
+            $property->setAccessible(true);
+        }
+        $original = $property->getValue($repository);
+        $property->setValue($repository, $loader);
+
+        $fallback = $this->createMock(RepositoryInterface::class);
+        $fallback->expects(self::never())->method('loadPackages');
+        $set = new RepositorySet();
+        $set->addRepository($repository);
+        $set->addRepository($fallback);
+        $set->preloadPackages(['foo/bar']);
+
+        $property->setValue($repository, $original);
+        $packages = $set->findPackages('foo/bar');
+        self::assertCount(1, $packages);
+        self::assertSame('1.0.0', $packages[0]->getPrettyVersion());
     }
 
     public function testCachedLastModifiedTooFarInTheFutureIsNotUsed(): void

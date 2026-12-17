@@ -573,6 +573,30 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
 
     public function loadPackages(array $packageNameMap, array $acceptableStabilities, array $stabilityFlags, array $alreadyLoaded = [])
     {
+        return $this->doLoadPackages($packageNameMap, $acceptableStabilities, $stabilityFlags, $alreadyLoaded, false);
+    }
+
+    /**
+     * @internal
+     * @param array<string, null> $packageNameMap
+     * @param array<key-of<BasePackage::STABILITIES>, BasePackage::STABILITY_*> $acceptableStabilities
+     * @param array<string, BasePackage::STABILITY_*> $stabilityFlags
+     * @return string[]
+     */
+    public function preloadPackages(array $packageNameMap, array $acceptableStabilities, array $stabilityFlags): array
+    {
+        return $this->doLoadPackages($packageNameMap, $acceptableStabilities, $stabilityFlags, [], true)['namesFound'];
+    }
+
+    /**
+     * @param array<string, ConstraintInterface|null> $packageNameMap
+     * @param array<key-of<BasePackage::STABILITIES>, BasePackage::STABILITY_*> $acceptableStabilities
+     * @param array<string, BasePackage::STABILITY_*> $stabilityFlags
+     * @param array<string, array<string, PackageInterface>> $alreadyLoaded
+     * @return array{namesFound: string[], packages: BasePackage[]}
+     */
+    private function doLoadPackages(array $packageNameMap, array $acceptableStabilities, array $stabilityFlags, array $alreadyLoaded, bool $namesOnly): array
+    {
         // this call initializes loadRootServerFile which is needed for the rest below to work
         $hasProviders = $this->hasProviders();
 
@@ -631,7 +655,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                 }
             }
 
-            $result = $this->loadAsyncPackages($packageNameMap, $acceptableStabilities, $stabilityFlags, $alreadyLoaded);
+            $result = $this->loadAsyncPackages($packageNameMap, $acceptableStabilities, $stabilityFlags, $alreadyLoaded, $namesOnly);
             $packages = array_merge($packages, $result['packages']);
             $namesFound = array_merge($namesFound, $result['namesFound']);
         }
@@ -1375,7 +1399,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
      *
      * @return array{namesFound: array<string, true>, packages: array<int, BasePackage>}
      */
-    private function loadAsyncPackages(array $packageNames, ?array $acceptableStabilities = null, ?array $stabilityFlags = null, array $alreadyLoaded = []): array
+    private function loadAsyncPackages(array $packageNames, ?array $acceptableStabilities = null, ?array $stabilityFlags = null, array $alreadyLoaded = [], bool $namesOnly = false): array
     {
         $this->loadRootServerFile();
 
@@ -1408,9 +1432,14 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             }
 
             $promises[] = $this->startCachedAsyncDownload($name, $realName)
-                ->then(function (array $spec) use (&$packages, &$namesFound, $realName, $constraint, $acceptableStabilities, $stabilityFlags, $alreadyLoaded): void {
+                ->then(function (array $spec) use (&$packages, &$namesFound, $realName, $constraint, $acceptableStabilities, $stabilityFlags, $alreadyLoaded, $namesOnly): void {
                     [$response, $packagesSource] = $spec;
                     if (null === $response || !isset($response['packages'][$realName])) {
+                        return;
+                    }
+
+                    $namesFound[$realName] = true;
+                    if ($namesOnly) {
                         return;
                     }
 
@@ -1420,7 +1449,6 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                         $versions = MetadataMinifier::expand($versions);
                     }
 
-                    $namesFound[$realName] = true;
                     $versionsToLoad = [];
                     foreach ($versions as $version) {
                         if (!isset($version['version_normalized'])) {
