@@ -80,6 +80,21 @@ class BasePackageTest extends TestCase
                 'truncate' => false,
                 'expected' => 'PrettyVersion bbf527a27356414bfa9bf520f018c5cb7af67c77',
             ],
+            [
+                'sourceReference' => '5e2a87f5c32a8e4b1c3cf1dbfb5fa0a0e4cbd6c31d1b4f3d0f6b0fbb2f2c44a6',
+                'truncate' => true,
+                'expected' => 'PrettyVersion 5e2a87f',
+            ],
+            [
+                'sourceReference' => '5e2a87f5c32a8e4b1c3cf1dbfb5fa0a0e4cbd6c31d1b4f3d0f6b0fbb2f2c44a6',
+                'truncate' => false,
+                'expected' => 'PrettyVersion 5e2a87f5c32a8e4b1c3cf1dbfb5fa0a0e4cbd6c31d1b4f3d0f6b0fbb2f2c44a6',
+            ],
+            [
+                'sourceReference' => str_repeat('feature-', 8),
+                'truncate' => true,
+                'expected' => 'PrettyVersion '.str_repeat('feature-', 8),
+            ],
         ];
     }
 

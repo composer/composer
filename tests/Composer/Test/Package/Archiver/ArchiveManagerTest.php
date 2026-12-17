@@ -186,6 +186,35 @@ class ArchiveManagerTest extends ArchiverTestCase
         );
     }
 
+    /**
+     * @dataProvider provideDistReferences
+     */
+    public function testGetPackageFilenamePartsUsesDistReferenceOnlyForCommitHashes(string $distReference, bool $isCommitHash): void
+    {
+        $package = new CompletePackage('acme/foo', '1.0.0.0', '1.0.0');
+        $package->setDistType('zip');
+        $package->setDistReference($distReference);
+
+        $expected = $isCommitHash
+            ? ['base' => 'acme-foo', 'dist_reference' => $distReference, 'dist_type' => 'zip']
+            : ['base' => 'acme-foo', 'version' => '1.0.0', 'dist_reference' => $distReference];
+
+        self::assertSame($expected, $this->manager->getPackageFilenameParts($package));
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function provideDistReferences(): array
+    {
+        return [
+            'sha1' => [str_repeat('a', 40), true],
+            'sha256' => [str_repeat('a', 64), true],
+            'other length hex' => [str_repeat('a', 50), false],
+            'tag name' => ['v1.0.0', false],
+        ];
+    }
+
     public function testGetPackageFilename(): void
     {
         $package = $this->setupPackage();

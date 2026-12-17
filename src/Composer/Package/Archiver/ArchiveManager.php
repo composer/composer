@@ -86,7 +86,7 @@ class ArchiveManager
         ];
 
         $distReference = $package->getDistReference();
-        if (null !== $distReference && Preg::isMatch('{^[a-f0-9]{40}$}', $distReference)) {
+        if (null !== $distReference && Preg::isMatch('{^[a-f0-9]{40}(?:[a-f0-9]{24})?$}', $distReference)) {
             $parts['dist_reference'] = $distReference;
             $parts['dist_type'] = $package->getDistType();
         } else {

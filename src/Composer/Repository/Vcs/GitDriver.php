@@ -190,7 +190,7 @@ class GitDriver extends VcsDriver
 
             $this->process->execute(['git', 'show-ref', '--tags', '--dereference'], $output, $this->repoDir);
             foreach ($this->process->splitLines($output) as $tag) {
-                if ($tag !== '' && Preg::isMatch('{^([a-f0-9]{40}) refs/tags/(\S+?)(\^\{\})?$}', $tag, $match)) {
+                if ($tag !== '' && Preg::isMatch('{^([a-f0-9]{40}(?:[a-f0-9]{24})?) refs/tags/(\S+?)(\^\{\})?$}', $tag, $match)) {
                     $this->tags[$match[2]] = $match[1];
                 }
             }

@@ -100,12 +100,15 @@ class GitDownloaderTest extends TestCase
         $downloader->cleanup('install', $packageMock, '/path');
     }
 
-    public function testDownload(): void
+    /**
+     * @dataProvider provideCommitReferences
+     */
+    public function testDownload(string $reference): void
     {
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('1234567890123456789012345678901234567890'));
+            ->will($this->returnValue($reference));
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
             ->will($this->returnValue(['https://example.com/composer/composer']));
@@ -126,7 +129,7 @@ class GitDownloaderTest extends TestCase
             ['git', 'remote', 'set-url', 'composer', '--', 'https://example.com/composer/composer'],
             ['git', 'branch', '-r'],
             ['git', 'checkout', 'master', '--'],
-            ['git', 'reset', '--hard', '1234567890123456789012345678901234567890', '--'],
+            ['git', 'reset', '--hard', $reference, '--'],
         ], true);
 
         $downloader = $this->getDownloaderMock(null, null, $process);
@@ -134,6 +137,17 @@ class GitDownloaderTest extends TestCase
         $downloader->prepare('install', $packageMock, 'composerPath');
         $downloader->install($packageMock, 'composerPath');
         $downloader->cleanup('install', $packageMock, 'composerPath');
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideCommitReferences(): array
+    {
+        return [
+            'sha1' => ['1234567890123456789012345678901234567890'],
+            'sha256' => ['1234567890123456789012345678901234567890123456789012345678901234'],
+        ];
     }
 
     public function testDownloadWithCache(): void

@@ -740,7 +740,7 @@ class Package extends BasePackage
             return null;
         }
 
-        return Preg::replace('{(?<=/|sha=)[a-f0-9]{40}(?=/|(?:\.zip)?(?:$|\?))}i', $reference, $distUrl, -1, $count);
+        return Preg::replace('{(?<=/|sha=)[a-f0-9]{40}(?:[a-f0-9]{24})?(?=/|(?:\.zip)?(?:$|\?))}i', $reference, $distUrl, -1, $count);
     }
 
     /**

@@ -93,4 +93,36 @@ class PackageTest extends TestCase
             ],
         ];
     }
+
+    /**
+     * @dataProvider provideSha256SourceDistReferences
+     */
+    public function testSetSourceDistReferencesWithSha256(string $oldRef, string $newRef, string $expectedRef): void
+    {
+        $package = new Package('foo/bar', '1.0.0.0', '1.0');
+        $package->setSourceReference($oldRef);
+        $package->setDistType('zip');
+        $package->setDistUrl('https://gitlab.com/api/v4/projects/foo%2Fbar/repository/archive.zip?sha='.$oldRef);
+        $package->setDistReference($oldRef);
+
+        $package->setSourceDistReferences($newRef);
+
+        self::assertSame('https://gitlab.com/api/v4/projects/foo%2Fbar/repository/archive.zip?sha='.$expectedRef, $package->getDistUrl());
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function provideSha256SourceDistReferences(): array
+    {
+        $sha256Old = str_repeat('a', 64);
+        $sha256New = str_repeat('b', 64);
+
+        return [
+            'sha256 to sha256' => [$sha256Old, $sha256New, $sha256New],
+            'sha1 to sha256' => [self::OLD_REF, $sha256New, $sha256New],
+            'sha256 to sha1' => [$sha256Old, self::NEW_REF, self::NEW_REF],
+            'hex of another length is not rewritten' => [str_repeat('a', 50), $sha256New, str_repeat('a', 50)],
+        ];
+    }
 }
