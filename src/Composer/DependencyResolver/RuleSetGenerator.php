@@ -34,6 +34,12 @@ class RuleSetGenerator
     protected $addedMap = [];
     /** @var array<string, BasePackage[]> */
     protected $addedPackagesByNames = [];
+    /** @var array<int, BasePackage> packages matched by a require through provide/replace only, by id */
+    private $providerCandidates = [];
+    /** @var array<int, array<int, BasePackage>> packages requiring a package (or its aliases) by name, keyed by the required package's id */
+    private $requirersByName = [];
+    /** @var array<int, true> packages matching a root require by name, by id */
+    private $rootRequiredByName = [];
 
     public function __construct(PolicyInterface $policy, Pool $pool)
     {
@@ -203,6 +209,12 @@ class RuleSetGenerator
                 $this->addRule(RuleSet::TYPE_PACKAGE, $this->createRequireRule($package, $possibleRequires, Rule::RULE_PACKAGE_REQUIRES, $link));
 
                 foreach ($possibleRequires as $require) {
+                    $base = $require instanceof AliasPackage ? $require->getAliasOf() : $require;
+                    if ($require->getName() === $link->getTarget()) {
+                        $this->requirersByName[$base->id][$package->id] = $package;
+                    } else {
+                        $this->providerCandidates[$base->id] = $base;
+                    }
                     $workQueue->enqueue($require);
                 }
             }
@@ -293,6 +305,12 @@ class RuleSetGenerator
             $packages = $this->pool->whatProvides($packageName, $constraint);
             if (\count($packages) > 0) {
                 foreach ($packages as $package) {
+                    $base = $package instanceof AliasPackage ? $package->getAliasOf() : $package;
+                    if ($package->getName() === $packageName) {
+                        $this->rootRequiredByName[$base->id] = true;
+                    } else {
+                        $this->providerCandidates[$base->id] = $base;
+                    }
                     $this->addRulesForPackage($package, $platformRequirementFilter);
                 }
 
@@ -302,6 +320,20 @@ class RuleSetGenerator
                 ]);
                 $this->addRule(RuleSet::TYPE_REQUEST, $rule);
             }
+        }
+    }
+
+    /**
+     * Providing or replacing something is not a reason to install a package, so a package selected that way must also be required by name
+     */
+    private function addProviderRequiredByNameRules(Request $request): void
+    {
+        foreach ($this->providerCandidates as $id => $package) {
+            if (isset($this->rootRequiredByName[$id]) || $request->isFixedPackage($package)) {
+                continue;
+            }
+
+            $this->addRule(RuleSet::TYPE_PACKAGE, $this->createRequireRule($package, array_values($this->requirersByName[$id] ?? []), Rule::RULE_PACKAGE_PROVIDER_NOT_REQUIRED, $package));
         }
     }
 
@@ -330,8 +362,12 @@ class RuleSetGenerator
 
         $this->addConflictRules($platformRequirementFilter);
 
+        if ($request->providersMustBeRequiredByName()) {
+            $this->addProviderRequiredByNameRules($request);
+        }
+
         // Remove references to packages
-        $this->addedMap = $this->addedPackagesByNames = [];
+        $this->addedMap = $this->addedPackagesByNames = $this->providerCandidates = $this->requirersByName = $this->rootRequiredByName = [];
 
         $rules = $this->rules;
 
