@@ -54,6 +54,33 @@ GIT;
         ), $branches);
     }
 
+    public function testGetBranchesIncludesBranchesCheckedOutInOtherWorktrees()
+    {
+        $process = new ProcessExecutorMock;
+        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+
+        $driver = new GitDriver(array('url' => 'https://example.org/acme.git'), $io, $this->config, $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(), $process);
+        $this->setRepoDir($driver, $this->home);
+
+        $stdout = <<<GIT
+* main    089681446ba44d6d9004350192486f2ceb4eaa06 commit
++ feature 12681446ba44d6d9004350192486f2ceb4eaa06 commit
+  2.2     22681446ba44d6d9004350192486f2ceb4eaa06 commit
+GIT;
+
+        $process
+            ->expects(array(array(
+                'cmd' => 'git branch --no-color --no-abbrev -v',
+                'stdout' => $stdout,
+            )));
+
+        $this->assertSame(array(
+            'main' => '089681446ba44d6d9004350192486f2ceb4eaa06',
+            'feature' => '12681446ba44d6d9004350192486f2ceb4eaa06',
+            '2.2' => '22681446ba44d6d9004350192486f2ceb4eaa06',
+        ), $driver->getBranches());
+    }
+
     public function testFileGetContentInvalidIdentifier()
     {
         $this->setExpectedException('\RuntimeException');
