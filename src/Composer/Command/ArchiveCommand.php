@@ -45,7 +45,7 @@ class ArchiveCommand extends BaseCommand
 {
     use CompletionTrait;
 
-    private const FORMATS = ['tar', 'tar.gz', 'tar.bz2', 'zip'];
+    private const FORMATS = ['tar', 'tar.gz', 'tar.bz2', 'tar.zst', 'zip'];
 
     protected function configure(): void
     {
@@ -55,11 +55,12 @@ class ArchiveCommand extends BaseCommand
             ->setDefinition([
                 new InputArgument('package', InputArgument::OPTIONAL, 'The package to archive instead of the current project', null, $this->suggestAvailablePackage()),
                 new InputArgument('version', InputArgument::OPTIONAL, 'A version constraint to find the package to archive'),
-                new InputOption('format', 'f', InputOption::VALUE_REQUIRED, 'Format of the resulting archive: tar, tar.gz, tar.bz2 or zip (default tar)', null, self::FORMATS),
+                new InputOption('format', 'f', InputOption::VALUE_REQUIRED, 'Format of the resulting archive: tar, tar.gz, tar.bz2, tar.zst or zip (default tar)', null, self::FORMATS),
                 new InputOption('dir', null, InputOption::VALUE_REQUIRED, 'Write the archive to this directory'),
                 new InputOption('file', null, InputOption::VALUE_REQUIRED, 'Write the archive with the given file name.'
                     .' Note that the format will be appended.'),
                 new InputOption('ignore-filters', null, InputOption::VALUE_NONE, 'Ignore filters when saving package'),
+                new InputOption('case-sensitive', null, InputOption::VALUE_NONE, 'Allow file names which differ only by case in tar.zst archives, which do not extract the same on Windows and macOS'),
             ])
             ->setHelp(
                 <<<EOT
@@ -104,7 +105,8 @@ EOT
             $dir,
             $input->getOption('file'),
             $input->getOption('ignore-filters'),
-            $composer
+            $composer,
+            $input->getOption('case-sensitive')
         );
 
         if (0 === $returnCode && $composer) {
@@ -117,7 +119,7 @@ EOT
     /**
      * @throws \Exception
      */
-    protected function archive(IOInterface $io, Config $config, ?string $packageName, ?string $version, string $format, string $dest, ?string $fileName, bool $ignoreFilters, ?Composer $composer): int
+    protected function archive(IOInterface $io, Config $config, ?string $packageName, ?string $version, string $format, string $dest, ?string $fileName, bool $ignoreFilters, ?Composer $composer, bool $caseSensitive = false): int
     {
         if ($composer) {
             $archiveManager = $composer->getArchiveManager();
@@ -138,6 +140,8 @@ EOT
         } else {
             $package = $this->requireComposer()->getPackage();
         }
+
+        $archiveManager->setCaseSensitive($caseSensitive);
 
         $io->writeError('<info>Creating the archive into "'.$dest.'".</info>');
         $packagePath = $archiveManager->archive($package, $format, $dest, $fileName, $ignoreFilters);

@@ -341,6 +341,14 @@ Where the package archive lives, used when installing the package from dist.
 `type` and `url` are required, `reference`, `shasum` and `mirrors` are
 optional.
 
+`type` is one of `zip`, `tar` (also `.tar.gz` and `.tar.bz2`), `tar-zstd`,
+`rar`, `gzip`, `zstd`, `xz`, `phar` or `file`. `gzip` and `zstd` are single
+compressed files, e.g. `foo.phar.zst`, installed without their extension.
+Archives other than `tar-zstd` that contain a single directory get that
+directory's contents installed, as e.g. GitHub archives wrap the files in one. A
+`tar-zstd` archive must hold the package files at its root, it is installed as
+is.
+
 ```json
 {
     "dist": {
