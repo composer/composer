@@ -166,6 +166,27 @@ class LockerTest extends TestCase
         self::assertTrue($locker->isFresh());
     }
 
+    public function testIsFreshUsesLockDataWhichWasNotWritten(): void
+    {
+        $json = $this->createJsonFileMock();
+        $inst = $this->createInstallationManagerMock();
+
+        $locker = new Locker(new NullIO, $json, $inst, $this->getJsonContent());
+
+        $json
+            ->method('exists')
+            ->willReturn(false);
+        $json
+            ->expects($this->never())
+            ->method('read');
+        $json
+            ->expects($this->never())
+            ->method('write');
+
+        self::assertTrue($locker->setLockData([], [], [], [], [], 'dev', [], false, false, [], false));
+        self::assertTrue($locker->isFresh());
+    }
+
     public function testIsFreshFalse(): void
     {
         $json = $this->createJsonFileMock();
