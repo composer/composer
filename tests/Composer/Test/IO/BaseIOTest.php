@@ -34,6 +34,20 @@ class BaseIOTest extends TestCase
         self::assertSame('x-oauth-basic', $auth['password']);
     }
 
+    public function testLoadConfigurationKeepsTokenWhenClientCertificateIsConfiguredForTheSameDomain(): void
+    {
+        $io = new BufferIO();
+        $config = new Config(false);
+        $config->merge(['config' => [
+            'gitlab-token' => ['gitlab.example.org' => 'my-token'],
+            'client-certificate' => ['gitlab.example.org' => ['local_cert' => '/path/to/certificate.pem']],
+        ]]);
+
+        $io->loadConfiguration($config);
+
+        self::assertSame(['username' => 'my-token', 'password' => 'private-token'], $io->getAuthentication('gitlab.example.org'));
+    }
+
     /** @return array<string, array{string}> */
     public static function provideValidGithubTokens(): array
     {
