@@ -527,7 +527,7 @@ class CurlDownloader
                     if (
                         $errno === 28 /* CURLE_OPERATION_TIMEDOUT */
                         && $job['attributes']['queueRestarts'] < $this->maxQueueRestarts
-                        && $this->wasWaitingForAConnection($job['url'], $progress)
+                        && $this->wasWaitingForAConnection($job['url'], $progress, self::getQueueTime($curlHandle))
                     ) {
                         $this->io->writeError('Restarting ('.($job['attributes']['queueRestarts'] + 1).') ' . Url::sanitize($job['url']) . ' which timed out waiting for a free connection to its host', true, IOInterface::DEBUG);
                         $this->restartJob($job, $job['url'], ['queueRestarts' => $job['attributes']['queueRestarts'] + 1]);
@@ -895,13 +895,23 @@ class CurlDownloader
      * slow downloads keep every connection busy. Another transfer to the same host which is connected shows the
      * host is reachable, so the timeout says nothing about the host.
      *
-     * @param mixed[] $progress curl_getinfo() of the transfer which timed out
+     * @param mixed[]  $progress  curl_getinfo() of the transfer which timed out
+     * @param int|null $queueTime see getQueueTime(), null where curl does not report it
      */
-    private function wasWaitingForAConnection(string $url, array $progress): bool
+    private function wasWaitingForAConnection(string $url, array $progress, ?int $queueTime): bool
     {
-        // a transfer which started resolving or connected had left the queue, so it timed out for real. Not
-        // pretransfer_time, as curl 8.23 sets that to the time spent waiting even if nothing was ever sent
-        if (($progress['namelookup_time'] ?? 0) > 0 || ($progress['connect_time'] ?? 0) > 0) {
+        if (null !== $queueTime) {
+            // curl records the queue time when the transfer gets a connection, so 0 means it never got one. Getting
+            // one always takes more than the microsecond this is counted in, so a transfer which did never shows 0
+            if ($queueTime > 0) {
+                return false;
+            }
+        } elseif (($progress['namelookup_time'] ?? 0) > 0 || ($progress['connect_time'] ?? 0) > 0) {
+            // without the queue time, a transfer which started resolving or connecting shows it had left the queue.
+            // A transfer which skipped the lookup, e.g. for an IP address or a cached DNS entry, can still show 0 for
+            // both on a coarse timer, so a real connect timeout may get through here, which is one reason the
+            // restarts are capped by maxQueueRestarts. Not pretransfer_time, as curl 8.23 sets that to the time spent
+            // waiting even if nothing was ever sent
             return false;
         }
 
@@ -913,6 +923,26 @@ class CurlDownloader
         }
 
         return false;
+    }
+
+    /**
+     * How long a transfer waited in curl's queue for a connection, see wasWaitingForAConnection()
+     *
+     * This is CURLINFO_QUEUE_TIME_T, which needs libcurl 8.6.0 or later. Separately, PHP only defines the constant,
+     * and adds the value to curl_getinfo()'s array as queue_time_us, from PHP 8.5.0 on. Since PHP 7.3.0 though,
+     * curl_getinfo() reads any info of the off_t type it has, so where the constant is missing it is asked for by
+     * number. That works on PHP 7.3.0 or later whenever the libcurl in use is 8.6.0 or later. curl_getinfo() returns
+     * false with libcurl before 8.6.0, which does not know the info, and on PHP 7.2, which cannot read off_t info.
+     *
+     * @param \CurlHandle $curlHandle
+     * @return int|null the time in microseconds, or null if curl cannot report it
+     */
+    private static function getQueueTime($curlHandle): ?int // @phpstan-ignore return.unusedType (PHPStan types curl_getinfo() from a fixed list of CURLINFO_ constants, which lacks CURLINFO_QUEUE_TIME_T)
+    {
+        // CURLINFO_OFF_T (0x600000) + 65, as libcurl's curl.h defines it
+        $queueTime = curl_getinfo($curlHandle, \defined('CURLINFO_QUEUE_TIME_T') ? CURLINFO_QUEUE_TIME_T : 0x600000 + 65);
+
+        return \is_int($queueTime) ? $queueTime : null;
     }
 
     private static function getHostAndPort(string $url): string

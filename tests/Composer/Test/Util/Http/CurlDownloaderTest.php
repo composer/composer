@@ -307,6 +307,51 @@ class CurlDownloaderTest extends TestCase
         self::assertStringNotContainsString('Restarting (', $io->getOutput());
     }
 
+    /**
+     * @dataProvider provideTimedOutTransfers
+     * @param mixed[] $progress
+     */
+    public function testTimedOutTransferIsOnlyTakenAsWaitingForAConnectionIfItNeverGotOne(array $progress, ?int $queueTime, bool $expected): void
+    {
+        $downloader = $this->createDownloader();
+        // another transfer to the same host is connected, so only what is known of the one which timed out decides
+        $job = $this->createJob();
+        $job['primaryIp'] = '192.0.2.1';
+        $this->writeProperty($downloader, 'jobs', [(int) $job['curlHandle'] => $job]);
+
+        self::assertSame($expected, self::callPrivate($downloader, 'wasWaitingForAConnection', 'https://example.org/other.json', $progress, $queueTime));
+    }
+
+    /**
+     * @return iterable<string, array{mixed[], int|null, bool}>
+     */
+    public static function provideTimedOutTransfers(): iterable
+    {
+        // values as curl reports them for a transfer which hit the connect timeout, the queue time being null
+        // where curl cannot report it, see CurlDownloader::getQueueTime()
+        yield 'still queued' => [['namelookup_time' => 0.0, 'connect_time' => 0.0], 0, true];
+        yield 'connecting to an IP address, the lookup too quick for the timer' => [['namelookup_time' => 0.0, 'connect_time' => 0.0], 35, false];
+        yield 'connecting after a lookup' => [['namelookup_time' => 0.000045, 'connect_time' => 0.0], 35, false];
+        yield 'still queued, no queue time' => [['namelookup_time' => 0.0, 'connect_time' => 0.0], null, true];
+        yield 'connecting after a lookup, no queue time' => [['namelookup_time' => 0.000045, 'connect_time' => 0.0], null, false];
+    }
+
+    public function testQueueTimeIsReadWhereverCurlReportsIt(): void
+    {
+        $handle = curl_init();
+        // reported by libcurl 8.6.0 or later, and readable from PHP 7.3.0 on, see CurlDownloader::getQueueTime()
+        $version = curl_version();
+        $reported = \PHP_VERSION_ID >= 70300 && false !== $version && version_compare($version['version'], '8.6.0', '>=');
+
+        $queueTime = self::callPrivate(CurlDownloader::class, 'getQueueTime', $handle);
+
+        if ($reported) {
+            self::assertIsInt($queueTime);
+        } else {
+            self::assertNull($queueTime);
+        }
+    }
+
     public function testUnauthorizedRequestWhichWasOnlyRetriedForNetworkErrorsGetsCredentialsFromAnotherRequest(): void
     {
         // e.g. it timed out while another request to the same origin prompted for credentials
