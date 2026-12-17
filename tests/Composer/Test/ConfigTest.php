@@ -380,6 +380,51 @@ class ConfigTest extends TestCase
         self::assertEquals(0, $result);
     }
 
+    /**
+     * @dataProvider autoloaderEnvProvider
+     */
+    public function testAutoloaderEnvOverrides(string $key, string $env): void
+    {
+        $config = new Config(true);
+        self::assertFalse($config->get($key));
+
+        Platform::putEnv($env, '1');
+        self::assertTrue($config->get($key));
+        self::assertSame($env, $config->getSourceOfValue($key));
+
+        $config->merge(['config' => [$key => true]]);
+        Platform::putEnv($env, '0');
+        self::assertFalse($config->get($key));
+
+        Platform::clearEnv($env);
+        self::assertTrue($config->get($key));
+
+        Platform::putEnv($env, '1');
+        self::assertFalse((new Config(false))->get($key));
+
+        Platform::putEnv($env, 'yes');
+        try {
+            $config->get($key);
+            self::fail('Expected an exception for an invalid value');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('Invalid value for '.$env, $e->getMessage());
+        } finally {
+            Platform::clearEnv($env);
+        }
+    }
+
+    /**
+     * @return array<array{string, string}>
+     */
+    public static function autoloaderEnvProvider(): array
+    {
+        return [
+            ['optimize-autoloader', 'COMPOSER_OPTIMIZE_AUTOLOADER'],
+            ['classmap-authoritative', 'COMPOSER_CLASSMAP_AUTHORITATIVE'],
+            ['apcu-autoloader', 'COMPOSER_APCU_AUTOLOADER'],
+        ];
+    }
+
     public function testGetSourceOfValue(): void
     {
         Platform::clearEnv('COMPOSER_PROCESS_TIMEOUT');
