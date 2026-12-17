@@ -39,6 +39,7 @@ class Config
         'process-timeout' => 300,
         'use-include-path' => false,
         'allow-plugins' => [],
+        'allow-vcs' => ['git' => true],
         'use-parent-dir' => 'prompt',
         'preferred-install' => 'dist',
         'audit' => ['ignore' => [], 'abandoned' => ListPolicyConfig::AUDIT_FAIL],
@@ -205,6 +206,12 @@ class Config
                 if (in_array($key, ['bitbucket-oauth', 'github-oauth', 'gitlab-oauth', 'gitlab-token', 'http-basic', 'bearer', 'custom-headers', 'client-certificate', 'forgejo-token'], true) && isset($this->config[$key])) {
                     $this->config[$key] = array_merge($this->config[$key], $val);
                     $this->setSourceOfConfigValue($val, $key, $source);
+                } elseif ('allow-vcs' === $key) {
+                    // anything but a map of types is invalid and ignored
+                    if (is_array($val)) {
+                        $this->config[$key] = array_merge($this->config[$key], $val);
+                        $this->setSourceOfConfigValue($val, $key, $source);
+                    }
                 } elseif (in_array($key, ['allow-plugins'], true) && isset($this->config[$key]) && is_array($this->config[$key]) && is_array($val)) {
                     // merging $val first to get the local config on top of the global one, then appending the global config,
                     // then merging local one again to make sure the values from local win over global ones for keys present in both
