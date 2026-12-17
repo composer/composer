@@ -87,22 +87,33 @@ class Loop
      */
     private function runJobs(?ProgressBar $progress, ?callable $onProgress): void
     {
+        $httpWaitState = LoopWaitCoordinator::forDownloader($this->httpDownloader);
+        $lastProcessJobs = 0;
         if ($progress) {
-            $totalJobs = 0;
-            $totalJobs += $this->httpDownloader->countActiveJobs();
+            $totalJobs = $httpWaitState->countHttpJobs($this->httpDownloader, $this->processExecutor, $lastProcessJobs);
             if ($this->processExecutor) {
-                $totalJobs += $this->processExecutor->countActiveJobs();
+                $lastProcessJobs = $this->processExecutor->countActiveJobs();
+                $totalJobs += $lastProcessJobs;
             }
             $progress->start($totalJobs);
         }
 
         $lastUpdate = 0;
         while (true) {
-            $activeJobs = 0;
+            $activeJobs = $httpWaitState->countHttpJobs($this->httpDownloader, $this->processExecutor, $lastProcessJobs);
+            $httpWaited = $httpWaitState->lastTickWaited;
 
-            $activeJobs += $this->httpDownloader->countActiveJobs();
             if ($this->processExecutor) {
-                $activeJobs += $this->processExecutor->countActiveJobs();
+                $lastProcessJobs = $this->processExecutor->countActiveJobs();
+                $activeJobs += $lastProcessJobs;
+
+                if (0 === $activeJobs) {
+                    // A process completion callback may have enqueued HTTP work after the HTTP check returned 0.
+                    $activeJobs = $httpWaitState->countHttpJobs($this->httpDownloader, $this->processExecutor, 0);
+                    if ($activeJobs > 0 || LoopWaitCoordinator::hasActiveProcessJobs($this->processExecutor)) {
+                        continue;
+                    }
+                }
             }
 
             if ($progress && microtime(true) - $lastUpdate > 0.1) {
@@ -115,6 +126,10 @@ class Loop
 
             if (!$activeJobs) {
                 break;
+            }
+
+            if (!$httpWaited) {
+                usleep(1000);
             }
         }
 

@@ -13,6 +13,7 @@
 namespace Composer\Test\Util;
 
 use Composer\IO\ConsoleIO;
+use Composer\Util\LoopWaitCoordinator;
 use Composer\Util\ProcessExecutor;
 use Composer\Test\TestCase;
 use Composer\IO\BufferIO;
@@ -149,14 +150,35 @@ class ProcessExecutorTest extends TestCase
     {
         $process = new ProcessExecutor($buffer = new BufferIO('', StreamOutput::VERBOSITY_DEBUG));
         $process->enableAsync();
+        self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($process));
         $start = microtime(true);
         $promise = $process->executeAsync('sleep 2');
+        self::assertTrue(LoopWaitCoordinator::hasActiveProcessJobs($process));
         self::assertEquals(1, $process->countActiveJobs());
         $promise->cancel();
+        self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($process));
         self::assertEquals(0, $process->countActiveJobs());
         $process->wait();
         $end = microtime(true);
         self::assertTrue($end - $start < 2, 'Canceling took longer than it should, lasted '.($end - $start));
+    }
+
+    public function testHasActiveJobsRemainsTrueForQueuedOnlyWork(): void
+    {
+        $process = new ProcessExecutor(new BufferIO());
+        $process->enableAsync();
+        $process->setMaxJobs(0);
+
+        $exitCode = null;
+        $process->executeAsync([\PHP_BINARY, '-r', 'exit(0);'])->then(static function ($proc) use (&$exitCode): void {
+            $exitCode = $proc->getExitCode();
+        });
+        self::assertTrue(LoopWaitCoordinator::hasActiveProcessJobs($process));
+
+        $process->setMaxJobs(1);
+        $process->wait();
+        self::assertSame(0, $exitCode);
+        self::assertFalse(LoopWaitCoordinator::hasActiveProcessJobs($process));
     }
 
     /**
