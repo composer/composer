@@ -31,12 +31,17 @@ class GitExcludeFilter extends BaseExcludeFilter
     private $excludedDirs = [];
 
     /**
+     * @var array<string, list<array{0: non-empty-string, 1: bool, 2: bool}>> patterns from .gitattributes files below the root, by directory
+     */
+    private $nestedPatterns = [];
+
+    /**
      * @var array<string, list<array{string, bool}>> macro name => [attribute name, whether it is set]
      */
     private $macros = [];
 
     /**
-     * Parses .gitattributes if it exists
+     * Parses the root .gitattributes if it exists, nested ones are read as their directories get filtered
      */
     public function __construct(string $sourcePath)
     {
@@ -74,17 +79,58 @@ class GitExcludeFilter extends BaseExcludeFilter
             return true;
         }
 
-        return parent::filter($relativePath, $exclude);
+        return $this->applyPatterns($relativePath, $exclude);
     }
 
     private function isExcludedDir(string $dir): bool
     {
         if (!isset($this->excludedDirs[$dir])) {
             $pos = strrpos($dir, '/');
-            $this->excludedDirs[$dir] = ($pos > 0 && $this->isExcludedDir(substr($dir, 0, $pos))) || parent::filter($dir, false);
+            $this->excludedDirs[$dir] = ($pos > 0 && $this->isExcludedDir(substr($dir, 0, $pos))) || $this->applyPatterns($dir, false);
         }
 
         return $this->excludedDirs[$dir];
+    }
+
+    /**
+     * Applies the root .gitattributes, then those of each parent directory from the top down,
+     * each matching paths relative to its own directory so deeper files take precedence
+     */
+    private function applyPatterns(string $relativePath, bool $exclude): bool
+    {
+        $exclude = parent::filter($relativePath, $exclude);
+
+        $pos = 0;
+        while (false !== ($pos = strpos($relativePath, '/', $pos + 1))) {
+            $dir = substr($relativePath, 0, $pos);
+            $path = substr($relativePath, $pos);
+            foreach ($this->getNestedPatterns($dir) as [$pattern, $negate]) {
+                if (Preg::isMatch($pattern, $path)) {
+                    $exclude = !$negate;
+                }
+            }
+        }
+
+        return $exclude;
+    }
+
+    /**
+     * @return list<array{0: non-empty-string, 1: bool, 2: bool}>
+     */
+    private function getNestedPatterns(string $dir): array
+    {
+        if (!isset($this->nestedPatterns[$dir])) {
+            $file = $this->sourcePath.$dir.'/.gitattributes';
+            $lines = is_file($file) ? file($file) : [];
+            if ($lines === false) {
+                throw new \RuntimeException('Could not read '.$file);
+            }
+
+            // macro definitions are only allowed in the root file, which parseGitAttributesLine skips anyway
+            $this->nestedPatterns[$dir] = $this->parseLines($lines, [$this, 'parseGitAttributesLine']);
+        }
+
+        return $this->nestedPatterns[$dir];
     }
 
     /**
