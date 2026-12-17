@@ -597,6 +597,141 @@ class ComposerRepositoryTest extends TestCase
         self::assertNotInstanceOf(SecurityAdvisory::class, $advisories['foo/bar'][0]);
     }
 
+    public function testAuditRevalidatesSuffixWithoutMarkingPackageVersionsFresh(): void
+    {
+        $url = 'https://repo.packagist.org';
+        $metadata = $url.'/p2/foo/bar.json';
+        $date = 'Wed, 01 Jan 2020 00:00:00 GMT';
+        $headers = ['Accept-Encoding: identity', 'Range: bytes=-512'];
+        $suffix = ',"security-advisories":[{"advisoryId":"PKSA-test","affectedVersions":"<2"}],"filter":{"malware":[{"constraint":"*","reason":"test","id":"test","url":"https://example.org"}]}}';
+        $downloader = $this->getHttpDownloaderMock();
+        $downloader->expects([
+            ['url' => $url.'/packages.json', 'body' => JsonFile::encode([
+                'metadata-url' => $url.'/p2/%package%.json',
+                'security-advisories' => ['metadata' => true, 'api-url' => $url.'/api/security-advisories/'],
+                'filter' => ['metadata' => true, 'lists' => ['malware' => ['enabled' => true]]],
+            ]), 'headers' => ['Last-Modified: '.$date]],
+            [
+                'url' => $metadata, 'status' => 206, 'options' => ['http' => ['header' => $headers]],
+                'headers' => ['Content-Range: bytes 512-1023/1024', 'Last-Modified: '.$date],
+                'body' => str_pad($suffix, 512, ' ', STR_PAD_LEFT),
+            ],
+            [
+                'url' => $metadata, 'status' => 304,
+                'options' => ['http' => ['header' => array_merge(['If-Modified-Since: '.$date], $headers)]],
+            ],
+            ['url' => $metadata, 'options' => [], 'body' => '{"packages":{"foo/bar":[{"name":"foo/bar","version":"1.0.0"}]}'.$suffix],
+        ], true);
+
+        $config = FactoryMock::createConfig();
+        $constraints = ['foo/bar' => new Constraint('=', '1.0.0.0')];
+        $first = new ComposerRepository(['url' => $url], new NullIO(), $config, $downloader);
+        $second = new ComposerRepository(['url' => $url], new NullIO(), $config, $downloader);
+        foreach ([$first, $second] as $repo) {
+            $result = $repo->getSecurityAdvisories($constraints, true);
+            self::assertSame('PKSA-test', $result['advisories']['foo/bar'][0]->advisoryId);
+            self::assertCount(1, $repo->getFilter($constraints, ['malware'])['filter']['malware']);
+        }
+
+        self::assertCount(1, $second->loadPackages($constraints, ['stable' => 0], [])['packages']);
+    }
+
+    /**
+     * @dataProvider invalidAuditSuffixes
+     */
+    public function testAuditRetriesIncompleteSuffix(int $status, string $range, string $body): void
+    {
+        $url = 'https://repo.packagist.org';
+        $downloader = $this->getHttpDownloaderMock();
+        $downloader->expects([
+            ['url' => $url.'/packages.json', 'body' => JsonFile::encode([
+                'metadata-url' => $url.'/p2/%package%.json',
+                'security-advisories' => ['metadata' => true, 'api-url' => $url.'/api/security-advisories/'],
+            ])],
+            ['url' => $url.'/p2/foo/bar.json', 'status' => $status, 'headers' => ['Content-Range: '.$range], 'body' => $body],
+            ['url' => $url.'/p2/foo/bar.json', 'options' => [], 'body' => '{"packages":{},"security-advisories":[{"advisoryId":"PKSA-test","affectedVersions":"*"}]}'],
+        ], true);
+        $repo = new ComposerRepository(['url' => $url], new NullIO(), FactoryMock::createConfig(), $downloader);
+        $result = $repo->getSecurityAdvisories(['foo/bar' => new MatchAllConstraint()], true);
+        self::assertCount(1, $result['advisories']['foo/bar']);
+    }
+
+    /**
+     * @return array<string, array{int, string, string}>
+     */
+    public static function invalidAuditSuffixes(): array
+    {
+        return [
+            'range rejected' => [416, 'bytes */100', ''],
+            'missing start' => [206, 'bytes 100-101/102', ']}'],
+            'missing end' => [206, 'bytes 100-125/200', ',"security-advisories":[]}'],
+            'malformed JSON' => [206, 'bytes 100-125/126', ',"security-advisories":[!}'],
+        ];
+    }
+
+    public function testLargeAuditUsesLargerRangeAndAcceptsFullResponses(): void
+    {
+        $url = 'https://repo.packagist.org';
+        $requests = [['url' => $url.'/packages.json', 'body' => JsonFile::encode([
+            'metadata-url' => $url.'/p2/%package%.json',
+            'security-advisories' => ['metadata' => true, 'api-url' => $url.'/api/security-advisories/'],
+        ])]];
+        $constraints = [];
+        for ($i = 0; $i < 51; ++$i) {
+            $constraints['foo/pkg'.$i] = new MatchAllConstraint();
+            $requests[] = [
+                'url' => $url.'/p2/foo/pkg'.$i.'.json',
+                'options' => ['http' => ['header' => ['Accept-Encoding: identity', 'Range: bytes=-8192']]],
+                'body' => '{"packages":{},"security-advisories":[]}',
+            ];
+        }
+        $downloader = $this->getHttpDownloaderMock();
+        $downloader->expects($requests, true);
+        $repo = new ComposerRepository(['url' => $url], new NullIO(), FactoryMock::createConfig(), $downloader);
+        self::assertCount(51, $repo->getSecurityAdvisories($constraints, true)['namesFound']);
+    }
+
+    public function testAuditCanUseCachedFullMetadataOffline(): void
+    {
+        $url = 'https://repo.packagist.org';
+        $date = 'Wed, 01 Jan 2020 00:00:00 GMT';
+        $downloader = $this->getHttpDownloaderMock();
+        $downloader->expects([
+            ['url' => $url.'/packages.json', 'headers' => ['Last-Modified: '.$date], 'body' => JsonFile::encode([
+                'metadata-url' => $url.'/p2/%package%.json',
+                'security-advisories' => ['metadata' => true, 'api-url' => $url.'/api/security-advisories/'],
+            ])],
+            [
+                'url' => $url.'/p2/foo/bar.json', 'headers' => ['Last-Modified: '.$date],
+                'body' => '{"packages":{"foo/bar":[{"name":"foo/bar","version":"1.0.0"}]},"security-advisories":[{"advisoryId":"PKSA-test","affectedVersions":"*"}]}',
+            ],
+            ['url' => $url.'/p2/foo/bar.json', 'status' => 499],
+        ], true);
+
+        $config = FactoryMock::createConfig();
+        $constraints = ['foo/bar' => new Constraint('=', '1.0.0.0')];
+        $repo = new ComposerRepository(['url' => $url], new NullIO(), $config, $downloader);
+        self::assertCount(1, $repo->loadPackages($constraints, ['stable' => 0], [])['packages']);
+
+        $offline = new ComposerRepository(['url' => $url], new NullIO(), $config, $downloader);
+        self::assertCount(1, $offline->getSecurityAdvisories($constraints, true)['advisories']['foo/bar']);
+    }
+
+    public function testOtherRepositoriesStillReceiveFullMetadataRequests(): void
+    {
+        $url = 'https://example.org';
+        $downloader = $this->getHttpDownloaderMock();
+        $downloader->expects([
+            ['url' => $url.'/packages.json', 'body' => JsonFile::encode([
+                'metadata-url' => $url.'/p2/%package%.json',
+                'security-advisories' => ['metadata' => true, 'api-url' => $url.'/api/security-advisories/'],
+            ])],
+            ['url' => $url.'/p2/foo/bar.json', 'options' => [], 'body' => '{"security-advisories":[],"packages":{}}'],
+        ], true);
+        $repo = new ComposerRepository(['url' => $url], new NullIO(), FactoryMock::createConfig(), $downloader);
+        self::assertCount(1, $repo->getSecurityAdvisories(['foo/bar' => new MatchAllConstraint()], true)['namesFound']);
+    }
+
     public function testGetSecurityAdvisoriesBatchesLargeRequests(): void
     {
         $packageNames = [];

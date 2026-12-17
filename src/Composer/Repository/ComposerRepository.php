@@ -143,6 +143,9 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
      */
     private $freshMetadataUrls = [];
 
+    /** @var array<string, array<mixed>> Filter data from the same response as the advisories, even with a read-only cache. */
+    private $auditFilters = [];
+
     /**
      * @var array list of package names which returned a 404 and should not be re-fetched in case loadPackage is called several times
      *            useful for v2 metadata repositories with lazy providers
@@ -758,6 +761,16 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         };
 
         if ($this->securityAdvisoryConfig['metadata'] && ($allowPartialAdvisories || $apiUrl === null)) {
+            // Packagist writes advisories and optional filter entries after the package versions.
+            // A larger suffix avoids a second round trip for long advisory lists in larger audits.
+            $auditRange = null;
+            if ($allowPartialAdvisories && $this->freshMetadataUrls === []
+                && $this->baseUrl === 'https://repo.packagist.org'
+                && $this->lazyProvidersUrl === 'https://repo.packagist.org/p2/%package%.json'
+            ) {
+                $auditRange = count($packageConstraintMap) <= 50 ? 512 : 8192;
+            }
+
             $promises = [];
             foreach ($packageConstraintMap as $name => $constraint) {
                 $name = strtolower($name);
@@ -767,7 +780,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                     continue;
                 }
 
-                $promises[] = $this->startCachedAsyncDownload($name, $name)
+                $promises[] = $this->startCachedAsyncDownload($name, $name, $auditRange)
                     ->then(static function (array $spec) use (&$advisories, &$namesFound, &$packageConstraintMap, $name, $create): void {
                         [$response] = $spec;
 
@@ -958,7 +971,10 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                 continue;
             }
 
-            $promises[] = $this->startCachedAsyncDownload($name, $name)
+            $metadata = isset($this->auditFilters[$name])
+                ? \React\Promise\resolve([$this->auditFilters[$name]])
+                : $this->startCachedAsyncDownload($name, $name);
+            $promises[] = $metadata
                 ->then(static function (array $spec) use (&$filter, $name, $entryBuilder, $packageConstraintMap): void {
                     [$response] = $spec;
 
@@ -1461,7 +1477,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
     /**
      * @phpstan-return PromiseInterface<array{mixed, string}>
      */
-    private function startCachedAsyncDownload(string $fileName, ?string $packageName = null): PromiseInterface
+    private function startCachedAsyncDownload(string $fileName, ?string $packageName = null, ?int $auditRange = null): PromiseInterface
     {
         if (null === $this->lazyProvidersUrl) {
             throw new \LogicException('startCachedAsyncDownload only supports v2 protocol composer repos with a metadata-url');
@@ -1473,14 +1489,19 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         $url = str_replace('%package%', $name, $this->lazyProvidersUrl);
         $cacheKey = 'provider-'.strtr($name, '/', '~').'.json';
 
+        // Never use a partial response to satisfy a package lookup.
+        if ($auditRange !== null) {
+            $cacheKey = 'audit-'.$cacheKey;
+        }
+
         $lastModified = null;
         if ($contents = $this->cache->read($cacheKey)) {
             $contents = json_decode($contents, true);
             $lastModified = self::getCachedLastModified($contents);
         }
 
-        return $this->asyncFetchFile($url, $cacheKey, $lastModified, is_array($contents))
-            ->then(static function ($response) use ($url, $cacheKey, $contents, $packageName): array {
+        return $this->asyncFetchFile($url, $cacheKey, $lastModified, is_array($contents), $auditRange)
+            ->then(function ($response) use ($url, $cacheKey, $contents, $packageName, $auditRange): array {
                 $packagesSource = 'downloaded file ('.Url::sanitize($url).')';
 
                 if (true === $response) {
@@ -1490,6 +1511,12 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
 
                 if (!isset($response['packages'][$packageName]) && !isset($response['security-advisories']) && !isset($response['filter'])) {
                     return [null, $packagesSource];
+                }
+
+                if ($auditRange !== null) {
+                    $this->auditFilters[$packageName] = ['filter' => $response['filter'] ?? []];
+                } else {
+                    unset($this->auditFilters[$packageName]);
                 }
 
                 return [$response, $packagesSource];
@@ -2021,9 +2048,35 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
     }
 
     /**
+     * @return array<mixed>|null null if the server did not return a complete audit suffix
+     */
+    private static function decodeAuditSuffix(Response $response): ?array
+    {
+        $body = (string) $response->getBody();
+        if ($response->getHeader('content-encoding') !== null
+            || !Preg::isMatch('{^bytes ([0-9]+)-([0-9]+)/([0-9]+)$}iD', (string) $response->getHeader('content-range'), $matches)
+            || (int) $matches[2] + 1 !== (int) $matches[3]
+            || (int) $matches[1] + strlen($body) !== (int) $matches[3]
+        ) {
+            return null;
+        }
+
+        // Decode through the closing brace, including any filter entries after advisories.
+        $offset = strpos($body, ',"security-advisories":');
+        if ($offset === false) {
+            return null;
+        }
+
+        $data = json_decode('{'.substr($body, $offset + 1), true);
+
+        return is_array($data['security-advisories'] ?? null) ? $data : null;
+    }
+
+    /**
+     * @param int|null $auditRange Suffix size in bytes, zero for a full retry, null for regular metadata
      * @phpstan-return PromiseInterface<array<mixed>|true> true if the response was a 304 and the cache is fresh, otherwise it returns the decoded json
      */
-    private function asyncFetchFile(string $filename, string $cacheKey, ?string $lastModifiedTime = null, bool $isCached = false): PromiseInterface
+    private function asyncFetchFile(string $filename, string $cacheKey, ?string $lastModifiedTime = null, bool $isCached = false, ?int $auditRange = null): PromiseInterface
     {
         if ('' === $filename) {
             throw new \InvalidArgumentException('$filename should not be an empty string');
@@ -2033,8 +2086,9 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             return \React\Promise\resolve(['packages' => []]);
         }
 
+        $freshKey = $auditRange !== null ? 'audit:'.$filename : $filename;
         // $lastModifiedTime may be null for a cached entry whose stored date was ignored, so check $isCached too
-        if (isset($this->freshMetadataUrls[$filename]) && ($isCached || (bool) $lastModifiedTime)) {
+        if (isset($this->freshMetadataUrls[$freshKey]) && ($isCached || (bool) $lastModifiedTime)) {
             // make it look like we got a 304 response
             /** @var PromiseInterface<true> $promise */
             $promise = \React\Promise\resolve(true);
@@ -2042,6 +2096,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             return $promise;
         }
 
+        $originalUrl = $filename;
         $httpDownloader = $this->httpDownloader;
         $options = $this->options;
         if ($this->eventDispatcher) {
@@ -2059,6 +2114,12 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             $options['http']['header'][] = 'If-Modified-Since: '.$lastModifiedTime;
         }
 
+        if ($auditRange > 0 && $filename === $originalUrl) {
+            $options['http']['header'] = (array) ($options['http']['header'] ?? []);
+            $options['http']['header'][] = 'Accept-Encoding: identity';
+            $options['http']['header'][] = 'Range: bytes=-'.$auditRange;
+        }
+
         $io = $this->io;
         $url = $this->url;
         $cache = $this->cache;
@@ -2066,9 +2127,9 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         $eventDispatcher = $this->eventDispatcher;
 
         /**
-         * @return array<mixed>|true true if the response was a 304 and the cache is fresh
+         * @return array<mixed>|true|PromiseInterface<array<mixed>|true> true if the response was a 304 and the cache is fresh
          */
-        $accept = function ($response) use ($io, $url, $filename, $cache, $cacheKey, $eventDispatcher) {
+        $accept = function ($response) use ($io, $url, $filename, $cache, $cacheKey, $eventDispatcher, $auditRange, $freshKey, $originalUrl) {
             // package not found is acceptable for a v2 protocol repository
             if ($response->getStatusCode() === 404) {
                 $this->packagesNotFoundCache[$filename] = true;
@@ -2078,7 +2139,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
 
             $json = (string) $response->getBody();
             if ($json === '' && $response->getStatusCode() === 304) {
-                $this->freshMetadataUrls[$filename] = true;
+                $this->freshMetadataUrls[$freshKey] = true;
 
                 return true;
             }
@@ -2088,24 +2149,40 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                 $eventDispatcher->dispatch($postFileDownloadEvent->getName(), $postFileDownloadEvent);
             }
 
-            $data = $response->decodeJson();
+            if ($auditRange > 0 && $response->getStatusCode() === 206) {
+                $data = self::decodeAuditSuffix($response);
+                if ($data === null) {
+                    return $this->asyncFetchFile($originalUrl, $cacheKey, null, false, 0);
+                }
+            } else {
+                $data = $response->decodeJson();
+            }
             ResponseWarnings::output($io, $url, $data);
 
             $lastModifiedDate = $response->getHeader('last-modified');
             $response->collect();
             if ($lastModifiedDate) {
                 $data['last-modified'] = $lastModifiedDate;
+            }
+            if ($auditRange !== null) {
+                unset($data['packages']);
+            }
+            if ($lastModifiedDate || $auditRange !== null) {
                 $json = JsonFile::encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             }
             if (!$cache->isReadOnly()) {
                 $cache->write($cacheKey, $json);
             }
-            $this->freshMetadataUrls[$filename] = true;
+            $this->freshMetadataUrls[$freshKey] = true;
 
             return $data;
         };
 
-        $reject = function ($e) use ($filename, $accept, $io, $url, &$degradedMode, $lastModifiedTime) {
+        $reject = function ($e) use ($filename, $accept, $io, $url, &$degradedMode, $lastModifiedTime, $auditRange, $originalUrl, $cacheKey) {
+            if ($auditRange > 0 && $e instanceof TransportException && $e->getStatusCode() === 416) {
+                return $this->asyncFetchFile($originalUrl, $cacheKey, null, false, 0);
+            }
+
             if ($e instanceof TransportException && $e->getStatusCode() === 404) {
                 $this->packagesNotFoundCache[$filename] = true;
 
@@ -2120,6 +2197,16 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             // if the file is in the cache, we fake a 304 Not Modified to allow the process to continue
             if ($lastModifiedTime) {
                 return $accept(new Response(['url' => $url], 304, [], ''));
+            }
+
+            // Offline after an install, we may only have the full package metadata.
+            if ($auditRange !== null && false !== ($contents = $this->cache->read(substr($cacheKey, strlen('audit-'))))) {
+                $data = json_decode($contents, true);
+                if (self::getCachedLastModified($data) !== null && is_array($data['security-advisories'] ?? null)) {
+                    unset($data['packages']);
+
+                    return $data;
+                }
             }
 
             // special error code returned when network is being artificially disabled

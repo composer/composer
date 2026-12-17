@@ -128,7 +128,7 @@ class HttpDownloaderMock extends HttpDownloader
 
         try {
             $promise->resolve($this->get($url, $options));
-        } catch (AssertionFailedError $e) {
+        } catch (AssertionFailedError|TransportException $e) {
             $promise->reject($e);
         }
 
@@ -146,6 +146,7 @@ class HttpDownloaderMock extends HttpDownloader
         }
 
         $e = new TransportException('The "'.$url.'" file could not be downloaded', $status);
+        $e->setStatusCode($status);
         $e->setHeaders($headers);
         $e->setResponse($body);
 
