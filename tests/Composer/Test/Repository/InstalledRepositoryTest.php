@@ -41,6 +41,22 @@ class InstalledRepositoryTest extends TestCase
         self::assertEquals([$foo, $bar2], $repo->findPackagesWithReplacersAndProviders('provided'));
     }
 
+    public function testGetDependentsIncludesLinksOutsideRegularRequirements(): void
+    {
+        $target = self::getPackage('vendor/target');
+        $root = self::getRootPackage();
+        self::configureLinks($root, ['require-dev' => ['vendor/target' => '*']]);
+        $replacer = self::getPackage('vendor/replacer');
+        self::configureLinks($replacer, ['replace' => ['vendor/target' => '*']]);
+        $conflicting = self::getPackage('vendor/conflicting');
+        self::configureLinks($conflicting, ['conflict' => ['vendor/target' => '<1']]);
+        $unrelated = self::getPackage('vendor/unrelated');
+        self::configureLinks($unrelated, ['require' => ['vendor/other' => '*']]);
+
+        $repo = new InstalledRepository([new InstalledArrayRepository([$target, $root, $replacer, $conflicting, $unrelated])]);
+        self::assertSame([$root, $replacer, $conflicting], array_column($repo->getDependents('vendor/target'), 0));
+    }
+
     public function testAddRepository(): void
     {
         $arrayRepoOne = new ArrayRepository;
