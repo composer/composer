@@ -1137,6 +1137,27 @@ OUTPUT;
         ];
     }
 
+    public function testTreeKeepsMissingRequirementsAndExpandsProvidedExtensions(): void
+    {
+        $this->initTempComposer(['require' => ['vendor/package' => '1.0.0']]);
+        $package = self::getPackage('vendor/package');
+        self::configureLinks($package, ['require' => ['ext-missing' => '*', 'ext-provided' => '*']]);
+        $provider = self::getPackage('vendor/provider');
+        self::configureLinks($provider, ['provide' => ['ext-provided' => '*'], 'require' => ['php' => '^8.0']]);
+        $this->createInstalledJson([$package, $provider]);
+
+        $tester = $this->getApplicationTester();
+        $tester->run(['command' => 'show', '--tree' => true, '--format' => 'json']);
+        $tester->assertCommandIsSuccessful();
+        $tree = JsonFile::parseJson($tester->getDisplay(true));
+        self::assertSame([
+            ['name' => 'ext-missing', 'version' => '*'],
+            ['name' => 'ext-provided', 'version' => '*', 'installed' => '1.0.0', 'requires' => [
+                ['name' => 'php', 'version' => '^8.0'],
+            ]],
+        ], $tree['installed'][0]['requires']);
+    }
+
     public function testNameOnlyPrintsNoTrailingWhitespace(): void
     {
         $this->initTempComposer([
