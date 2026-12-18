@@ -256,7 +256,12 @@ class VersionGuesserTest extends TestCase
         $process->assertComplete($this);
     }
 
-    public function testDetachedHeadBecomesDevHash()
+    /**
+     * @dataProvider provideDetachedStates
+     *
+     * @param string $branchLine
+     */
+    public function testDetachedHeadBecomesDevHash($branchLine)
     {
         $commitHash = '03a15d220da53c52eddd5f32ffca64a7b3801bea';
 
@@ -264,7 +269,7 @@ class VersionGuesserTest extends TestCase
         $process->expects(array(
             array(
                 'cmd' => 'git branch -a --no-color --no-abbrev -v',
-                'stdout' => "* (no branch) $commitHash Commit message\n",
+                'stdout' => "* $branchLine $commitHash Commit message\n",
             ),
             'git describe --exact-match --tags',
         ), true);
@@ -277,6 +282,17 @@ class VersionGuesserTest extends TestCase
         $this->assertEquals("dev-$commitHash", $versionData['version']);
 
         $process->assertComplete($this);
+    }
+
+    public function provideDetachedStates()
+    {
+        return array(
+            'detached HEAD' => array('(no branch)'),
+            'rebase' => array('(no branch, rebasing feature)'),
+            'rebase of a branch with parentheses in its name' => array('(no branch, rebasing feat(x))'),
+            'rebase of a detached head' => array('(no branch, rebasing detached HEAD 77f9452)'),
+            'bisect' => array('(no branch, bisect started on main)'),
+        );
     }
 
     public function testDetachedFetchHeadBecomesDevHashGit2()
