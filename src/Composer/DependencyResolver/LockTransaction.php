@@ -122,14 +122,19 @@ class LockTransaction extends Transaction
         $this->resultPackages['dev'] = $this->resultPackages['non-dev'];
         $this->resultPackages['non-dev'] = [];
 
+        // A package and its aliases share a name.
+        $indicesByName = [];
+        foreach ($this->resultPackages['dev'] as $i => $package) {
+            $indicesByName[$package->getName()][] = $i;
+        }
+
         foreach ($packages as $package) {
-            foreach ($this->resultPackages['dev'] as $i => $resultPackage) {
-                // TODO this comparison is probably insufficient, aliases, what about modified versions? I guess they aren't possible?
-                if ($package->getName() === $resultPackage->getName()) {
-                    $this->resultPackages['non-dev'][] = $resultPackage;
-                    unset($this->resultPackages['dev'][$i]);
-                }
+            $name = $package->getName();
+            foreach ($indicesByName[$name] ?? [] as $i) {
+                $this->resultPackages['non-dev'][] = $this->resultPackages['dev'][$i];
+                unset($this->resultPackages['dev'][$i]);
             }
+            unset($indicesByName[$name]);
         }
     }
 
