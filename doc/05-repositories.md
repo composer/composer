@@ -215,7 +215,7 @@ some package which have a "provide" rule for psr/log-implementation.
 
 ```json
 {
-    "providers-api": "https://packagist.org/providers/%package%.json",
+    "providers-api": "https://packagist.org/providers/%package%.json"
 }
 ```
 
