@@ -29,8 +29,9 @@ use React\Promise\Promise;
  * @author Nicolas Grekas <p@tchwork.com>
  * @phpstan-type Attributes array{retryAuthFailure: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, queueRestarts: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null}
  * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null}
+ * @phpstan-type RestartAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries?: int<1, max>, authRetries?: int<1, max>, queueRestarts?: int<1, max>, ipResolve?: 4|6}
  * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6}
- * @phpstan-type DelayedJob array{job: Job, url: non-empty-string, attributes: RetryAttributes, at: float}
+ * @phpstan-type DelayedJob array{job: Job, url: non-empty-string, attributes: RestartAttributes, at: float}
  */
 class CurlDownloader
 {
@@ -530,7 +531,9 @@ class CurlDownloader
                         && $this->wasWaitingForAConnection($job['url'], $progress, self::getQueueTime($curlHandle))
                     ) {
                         $this->io->writeError('Restarting ('.($job['attributes']['queueRestarts'] + 1).') ' . Url::sanitize($job['url']) . ' which timed out waiting for a free connection to its host', true, IOInterface::DEBUG);
-                        $this->restartJob($job, $job['url'], ['queueRestarts' => $job['attributes']['queueRestarts'] + 1]);
+                        // no delay of its own, but if the origin has meanwhile asked to be left alone with a Retry-After,
+                        // the job waits for that like any other restart rather than being sent while the hold lasts
+                        $this->scheduleRestart($job, $job['url'], ['queueRestarts' => $job['attributes']['queueRestarts'] + 1], 0.0);
                         continue;
                     }
 
@@ -1004,7 +1007,7 @@ class CurlDownloader
      * @param  Job    $job
      * @param non-empty-string $url
      *
-     * @param  array{retryAuthFailure?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries?: int<1, max>, authRetries?: int<1, max>, queueRestarts?: int<1, max>, ipResolve?: 4|6} $attributes
+     * @param  RestartAttributes $attributes
      */
     private function restartJob(array $job, string $url, array $attributes = []): void
     {
@@ -1047,13 +1050,29 @@ class CurlDownloader
             $delay = 0.0; // no delay for the first retry
         }
 
-        if ($delay <= 0.0 && ($this->retryAfterOrigins[$job['origin']]['until'] ?? 0.0) <= $now) {
+        $this->scheduleRestart($job, $url, $attributes, $delay);
+    }
+
+    /**
+     * Restarts a job once the delay has elapsed, and not before any hold its origin asked for with a Retry-After
+     * has run out, so every restart respects the hold, not only those which come with a delay of their own
+     *
+     * @param  Job               $job
+     * @param  non-empty-string  $url
+     * @param  RestartAttributes $attributes
+     * @param  float             $delay      seconds to wait at least, 0 to restart as soon as the origin allows
+     */
+    private function scheduleRestart(array $job, string $url, array $attributes, float $delay): void
+    {
+        $now = microtime(true);
+        if ($delay <= 0.0 && !$this->isOriginOnHold($job['origin'])) {
             $this->restartJob($job, $url, $attributes);
 
             return;
         }
 
-        // sleeping here would stall every other transfer tick() drives, so the retry is scheduled instead
+        // sleeping here would stall every other transfer tick() drives, so the restart is scheduled instead,
+        // see restartDueJobs() and getDueAt(), which also waits out the origin's hold
         $this->delayedJobs[] = ['job' => $job, 'url' => $url, 'attributes' => $attributes, 'at' => $now + $delay];
     }
 

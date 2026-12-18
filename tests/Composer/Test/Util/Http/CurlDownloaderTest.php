@@ -307,6 +307,58 @@ class CurlDownloaderTest extends TestCase
         self::assertStringNotContainsString('Restarting (', $io->getOutput());
     }
 
+    public function testTransferWaitingForAConnectionIsNotRestartedWhileItsOriginIsOnHold(): void
+    {
+        if (!defined('CURLMOPT_MAX_HOST_CONNECTIONS')) {
+            self::markTestSkipped('curl does not support CURLMOPT_MAX_HOST_CONNECTIONS');
+        }
+
+        $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+        if (false === $server) {
+            self::fail('Could not listen on a local port: '.$errstr);
+        }
+        $port = (int) parse_url('tcp://'.stream_socket_get_name($server, false), PHP_URL_PORT);
+        $origin = '127.0.0.1:'.$port;
+        $io = new BufferIO('', OutputInterface::VERBOSITY_DEBUG);
+        $downloader = $this->createDownloader($io);
+
+        // one transfer more than the 8 connections allowed per host, so the last one has to wait for a connection
+        $ids = [];
+        for ($i = 0; $i <= 8; $i++) {
+            $ids[] = $downloader->download(
+                static function (): void {
+                },
+                static function (): void {
+                },
+                $origin,
+                'http://'.$origin.'/file'.$i,
+                []
+            );
+        }
+        // as if another request to the origin had been answered with a 429 and a Retry-After, which holds back
+        // that request's retry and with it every other request to the origin which is restarted meanwhile
+        $rateLimited = $this->createJob(0, $origin);
+        $this->scheduleRetry($downloader, $rateLimited, 60.0);
+
+        $deadline = microtime(true) + 12;
+        while (microtime(true) < $deadline && false === strpos($io->getOutput(), 'Restarting (1) ')) {
+            $downloader->tick();
+        }
+        $jobs = $this->readProperty($downloader, 'jobs');
+        $delayedJobs = $this->readDelayedJobs($downloader);
+        foreach ($ids as $id) {
+            $downloader->abortRequest($id);
+        }
+        $downloader->abortRequest((int) $rateLimited['curlHandle']);
+        fclose($server);
+
+        self::assertStringContainsString('Restarting (1) ', $io->getOutput());
+        self::assertIsArray($jobs);
+        self::assertCount(8, $jobs, 'the restarted transfer must not be sent while the origin is on hold');
+        self::assertCount(2, $delayedJobs);
+        self::assertSame(['queueRestarts' => 1], end($delayedJobs)['attributes'], 'the restarted transfer must wait for the hold to run out');
+    }
+
     /**
      * @dataProvider provideTimedOutTransfers
      * @param mixed[] $progress
@@ -415,6 +467,28 @@ class CurlDownloaderTest extends TestCase
 
         self::assertCount(2, $this->readDelayedJobs($downloader));
         self::assertSame([], $this->readProperty($downloader, 'jobs'));
+    }
+
+    public function testRestartWithoutADelayWaitsForTheHoldOfItsOrigin(): void
+    {
+        $downloader = $this->createDownloader();
+        $this->scheduleRetry($downloader, $this->createJob(), 30.0);
+
+        // e.g. a transfer which timed out waiting for a connection, which is not a retry and has no backoff
+        $job = $this->createJob();
+        self::callPrivate($downloader, 'scheduleRestart', $job, $job['url'], ['queueRestarts' => 1], 0.0);
+
+        self::assertCount(2, $this->readDelayedJobs($downloader));
+        self::assertSame([], $this->readProperty($downloader, 'jobs'));
+
+        $this->letWaitsRunOut($downloader);
+        self::callPrivate($downloader, 'restartDueJobs');
+        $jobs = $this->readProperty($downloader, 'jobs');
+        self::assertIsArray($jobs);
+        self::assertCount(2, $jobs, 'both must be started once the hold has run out');
+        foreach (array_keys($jobs) as $id) {
+            $downloader->abortRequest((int) $id);
+        }
     }
 
     public function testRetryAfterWaitIsAnnouncedOncePerOrigin(): void
