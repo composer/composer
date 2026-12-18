@@ -466,6 +466,12 @@ Unlike update/install, this command will ignore config.platform settings and
 check the real platform packages so you can be certain you have the required
 platform dependencies.
 
+The command returns the following exit codes:
+
+* **0:** All platform requirements are satisfied.
+* **1:** All required platform packages are present, but at least one version constraint is not satisfied.
+* **2:** At least one required platform package is missing, even if other packages also fail version checks.
+
 ### Options
 
 * **--lock:** Checks requirements only from the lock file, not from installed packages.
