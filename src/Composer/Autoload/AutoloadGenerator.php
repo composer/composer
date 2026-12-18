@@ -78,6 +78,13 @@ class AutoloadGenerator
     private $dryRun = false;
 
     /**
+     * Pre-rendered class map entries passed to getStaticFile without changing its protected signature.
+     *
+     * @var string|null
+     */
+    private $staticClassMap;
+
+    /**
      * @var bool
      */
     private $runScripts = false;
@@ -356,6 +363,9 @@ EOF;
         }
 
         $classMap = $classMapGenerator->getClassMap();
+        // Release the list of scanned files before checking for ambiguous folders.
+        unset($classMapGenerator);
+
         // added before the ambiguity checks so that the cached result is reused by dump-autoload --strict-ambiguous
         $classMap->addClass('Composer\InstalledVersions', $vendorPath . '/composer/InstalledVersions.php');
         if ($strictAmbiguous) {
@@ -396,6 +406,16 @@ EOF;
 
         $classMap->sort();
 
+        if ($this->dryRun) {
+            return $classMap;
+        }
+
+        // Match the opening quote as well so literal variable names inside paths are left alone.
+        $staticPaths = [
+            "\$vendorDir . '/" => $filesystem->findShortestPathCode(realpath($targetDir), $vendorPath, true, true) . " . '/",
+            "\$baseDir . '/" => $filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true) . " . '/",
+        ];
+        $staticClassMap = '';
         $classmapFile = <<<EOF
 <?php
 
@@ -409,7 +429,9 @@ return array(
 EOF;
         foreach ($classMap->getMap() as $className => $path) {
             $pathCode = $this->getPathCode($filesystem, $basePath, $vendorPath, $path).",\n";
-            $classmapFile .= '    '.var_export($className, true).' => '.$pathCode;
+            $key = var_export($className, true).' => ';
+            $classmapFile .= '    '.$key.$pathCode;
+            $staticClassMap .= '        '.$key.strtr($pathCode, $staticPaths);
         }
         $classmapFile .= ");\n";
 
@@ -435,13 +457,11 @@ EOF;
             }
         }
 
-        if ($this->dryRun) {
-            return $classMap;
-        }
-
         $filesystem->filePutContentsIfModified($targetDir.'/autoload_namespaces.php', $namespacesFile);
         $filesystem->filePutContentsIfModified($targetDir.'/autoload_psr4.php', $psr4File);
         $filesystem->filePutContentsIfModified($targetDir.'/autoload_classmap.php', $classmapFile);
+        unset($classmapFile);
+
         $includePathFilePath = $targetDir.'/include_paths.php';
         if ($includePathFileContents = $this->getIncludePathsFile($packageMap, $filesystem, $basePath, $vendorPath, $vendorPathCode, $appBaseDirCode)) {
             $filesystem->filePutContentsIfModified($includePathFilePath, $includePathFileContents);
@@ -454,7 +474,18 @@ EOF;
         } elseif (file_exists($includeFilesFilePath)) {
             unlink($includeFilesFilePath);
         }
-        $filesystem->filePutContentsIfModified($targetDir.'/autoload_static.php', $this->getStaticFile($suffix, $targetDir, $vendorPath, $basePath));
+
+        // Reuse the exported entries without parsing autoload_classmap.php back into memory.
+        $this->staticClassMap = $staticClassMap;
+        unset($staticClassMap);
+        try {
+            $staticFile = $this->getStaticFile($suffix, $targetDir, $vendorPath, $basePath);
+        } finally {
+            $this->staticClassMap = null;
+        }
+        $filesystem->filePutContentsIfModified($targetDir.'/autoload_static.php', $staticFile);
+        unset($staticFile);
+
         $checkPlatform = $config->get('platform-check') !== false && !($this->platformRequirementFilter instanceof IgnoreAllPlatformRequirementFilter);
         $platformCheckContent = null;
         if ($checkPlatform) {
@@ -1196,27 +1227,23 @@ HEADER;
             $loader->set($namespace, $path);
         }
 
+        /**
+         * @var string $vendorDir
+         * @var string $baseDir
+         */
         $map = require $targetDir . '/autoload_psr4.php';
         foreach ($map as $namespace => $path) {
             $loader->setPsr4($namespace, $path);
         }
 
-        /**
-         * @var string $vendorDir
-         * @var string $baseDir
-         */
-        $classMap = require $targetDir . '/autoload_classmap.php';
-        if ($classMap) {
-            $loader->addClassMap($classMap);
+        if (null === $this->staticClassMap) {
+            $loader->addClassMap(require $targetDir . '/autoload_classmap.php');
         }
 
         $filesystem = new Filesystem();
 
-        $vendorDirCode = ' => ' . $filesystem->findShortestPathCode(realpath($targetDir), $vendorPath, true, true);
-        $vendorPathCode = $vendorDirCode . " . '/";
-        $vendorPharPathCode = ' => \'phar://\' . ' . $filesystem->findShortestPathCode(realpath($targetDir), $vendorPath, true, true) . " . '/";
-        $appBaseDirCode = ' => ' . $filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true) . " . '/";
-        $appBaseDirPharCode = ' => \'phar://\' . ' . $filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true) . " . '/";
+        $vendorDirCode = $filesystem->findShortestPathCode(realpath($targetDir), $vendorPath, true, true);
+        $baseDirCode = $filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true);
 
         // paths are built as $vendorDir . '/path' (or $vendorDir . '' for the vendor dir itself), so match them as such,
         // without trimming: $vendorDir and $baseDir end with a separator when they are a filesystem root like W:\
@@ -1246,11 +1273,11 @@ HEADER;
             $value = strtr(
                 var_export($value, true),
                 [
-                    $absoluteVendorDirCode => $vendorDirCode,
-                    $absoluteVendorPathCode => $vendorPathCode,
-                    $absoluteVendorPharPathCode => $vendorPharPathCode,
-                    $absoluteAppBaseDirCode => $appBaseDirCode,
-                    $absoluteAppBaseDirPharCode => $appBaseDirPharCode,
+                    $absoluteVendorDirCode => ' => ' . $vendorDirCode,
+                    $absoluteVendorPathCode => " => $vendorDirCode . '/",
+                    $absoluteVendorPharPathCode => " => 'phar://' . $vendorDirCode . '/",
+                    $absoluteAppBaseDirCode => " => $baseDirCode . '/",
+                    $absoluteAppBaseDirPharCode => " => 'phar://' . $baseDirCode . '/",
                 ]
             );
             $value = ltrim(Preg::replace('/^ */m', '    $0$0', $value));
@@ -1260,6 +1287,11 @@ HEADER;
             if ('files' !== $prop) {
                 $initializer .= "            \$loader->$prop = ComposerStaticInit$suffix::\$$prop;\n";
             }
+        }
+
+        if (null !== $this->staticClassMap) {
+            $file .= "    public static \$classMap = array (\n".$this->staticClassMap."    );\n\n";
+            $initializer .= "            \$loader->classMap = ComposerStaticInit$suffix::\$classMap;\n";
         }
 
         return $file . <<<INITIALIZER

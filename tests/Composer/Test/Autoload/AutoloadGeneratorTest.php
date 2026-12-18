@@ -786,6 +786,38 @@ EOF;
         self::assertAutoloadFiles('classmap4', $this->vendorDir.'/composer', 'classmap');
     }
 
+    public function testStaticClassMapPreservesLiteralPaths(): void
+    {
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $package->setAutoload(['classmap' => ['src/']]);
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+
+        $this->fs->ensureDirectoryExists($this->workingDir.'/src/archive.phar');
+        file_put_contents($this->workingDir.'/src/$vendorDir.php', '<?php class LiteralPath {}');
+        file_put_contents($this->workingDir."/src/archive.phar/it's.php", '<?php class PharPath {}');
+
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', false, 'LiteralPaths');
+
+        $static = (string) file_get_contents($this->vendorDir.'/composer/autoload_static.php');
+        self::assertStringContainsString("'LiteralPath' => __DIR__ . '/../..' . '/src/\$vendorDir.php'", $static);
+        self::assertStringContainsString("'PharPath' => 'phar://' . __DIR__ . '/../..' . '/src/archive.phar/it\\'s.php'", $static);
+    }
+
+    public function testDryRunReturnsSortedClassMapWithoutWritingFiles(): void
+    {
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $package->setAutoload(['classmap' => ['classes.php']]);
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+        file_put_contents($this->workingDir.'/classes.php', '<?php class Zebra {} class Ant {}');
+
+        $this->generator->setDryRun(true);
+        $map = $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer');
+
+        self::assertSame(['Ant', 'Composer\\InstalledVersions', 'Zebra'], array_keys($map->getMap()));
+        self::assertFileDoesNotExist($this->vendorDir.'/composer/autoload_classmap.php');
+        self::assertFileDoesNotExist($this->vendorDir.'/composer/autoload_static.php');
+    }
+
     public function testRootClassMapExcludesVendorDirWhenScanned(): void
     {
         // A root classmap entry that contains the vendor dir (e.g. ".") must not
