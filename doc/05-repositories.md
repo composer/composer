@@ -930,6 +930,9 @@ Where the type field is `git`, this will the be the commit id, branch or tag nam
 
 Where the type field is `svn`, the reference field should contain the reference that gets appended to the URL when running `svn co`.
 
+If `dist.url` contains the [`%reference%` placeholder](04-schema.md#dist) and
+you omit `dist.reference`, Composer uses `source.reference` when available.
+
 > **Note**: This repository type has a few limitations and should be avoided
 > whenever possible:
 >
