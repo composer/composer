@@ -639,7 +639,7 @@ class Config
             return $value;
         }
 
-        return Preg::replaceCallback('#\{\$(.+)\}#', function ($match) use ($flags) {
+        return Preg::replaceCallback('#\{\$(.+?)\}#', function ($match) use ($flags) {
             return $this->get($match[1], $flags);
         }, $value);
     }
