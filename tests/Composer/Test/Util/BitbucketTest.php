@@ -295,7 +295,7 @@ class BitbucketTest extends TestCase
             ->expects($this->once())
             ->method('get')
             ->with(
-                $this->equalTo($url = sprintf('https://%s/site/oauth2/access_token', $this->origin)),
+                $url = sprintf('https://%s/site/oauth2/access_token', $this->origin),
                 $this->anything()
             )
             ->willReturn(
@@ -363,7 +363,7 @@ class BitbucketTest extends TestCase
             ->expects($this->once())
             ->method('get')
             ->with(
-                $this->equalTo($url = sprintf('https://%s/site/oauth2/access_token', $this->origin)),
+                $url = sprintf('https://%s/site/oauth2/access_token', $this->origin),
                 $this->anything()
             )
             ->willThrowException(

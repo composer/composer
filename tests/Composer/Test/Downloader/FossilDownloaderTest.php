@@ -178,7 +178,7 @@ class FossilDownloaderTest extends TestCase
         $filesystem = $this->createMock('Composer\Util\Filesystem');
         $filesystem->expects($this->once())
             ->method('removeDirectoryAsync')
-            ->with($this->equalTo($this->workingDir))
+            ->with($this->workingDir)
             ->willReturn(\React\Promise\resolve(true));
 
         $downloader = $this->getDownloaderMock(null, null, $process, $filesystem);

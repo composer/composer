@@ -118,13 +118,13 @@ class GitTest extends TestCase
         $this->io
             ->expects($this->atLeastOnce())
             ->method('hasAuthentication')
-            ->with($this->equalTo('github.com'))
+            ->with('github.com')
             ->willReturn(true);
 
         $this->io
             ->expects($this->atLeastOnce())
             ->method('getAuthentication')
-            ->with($this->equalTo('github.com'))
+            ->with('github.com')
             ->willReturn(['username' => 'token', 'password' => $gitHubToken]);
 
         // @phpstan-ignore method.deprecated
@@ -173,12 +173,12 @@ class GitTest extends TestCase
             $this->io
                 ->expects($this->atLeastOnce())
                 ->method('hasAuthentication')
-                ->with($this->equalTo('bitbucket.org'))
+                ->with('bitbucket.org')
                 ->willReturn(true);
             $this->io
                 ->expects($this->atLeastOnce())
                 ->method('getAuthentication')
-                ->with($this->equalTo('bitbucket.org'))
+                ->with('bitbucket.org')
                 ->willReturn(['username' => 'token', 'password' => $bitbucketToken]);
         }
         // @phpstan-ignore method.deprecated
@@ -271,7 +271,7 @@ class GitTest extends TestCase
 
         $this->io
             ->method('hasAuthentication')
-            ->with($this->equalTo('bitbucket.org'))
+            ->with('bitbucket.org')
             ->willReturnCallback(static function ($repositoryName) use (&$initial_config) {
                 return isset($initial_config[$repositoryName]);
             });

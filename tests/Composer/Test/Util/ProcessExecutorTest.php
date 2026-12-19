@@ -45,7 +45,7 @@ class ProcessExecutorTest extends TestCase
         $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->once())
             ->method('writeRaw')
-            ->with($this->equalTo('foo'.PHP_EOL), false);
+            ->with('foo'.PHP_EOL, false);
 
         $process = new ProcessExecutor($io);
         $process->execute('echo foo');

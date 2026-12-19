@@ -34,13 +34,13 @@ class FactoryTest extends TestCase
 
         $ioMock->expects($this->once())
             ->method("writeError")
-            ->with($this->equalTo('<warning>You are running Composer with SSL/TLS protection disabled.</warning>'));
+            ->with('<warning>You are running Composer with SSL/TLS protection disabled.</warning>');
 
         $config = $this
             ->createMock('Composer\Config');
 
         $config->method('get')
-            ->with($this->equalTo('disable-tls'))
+            ->with('disable-tls')
             ->willReturn(true);
 
         Factory::createHttpDownloader($ioMock, $config);

@@ -28,7 +28,7 @@ class RootAliasPackageTest extends TestCase
         $root = $this->getMockRootPackage();
         $root->expects($this->once())
             ->method('setRequires')
-            ->with($this->equalTo($links));
+            ->with($links);
 
         $alias = new RootAliasPackage($root, '1.0', '1.0.0.0');
         self::assertEmpty($alias->getRequires());
@@ -43,7 +43,7 @@ class RootAliasPackageTest extends TestCase
         $root = $this->getMockRootPackage();
         $root->expects($this->once())
             ->method('setDevRequires')
-            ->with($this->equalTo($links));
+            ->with($links);
 
         $alias = new RootAliasPackage($root, '1.0', '1.0.0.0');
         self::assertEmpty($alias->getDevRequires());
@@ -58,7 +58,7 @@ class RootAliasPackageTest extends TestCase
         $root = $this->getMockRootPackage();
         $root->expects($this->once())
             ->method('setConflicts')
-            ->with($this->equalTo($links));
+            ->with($links);
 
         $alias = new RootAliasPackage($root, '1.0', '1.0.0.0');
         self::assertEmpty($alias->getConflicts());
@@ -73,7 +73,7 @@ class RootAliasPackageTest extends TestCase
         $root = $this->getMockRootPackage();
         $root->expects($this->once())
             ->method('setProvides')
-            ->with($this->equalTo($links));
+            ->with($links);
 
         $alias = new RootAliasPackage($root, '1.0', '1.0.0.0');
         self::assertEmpty($alias->getProvides());
@@ -88,7 +88,7 @@ class RootAliasPackageTest extends TestCase
         $root = $this->getMockRootPackage();
         $root->expects($this->once())
             ->method('setReplaces')
-            ->with($this->equalTo($links));
+            ->with($links);
 
         $alias = new RootAliasPackage($root, '1.0', '1.0.0.0');
         self::assertEmpty($alias->getReplaces());
