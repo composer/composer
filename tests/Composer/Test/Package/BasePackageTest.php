@@ -49,10 +49,10 @@ class BasePackageTest extends TestCase
     public function testFormatVersionForDevPackage(string $sourceReference, bool $truncate, string $expected): void
     {
         $package = $this->getMockForAbstractClass('\Composer\Package\BasePackage', [], '', false);
-        $package->expects($this->once())->method('isDev')->will($this->returnValue(true));
-        $package->expects($this->any())->method('getSourceType')->will($this->returnValue('git'));
-        $package->expects($this->once())->method('getPrettyVersion')->will($this->returnValue('PrettyVersion'));
-        $package->expects($this->any())->method('getSourceReference')->will($this->returnValue($sourceReference));
+        $package->expects($this->once())->method('isDev')->willReturn(true);
+        $package->expects($this->any())->method('getSourceType')->willReturn('git');
+        $package->expects($this->once())->method('getPrettyVersion')->willReturn('PrettyVersion');
+        $package->expects($this->any())->method('getSourceReference')->willReturn($sourceReference);
 
         self::assertSame($expected, $package->getFullPrettyVersion($truncate));
     }

@@ -196,7 +196,7 @@ class ForgejoDriverTest extends TestCase
     {
         $this->io->expects($this->any())
             ->method('isInteractive')
-            ->will($this->returnValue($isInteractive));
+            ->willReturn($isInteractive);
     }
 
     public function testGitFallbackCanBeDisabled(): void

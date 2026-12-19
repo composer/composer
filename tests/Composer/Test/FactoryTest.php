@@ -41,7 +41,7 @@ class FactoryTest extends TestCase
 
         $config->method('get')
             ->with($this->equalTo('disable-tls'))
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         Factory::createHttpDownloader($ioMock, $config);
     }

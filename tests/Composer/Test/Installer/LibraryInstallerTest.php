@@ -150,7 +150,7 @@ class LibraryInstallerTest extends TestCase
             ->expects($this->once())
             ->method('install')
             ->with($package, $this->vendorDir.'/some/package')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $this->repository
             ->expects($this->once())
@@ -183,13 +183,13 @@ class LibraryInstallerTest extends TestCase
         $this->repository
             ->expects($this->exactly(3))
             ->method('hasPackage')
-            ->will($this->onConsecutiveCalls(true, false, false));
+            ->willReturnOnConsecutiveCalls(true, false, false);
 
         $this->dm
             ->expects($this->once())
             ->method('update')
             ->with($initial, $target, $this->vendorDir.'/vendor/package1/newtarget')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $this->repository
             ->expects($this->once())
@@ -220,13 +220,13 @@ class LibraryInstallerTest extends TestCase
             ->expects($this->exactly(2))
             ->method('hasPackage')
             ->with($package)
-            ->will($this->onConsecutiveCalls(true, false));
+            ->willReturnOnConsecutiveCalls(true, false);
 
         $this->dm
             ->expects($this->once())
             ->method('remove')
             ->with($package, $this->vendorDir.'/vendor/pkg')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $this->repository
             ->expects($this->once())

@@ -86,32 +86,32 @@ class PluginInstallerTest extends TestCase
         $dm = $this->createMock('Composer\Downloader\DownloadManager');
         $dm->expects($this->any())
             ->method('install')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
         $dm->expects($this->any())
             ->method('update')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
         $dm->expects($this->any())
             ->method('remove')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $this->repository = $this->createMock('Composer\Repository\InstalledRepositoryInterface');
 
         $rm = $this->createMock('Composer\Repository\RepositoryManager');
         $rm->expects($this->any())
             ->method('getLocalRepository')
-            ->will($this->returnValue($this->repository));
+            ->willReturn($this->repository);
 
         $im = $this->createMock('Composer\Installer\InstallationManager');
         $im->expects($this->any())
             ->method('getInstallPath')
-            ->will($this->returnCallback(static function ($package): string {
+            ->willReturnCallback(static function ($package): string {
                 return __DIR__.'/Fixtures/'.$package->getPrettyName();
-            }));
+            });
         $im->expects($this->any())
             ->method('isPackageInstalled')
-            ->will($this->returnCallback(static function ($repo, $package): bool {
+            ->willReturnCallback(static function ($repo, $package): bool {
                 return is_dir(__DIR__.'/Fixtures/'.$package->getPrettyName());
-            }));
+            });
 
         $this->io = new BufferIO();
 
@@ -154,7 +154,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -173,7 +173,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         try {
             $this->pm->registerPackage($this->packages[9]);
@@ -190,7 +190,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -217,7 +217,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$dependency]));
+            ->willReturn([$dependency]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -248,7 +248,7 @@ class PluginInstallerTest extends TestCase
         $im = $this->createMock('Composer\Installer\InstallationManager');
         $im->expects($this->any())
             ->method('isPackageInstalled')
-            ->will($this->returnCallback(static function ($repo, $package) use (&$calls, &$initialized): bool {
+            ->willReturnCallback(static function ($repo, $package) use (&$calls, &$initialized): bool {
                 if ($package->getName() === 'dummy/installed-elsewhere') {
                     if ($calls++ === 0) {
                         return false;
@@ -259,10 +259,10 @@ class PluginInstallerTest extends TestCase
                 }
 
                 return is_dir(__DIR__.'/Fixtures/'.$package->getPrettyName());
-            }));
+            });
         $im->expects($this->any())
             ->method('getInstallPath')
-            ->will($this->returnCallback(static function ($package) use (&$initialized, $realPath): string {
+            ->willReturnCallback(static function ($package) use (&$initialized, $realPath): string {
                 if ($package->getName() === 'dummy/installed-elsewhere') {
                     if (!$initialized) {
                         throw new \TypeError('Install path requested before isInstalled was called');
@@ -272,13 +272,13 @@ class PluginInstallerTest extends TestCase
                 }
 
                 return __DIR__.'/Fixtures/'.$package->getPrettyName();
-            }));
+            });
         $this->composer->setInstallationManager($im);
 
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$dependency]));
+            ->willReturn([$dependency]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -294,7 +294,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$this->packages[3]]));
+            ->willReturn([$this->packages[3]]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -313,11 +313,11 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$this->packages[0]]));
+            ->willReturn([$this->packages[0]]);
         $this->repository
             ->expects($this->exactly(2))
             ->method('hasPackage')
-            ->will($this->onConsecutiveCalls(true, false));
+            ->willReturnOnConsecutiveCalls(true, false);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -334,11 +334,11 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$this->packages[0]]));
+            ->willReturn([$this->packages[0]]);
         $this->repository
             ->expects($this->exactly(1))
             ->method('hasPackage')
-            ->will($this->onConsecutiveCalls(true, false));
+            ->willReturnOnConsecutiveCalls(true, false);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -354,11 +354,11 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$this->packages[1]]));
+            ->willReturn([$this->packages[1]]);
         $this->repository
             ->expects($this->exactly(2))
             ->method('hasPackage')
-            ->will($this->onConsecutiveCalls(true, false));
+            ->willReturnOnConsecutiveCalls(true, false);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -374,7 +374,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -401,7 +401,7 @@ class PluginInstallerTest extends TestCase
         // mock the Plugin API version
         $this->pm->expects($this->any())
                  ->method('getPluginApiVersion')
-                 ->will($this->returnValue($newPluginApiVersion));
+                 ->willReturn($newPluginApiVersion);
 
         $plugApiInternalPackage = self::getPackage(
             'composer-plugin-api',
@@ -413,9 +413,9 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnCallback(static function () use ($plugApiInternalPackage, $plugins): array {
+            ->willReturnCallback(static function () use ($plugApiInternalPackage, $plugins): array {
                 return array_merge([$plugApiInternalPackage], $plugins);
-            }));
+            });
 
         $this->pm->loadInstalledPlugins();
     }
@@ -473,7 +473,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$this->packages[7]]));
+            ->willReturn([$this->packages[7]]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -502,9 +502,9 @@ class PluginInstallerTest extends TestCase
 
         $plugin->expects($this->once())
                ->method('getCapabilities')
-               ->will($this->returnCallback(static function () use ($capabilityImplementation, $capabilityApi): array {
+               ->willReturnCallback(static function () use ($capabilityImplementation, $capabilityApi): array {
                    return [$capabilityApi => $capabilityImplementation];
-               }));
+               });
 
         /** @var Mock\Capability $capability */
         $capability = $this->pm->getPluginCapability($plugin, $capabilityApi, ['a' => 1, 'b' => 2]);
@@ -544,9 +544,9 @@ class PluginInstallerTest extends TestCase
 
         $plugin->expects($this->once())
                ->method('getCapabilities')
-               ->will($this->returnCallback(static function () use ($invalidImplementationClassNames, $capabilityApi): array {
+               ->willReturnCallback(static function () use ($invalidImplementationClassNames, $capabilityApi): array {
                    return [$capabilityApi => $invalidImplementationClassNames];
-               }));
+               });
 
         $this->pm->getPluginCapability($plugin, $capabilityApi);
     }
@@ -559,9 +559,9 @@ class PluginInstallerTest extends TestCase
 
         $plugin->expects($this->once())
                ->method('getCapabilities')
-               ->will($this->returnCallback(static function (): array {
+               ->willReturnCallback(static function (): array {
                    return [];
-               }));
+               });
 
         self::assertNull($this->pm->getPluginCapability($plugin, $capabilityApi));
     }

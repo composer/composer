@@ -50,7 +50,7 @@ class CacheTest extends TestCase
         $this->cache
             ->expects($this->any())
             ->method('getFinder')
-            ->will($this->returnValue($this->finder));
+            ->willReturn($this->finder);
     }
 
     protected function tearDown(): void
@@ -68,11 +68,11 @@ class CacheTest extends TestCase
         $this->finder
             ->expects($this->once())
             ->method('getIterator')
-            ->will($this->returnValue(new \ArrayIterator($outdated)));
+            ->willReturn(new \ArrayIterator($outdated));
         $this->finder
             ->expects($this->once())
             ->method('date')
-            ->will($this->returnValue($this->finder));
+            ->willReturn($this->finder);
 
         $this->cache->gc(600, 1024 * 1024 * 1024);
 
@@ -88,20 +88,20 @@ class CacheTest extends TestCase
         $emptyFinder
             ->expects($this->once())
             ->method('getIterator')
-            ->will($this->returnValue(new \EmptyIterator()));
+            ->willReturn(new \EmptyIterator());
 
         $this->finder
             ->expects($this->once())
             ->method('date')
-            ->will($this->returnValue($emptyFinder));
+            ->willReturn($emptyFinder);
         $this->finder
             ->expects($this->once())
             ->method('getIterator')
-            ->will($this->returnValue(new \ArrayIterator($this->files)));
+            ->willReturn(new \ArrayIterator($this->files));
         $this->finder
             ->expects($this->once())
             ->method('sortByAccessedTime')
-            ->will($this->returnValue($this->finder));
+            ->willReturn($this->finder);
 
         $this->cache->gc(600, 1500);
 

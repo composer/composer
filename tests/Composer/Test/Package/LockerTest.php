@@ -40,11 +40,11 @@ class LockerTest extends TestCase
         $json
             ->expects($this->any())
             ->method('exists')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
         $json
             ->expects($this->any())
             ->method('read')
-            ->will($this->returnValue(['packages' => []]));
+            ->willReturn(['packages' => []]);
 
         self::assertTrue($locker->isLocked());
     }
@@ -59,7 +59,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('exists')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         self::expectException('LogicException');
 
@@ -76,16 +76,16 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('exists')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue([
+            ->willReturn([
                 'packages' => [
                     ['name' => 'pkg1', 'version' => '1.0.0-beta'],
                     ['name' => 'pkg2', 'version' => '0.1.10'],
                 ],
-            ]));
+            ]);
 
         $repo = $locker->getLockedRepository();
         self::assertNotNull($repo->findPackage('pkg1', '1.0.0-beta'));
@@ -143,7 +143,7 @@ class LockerTest extends TestCase
         $package1
             ->expects($this->once())
             ->method('getPrettyName')
-            ->will($this->returnValue('pkg1'));
+            ->willReturn('pkg1');
 
         self::expectException('LogicException');
 
@@ -161,7 +161,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue(['hash' => hash('md5', $jsonContent)]));
+            ->willReturn(['hash' => hash('md5', $jsonContent)]);
 
         self::assertTrue($locker->isFresh());
     }
@@ -176,7 +176,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue(['hash' => $this->getJsonContent(['name' => 'test2'])]));
+            ->willReturn(['hash' => $this->getJsonContent(['name' => 'test2'])]);
 
         self::assertFalse($locker->isFresh());
     }
@@ -192,7 +192,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue(['hash' => hash('md5', $jsonContent . '  '), 'content-hash' => hash('md5', $jsonContent)]));
+            ->willReturn(['hash' => hash('md5', $jsonContent . '  '), 'content-hash' => hash('md5', $jsonContent)]);
 
         self::assertTrue($locker->isFresh());
     }
@@ -208,7 +208,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue(['content-hash' => hash('md5', $jsonContent)]));
+            ->willReturn(['content-hash' => hash('md5', $jsonContent)]);
 
         self::assertTrue($locker->isFresh());
     }
@@ -225,7 +225,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue(['hash' => $differentHash, 'content-hash' => $differentHash]));
+            ->willReturn(['hash' => $differentHash, 'content-hash' => $differentHash]);
 
         self::assertFalse($locker->isFresh());
     }
