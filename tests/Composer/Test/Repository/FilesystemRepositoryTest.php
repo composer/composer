@@ -213,7 +213,7 @@ class FilesystemRepositoryTest extends TestCase
             ->getMock();
         $im->expects($this->any())
             ->method('getInstallPath')
-            ->will($this->returnCallback(static function ($package) use ($dir): string {
+            ->willReturnCallback(static function ($package) use ($dir): string {
                 // check for empty paths handling
                 if ($package->getType() === 'metapackage') {
                     return '';
@@ -235,7 +235,7 @@ class FilesystemRepositoryTest extends TestCase
 
                 // check for relative paths
                 return 'vendor/'.$package->getName();
-            }));
+            });
 
         $repository->write(true, $im);
         self::assertSame(file_get_contents(__DIR__.'/Fixtures/installed.php'), file_get_contents($dir.'/installed.php'));

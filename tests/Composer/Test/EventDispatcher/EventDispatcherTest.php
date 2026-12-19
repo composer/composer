@@ -446,7 +446,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnCallback(static function (Event $event): array {
+            ->willReturnCallback(static function (Event $event): array {
                 if ($event->getName() === 'outer') {
                     return ['@inner --working-dir "my project" --opt="a b" "it\'s"'];
                 }
@@ -456,7 +456,7 @@ class EventDispatcherTest extends TestCase
                 }
 
                 return [];
-            }));
+            });
 
         try {
             $dispatcher->dispatch('outer', new ScriptEvent('outer', $composer, $io, false, ['ARG']));
@@ -485,7 +485,7 @@ class EventDispatcherTest extends TestCase
         $innerEvents = [];
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnCallback(static function (Event $event) use (&$innerEvents): array {
+            ->willReturnCallback(static function (Event $event) use (&$innerEvents): array {
                 if ($event->getName() === 'outer') {
                     return ['@inner @additional_args --x @additional_args', '@inner --y'];
                 }
@@ -497,7 +497,7 @@ class EventDispatcherTest extends TestCase
                 }
 
                 return [];
-            }));
+            });
 
         $dispatcher->dispatch('outer', new ScriptEvent('outer', $composer, $io, false, ['ARG', 'ARG 2'], ['script-alias-input' => "ARG 'ARG 2'"]));
 
@@ -561,7 +561,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnCallback(static function (Event $event): array {
+            ->willReturnCallback(static function (Event $event): array {
                 if ($event->getName() === 'root') {
                     return ['@group'];
                 }
@@ -575,7 +575,7 @@ class EventDispatcherTest extends TestCase
                 }
 
                 return [];
-            }));
+            });
 
         $dispatcher->dispatch('root', new ScriptEvent('root', $composer, $io));
         $expected = '> root: @group'.PHP_EOL.
@@ -606,7 +606,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnCallback(static function (Event $event): array {
+            ->willReturnCallback(static function (Event $event): array {
                 if ($event->getName() === 'hello') {
                     return ['echo Hello'];
                 }
@@ -616,7 +616,7 @@ class EventDispatcherTest extends TestCase
                 }
 
                 return [];
-            }));
+            });
 
         $dispatcher->dispatch('helloWorld', new ScriptEvent('helloWorld', $composer, $io));
         $expected = "> helloWorld: @hello World".PHP_EOL.
@@ -642,7 +642,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnCallback(static function (Event $event): array {
+            ->willReturnCallback(static function (Event $event): array {
                 if ($event->getName() === 'root') {
                     return ['@recurse'];
                 }
@@ -652,7 +652,7 @@ class EventDispatcherTest extends TestCase
                 }
 
                 return [];
-            }));
+            });
 
         $dispatcher->dispatch('root', new ScriptEvent('root', $composer, $io));
     }

@@ -84,7 +84,7 @@ class InstallerTest extends TestCase
         $config = $this->getMockBuilder('Composer\Config')->getMock();
         $config->expects($this->any())
             ->method('get')
-            ->will($this->returnCallback(static function ($key) {
+            ->willReturnCallback(static function ($key) {
                 switch ($key) {
                     case 'vendor-dir':
                         return 'foo';
@@ -99,7 +99,7 @@ class InstallerTest extends TestCase
                 }
 
                 throw new \UnexpectedValueException('Unknown key '.$key);
-            }));
+            });
 
         $eventDispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock();
         $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
@@ -117,19 +117,19 @@ class InstallerTest extends TestCase
         $lockJsonMock = $this->getMockBuilder('Composer\Json\JsonFile')->disableOriginalConstructor()->getMock();
         $lockJsonMock->expects($this->any())
             ->method('read')
-            ->will($this->returnCallback(static function () use (&$lockData) {
+            ->willReturnCallback(static function () use (&$lockData) {
                 return json_decode($lockData, true);
-            }));
+            });
         $lockJsonMock->expects($this->any())
             ->method('exists')
-            ->will($this->returnCallback(static function () use (&$lockData): bool {
+            ->willReturnCallback(static function () use (&$lockData): bool {
                 return $lockData !== null;
-            }));
+            });
         $lockJsonMock->expects($this->any())
             ->method('write')
-            ->will($this->returnCallback(static function ($value, $options = 0) use (&$lockData): void {
+            ->willReturnCallback(static function ($value, $options = 0) use (&$lockData): void {
                 $lockData = json_encode($value, JSON_PRETTY_PRINT);
-            }));
+            });
 
         $tempLockData = null;
         $locker = new Locker($io, $lockJsonMock, $installationManager, '{}');
@@ -316,29 +316,29 @@ class InstallerTest extends TestCase
         $lockJsonMock = $this->getMockBuilder('Composer\Json\JsonFile')->disableOriginalConstructor()->getMock();
         $lockJsonMock->expects($this->any())
             ->method('read')
-            ->will($this->returnCallback(static function () use (&$lockData) {
+            ->willReturnCallback(static function () use (&$lockData) {
                 return json_decode($lockData, true);
-            }));
+            });
         $lockJsonMock->expects($this->any())
             ->method('exists')
-            ->will($this->returnCallback(static function () use (&$lockData): bool {
+            ->willReturnCallback(static function () use (&$lockData): bool {
                 return $lockData !== null;
-            }));
+            });
         $lockJsonMock->expects($this->any())
             ->method('write')
-            ->will($this->returnCallback(static function ($value, $options = 0) use (&$lockData): void {
+            ->willReturnCallback(static function ($value, $options = 0) use (&$lockData): void {
                 $lockData = json_encode($value, JSON_PRETTY_PRINT);
-            }));
+            });
 
         if ($expectLock) {
             $actualLock = [];
             $lockJsonMock->expects($this->atLeastOnce())
                 ->method('write')
-                ->will($this->returnCallback(static function ($hash, $options) use (&$actualLock): void {
+                ->willReturnCallback(static function ($hash, $options) use (&$actualLock): void {
                     // need to do assertion outside of mock for nice phpunit output
                     // so store value temporarily in reference for later assertion
                     $actualLock = $hash;
-                }));
+                });
         } elseif ($expectLock === false) {
             $lockJsonMock->expects($this->never())
                 ->method('write');
