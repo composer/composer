@@ -456,7 +456,7 @@ class RemoteFilesystemTest extends TestCase
     }
 
     /**
-     * @return MockObject|Config
+     * @return MockObject&Config
      */
     private function getConfigMock()
     {
@@ -504,7 +504,7 @@ class RemoteFilesystemTest extends TestCase
     }
 
     /**
-     * @return MockObject|IOInterface
+     * @return MockObject&IOInterface
      */
     private function getIOInterfaceMock()
     {
@@ -514,7 +514,7 @@ class RemoteFilesystemTest extends TestCase
     /**
      * @param string[] $mockedMethods
      *
-     * @return RemoteFilesystem|MockObject
+     * @return RemoteFilesystem&MockObject
      */
     private function getRemoteFilesystemWithMockedMethods(array $mockedMethods, ?AuthHelper $authHelper = null)
     {
@@ -533,7 +533,7 @@ class RemoteFilesystemTest extends TestCase
     /**
      * @param string[] $mockedMethods
      *
-     * @return AuthHelper|MockObject
+     * @return AuthHelper&MockObject
      */
     private function getAuthHelperWithMockedMethods(array $mockedMethods)
     {
