@@ -349,6 +349,23 @@ class RemoteFilesystemTest extends TestCase
         self::assertSame(['example.org:8443', $expectedOrigin], $origins);
     }
 
+    public function testRelativeRedirectIsResolvedAgainstTheRequestedUrl(): void
+    {
+        $urls = [];
+        $fs = $this->getRemoteFilesystemWithMockedMethods(['getRemoteContents']);
+        $fs->expects($this->exactly(2))->method('getRemoteContents')
+            ->willReturnCallback(static function ($originUrl, $fileUrl, $ctx, &$http_response_header) use (&$urls): string {
+                $urls[] = $fileUrl;
+                $http_response_header = count($urls) === 1 ? ['HTTP/1.1 302 Found', 'Location: 1.0.0.zip'] : ['HTTP/1.1 200 OK'];
+
+                return 'ok';
+            });
+
+        $fs->getContents('example.org', 'https://example.org/dist/latest.zip?sig=ab/cd', false);
+
+        self::assertSame(['https://example.org/dist/latest.zip?sig=ab/cd', 'https://example.org/dist/1.0.0.zip'], $urls);
+    }
+
     /**
      * @return array<string, array{string, string}>
      */
