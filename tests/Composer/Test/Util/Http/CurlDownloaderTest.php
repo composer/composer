@@ -947,7 +947,7 @@ class CurlDownloaderTest extends TestCase
     private function createDownloader(?IOInterface $io = null, array $gitHubDomains = []): CurlDownloader
     {
         $config = $this->createMock('Composer\Config');
-        $config->expects($this->any())
+        $config
             ->method('get')
             ->willReturnCallback(static function ($key) use ($gitHubDomains) {
                 if ($key === 'github-domains') {

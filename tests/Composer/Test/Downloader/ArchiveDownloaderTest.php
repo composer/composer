@@ -30,7 +30,7 @@ class ArchiveDownloaderTest extends TestCase
     public function testGetFileName(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getDistUrl')
             ->willReturn('http://example.com/script.js')
         ;
@@ -39,7 +39,7 @@ class ArchiveDownloaderTest extends TestCase
         $method = new \ReflectionMethod($downloader, 'getFileName');
         (\PHP_VERSION_ID < 80100) and $method->setAccessible(true);
 
-        $this->config->expects($this->any())
+        $this->config
             ->method('get')
             ->with('vendor-dir')
             ->willReturn('/vendor');
@@ -114,7 +114,7 @@ class ArchiveDownloaderTest extends TestCase
         $expected = 'https://api.github.com/repos/composer/composer/'.$type.'ball/ref';
 
         $package = $this->createMock('Composer\Package\PackageInterface');
-        $package->expects($this->any())
+        $package
             ->method('getDistReference')
             ->willReturn('ref');
         $url = $method->invoke($downloader, $package, $url);
@@ -151,7 +151,7 @@ class ArchiveDownloaderTest extends TestCase
         $expected = 'https://bitbucket.org/davereid/drush-virtualhost/get/ref.' . $extension;
 
         $package = $this->createMock('Composer\Package\PackageInterface');
-        $package->expects($this->any())
+        $package
             ->method('getDistReference')
             ->willReturn('ref');
         $url = $method->invoke($downloader, $package, $url);

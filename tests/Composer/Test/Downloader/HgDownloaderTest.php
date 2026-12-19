@@ -62,7 +62,7 @@ class HgDownloaderTest extends TestCase
     public function testDownload(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('ref');
         $packageMock->expects($this->once())
@@ -82,7 +82,7 @@ class HgDownloaderTest extends TestCase
     public function testDownloadToRelativePath(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('ref');
         $packageMock->expects($this->once())
@@ -129,13 +129,13 @@ class HgDownloaderTest extends TestCase
         $fs = new Filesystem;
         $fs->ensureDirectoryExists($this->workingDir.'/.hg');
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('ref');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getVersion')
             ->willReturn('1.0.0.0');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrls')
             ->willReturn(['https://github.com/l3l0/composer']);
 

@@ -359,7 +359,7 @@ class ConsoleIOTest extends TestCase
         $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
         $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
 
-        $outputMock->expects($this->any())
+        $outputMock
             ->method('getVerbosity')
             ->willReturn(OutputInterface::VERBOSITY_NORMAL);
         $outputMock->method('isDecorated')->willReturn(true);

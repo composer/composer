@@ -50,9 +50,9 @@ class BasePackageTest extends TestCase
     {
         $package = $this->getMockForAbstractClass('\Composer\Package\BasePackage', [], '', false);
         $package->expects($this->once())->method('isDev')->willReturn(true);
-        $package->expects($this->any())->method('getSourceType')->willReturn('git');
+        $package->method('getSourceType')->willReturn('git');
         $package->expects($this->once())->method('getPrettyVersion')->willReturn('PrettyVersion');
-        $package->expects($this->any())->method('getSourceReference')->willReturn($sourceReference);
+        $package->method('getSourceReference')->willReturn($sourceReference);
 
         self::assertSame($expected, $package->getFullPrettyVersion($truncate));
     }

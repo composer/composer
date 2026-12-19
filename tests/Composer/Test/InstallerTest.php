@@ -82,7 +82,7 @@ class InstallerTest extends TestCase
             ->setConstructorArgs([$io])
             ->getMock();
         $config = $this->createMock('Composer\Config');
-        $config->expects($this->any())
+        $config
             ->method('get')
             ->willReturnCallback(static function ($key) {
                 switch ($key) {
@@ -115,17 +115,17 @@ class InstallerTest extends TestCase
         /** @var ?string $lockData */
         $lockData = null;
         $lockJsonMock = $this->createMock('Composer\Json\JsonFile');
-        $lockJsonMock->expects($this->any())
+        $lockJsonMock
             ->method('read')
             ->willReturnCallback(static function () use (&$lockData) {
                 return json_decode($lockData, true);
             });
-        $lockJsonMock->expects($this->any())
+        $lockJsonMock
             ->method('exists')
             ->willReturnCallback(static function () use (&$lockData): bool {
                 return $lockData !== null;
             });
-        $lockJsonMock->expects($this->any())
+        $lockJsonMock
             ->method('write')
             ->willReturnCallback(static function ($value, $options = 0) use (&$lockData): void {
                 $lockData = json_encode($value, JSON_PRETTY_PRINT);
@@ -301,10 +301,10 @@ class InstallerTest extends TestCase
         $this->tempComposerHome = $composer->getConfig()->get('home');
 
         $jsonMock = $this->createMock('Composer\Json\JsonFile');
-        $jsonMock->expects($this->any())
+        $jsonMock
             ->method('read')
             ->willReturn($installed);
-        $jsonMock->expects($this->any())
+        $jsonMock
             ->method('exists')
             ->willReturn(true);
 
@@ -314,17 +314,17 @@ class InstallerTest extends TestCase
         // emulate a writable lock file
         $lockData = $lock ? json_encode($lock, JSON_PRETTY_PRINT) : null;
         $lockJsonMock = $this->createMock('Composer\Json\JsonFile');
-        $lockJsonMock->expects($this->any())
+        $lockJsonMock
             ->method('read')
             ->willReturnCallback(static function () use (&$lockData) {
                 return json_decode($lockData, true);
             });
-        $lockJsonMock->expects($this->any())
+        $lockJsonMock
             ->method('exists')
             ->willReturnCallback(static function () use (&$lockData): bool {
                 return $lockData !== null;
             });
-        $lockJsonMock->expects($this->any())
+        $lockJsonMock
             ->method('write')
             ->willReturnCallback(static function ($value, $options = 0) use (&$lockData): void {
                 $lockData = json_encode($value, JSON_PRETTY_PRINT);

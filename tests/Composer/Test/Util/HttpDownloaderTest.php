@@ -25,7 +25,7 @@ class HttpDownloaderTest extends TestCase
     private function getConfigMock()
     {
         $config = $this->createMock('Composer\Config');
-        $config->expects($this->any())
+        $config
             ->method('get')
             ->willReturnCallback(static function ($key) {
                 if ($key === 'github-domains' || $key === 'gitlab-domains') {

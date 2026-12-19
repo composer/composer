@@ -48,7 +48,6 @@ class CacheTest extends TestCase
             ->setConstructorArgs([$io, $this->root])
             ->getMock();
         $this->cache
-            ->expects($this->any())
             ->method('getFinder')
             ->willReturn($this->finder);
     }

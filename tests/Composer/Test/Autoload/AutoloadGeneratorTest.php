@@ -135,7 +135,7 @@ class AutoloadGeneratorTest extends TestCase
         chdir($this->workingDir);
 
         $this->im = $this->createMock('Composer\Installer\InstallationManager');
-        $this->im->expects($this->any())
+        $this->im
             ->method('getInstallPath')
             ->willReturnCallback(function ($package): ?string {
                 if ($package->getType() === 'metapackage') {
@@ -147,7 +147,7 @@ class AutoloadGeneratorTest extends TestCase
                 return $this->vendorDir.'/'.$package->getName() . ($targetDir ? '/'.$targetDir : '');
             });
         $this->repository = $this->createMock('Composer\Repository\InstalledRepositoryInterface');
-        $this->repository->expects($this->any())
+        $this->repository
             ->method('getDevPackageNames')
             ->willReturn([]);
 
@@ -1539,7 +1539,7 @@ EOF;
             ->willReturn([$vendorPackage]);
 
         $im = $this->createMock('Composer\Installer\InstallationManager');
-        $im->expects($this->any())
+        $im
             ->method('getInstallPath')
             ->willReturnCallback(static function ($package) use ($vendorDir): string {
                 $targetDir = $package->getTargetDir();
@@ -1711,7 +1711,7 @@ EOF;
         ]);
         $dep = new CompletePackage('dep/a', '1.0', '1.0');
 
-        $this->repository->expects($this->any())
+        $this->repository
             ->method('getCanonicalPackages')
             ->willReturn([$dep]);
 

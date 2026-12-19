@@ -194,7 +194,7 @@ class ForgejoDriverTest extends TestCase
 
     private function expectInteractiveIO(bool $isInteractive = true): void
     {
-        $this->io->expects($this->any())
+        $this->io
             ->method('isInteractive')
             ->willReturn($isInteractive);
     }

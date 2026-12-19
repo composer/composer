@@ -207,7 +207,7 @@ class FilesystemRepositoryTest extends TestCase
         $repository->addPackage($pkg);
 
         $im = $this->createMock('Composer\Installer\InstallationManager');
-        $im->expects($this->any())
+        $im
             ->method('getInstallPath')
             ->willReturnCallback(static function ($package) use ($dir): string {
                 // check for empty paths handling

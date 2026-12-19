@@ -127,7 +127,7 @@ class ComposerRepositoryTest extends TestCase
             ->getMock();
 
         $cache = $this->createMock('Composer\Cache');
-        $cache->expects($this->any())
+        $cache
             ->method('sha256')
             ->willReturn(false);
 
@@ -147,7 +147,7 @@ class ComposerRepositoryTest extends TestCase
             $ref->setValue($repo, $value);
         }
 
-        $repo->expects($this->any())
+        $repo
             ->method('fetchFile')
             ->willReturn([
                 'packages' => [

@@ -72,7 +72,7 @@ class PerforceDownloaderTest extends TestCase
     protected function getMockPackageInterface(VcsRepository $repository)
     {
         $package = $this->createMock('Composer\Package\PackageInterface');
-        $package->expects($this->any())->method('getRepository')->willReturn($repository);
+        $package->method('getRepository')->willReturn($repository);
 
         return $package;
     }
@@ -95,7 +95,7 @@ class PerforceDownloaderTest extends TestCase
             ->onlyMethods(['getRepoConfig'])
             ->setConstructorArgs([$repoConfig, $io, $config, Factory::createHttpDownloader($io, $config)])
             ->getMock();
-        $repository->expects($this->any())->method('getRepoConfig')->willReturn($repoConfig);
+        $repository->method('getRepoConfig')->willReturn($repoConfig);
 
         return $repository;
     }

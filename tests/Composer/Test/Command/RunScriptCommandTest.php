@@ -95,7 +95,7 @@ class RunScriptCommandTest extends TestCase
                 'requireComposer',
             ])
             ->getMock();
-        $command->expects($this->any())->method('requireComposer')->willReturn($composer);
+        $command->method('requireComposer')->willReturn($composer);
 
         $command->run($input, $output);
     }

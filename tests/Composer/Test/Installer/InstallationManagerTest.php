@@ -107,7 +107,7 @@ class InstallationManagerTest extends TestCase
             $package
         );
 
-        $package->expects($this->any())
+        $package
             ->method('getType')
             ->willReturn('library');
 

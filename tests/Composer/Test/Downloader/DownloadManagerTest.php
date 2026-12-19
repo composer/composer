@@ -523,7 +523,6 @@ class DownloadManagerTest extends TestCase
             ->with($initial, $target, 'vendor/bundles/FOS/UserBundle')
             ->willReturn(\React\Promise\resolve(null));
         $zipDownloader
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('dist');
 
@@ -547,11 +546,9 @@ class DownloadManagerTest extends TestCase
 
         $target = $this->createPackageMock();
         $target
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('dist');
         $target
-            ->expects($this->any())
             ->method('getDistType')
             ->willReturn('zip');
 
@@ -567,7 +564,6 @@ class DownloadManagerTest extends TestCase
             ->with($initial, 'vendor/bundles/FOS/UserBundle')
             ->willReturn(\React\Promise\resolve(null));
         $xzDownloader
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('dist');
 
@@ -578,7 +574,6 @@ class DownloadManagerTest extends TestCase
             ->with($target, 'vendor/bundles/FOS/UserBundle')
             ->willReturn(\React\Promise\resolve(null));
         $zipDownloader
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('dist');
 
@@ -593,21 +588,17 @@ class DownloadManagerTest extends TestCase
     {
         $initial = $this->createPackageMock();
         $initial
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('source');
         $initial
-            ->expects($this->any())
             ->method('getSourceType')
             ->willReturn('git');
 
         $target = $this->createPackageMock();
         $target
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('dist');
         $target
-            ->expects($this->any())
             ->method('getDistType')
             ->willReturn('zip');
 
@@ -623,7 +614,6 @@ class DownloadManagerTest extends TestCase
             ->with($initial, 'vendor/bundles/FOS/UserBundle')
             ->willReturn(\React\Promise\resolve(null));
         $sourceDownloader
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('source');
 
@@ -634,7 +624,6 @@ class DownloadManagerTest extends TestCase
             ->with($target, 'vendor/bundles/FOS/UserBundle')
             ->willReturn(\React\Promise\resolve(null));
         $distDownloader
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('dist');
 
@@ -649,21 +638,17 @@ class DownloadManagerTest extends TestCase
     {
         $initial = $this->createPackageMock();
         $initial
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('source');
         $initial
-            ->expects($this->any())
             ->method('getSourceType')
             ->willReturn('git');
 
         $target = $this->createPackageMock();
         $target
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('dist');
         $target
-            ->expects($this->any())
             ->method('getDistType')
             ->willReturn('zip');
 
@@ -677,7 +662,6 @@ class DownloadManagerTest extends TestCase
             ->expects($this->never())
             ->method('remove');
         $sourceDownloader
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('source');
 
@@ -686,7 +670,6 @@ class DownloadManagerTest extends TestCase
             ->expects($this->never())
             ->method('install');
         $distDownloader
-            ->expects($this->any())
             ->method('getInstallationSource')
             ->willReturn('dist');
 
@@ -711,7 +694,7 @@ class DownloadManagerTest extends TestCase
             $initial->expects($this->atLeastOnce())
                 ->method('getInstallationSource')
                 ->willReturn($prevPkgSource);
-            $initial->expects($this->any())
+            $initial
                 ->method('isDev')
                 ->willReturn($prevPkgIsDev);
         }
@@ -723,7 +706,7 @@ class DownloadManagerTest extends TestCase
         $target->expects($this->atLeastOnce())
             ->method('getDistType')
             ->willReturn(in_array('dist', $targetAvailable, true) ? 'zip' : null);
-        $target->expects($this->any())
+        $target
             ->method('isDev')
             ->willReturn($targetIsDev);
 
@@ -1194,11 +1177,9 @@ class DownloadManagerTest extends TestCase
             ->method('getDistType')
             ->willReturn('pear');
         $package
-            ->expects($this->any())
             ->method('getPrettyString')
             ->willReturn('prettyPackage');
         $package
-            ->expects($this->any())
             ->method('getPrettyName')
             ->willReturn('foo/bar');
 
@@ -1246,11 +1227,9 @@ class DownloadManagerTest extends TestCase
             ->method('getDistType')
             ->willReturn('pear');
         $package
-            ->expects($this->any())
             ->method('getPrettyString')
             ->willReturn('prettyPackage');
         $package
-            ->expects($this->any())
             ->method('getPrettyName')
             ->willReturn('foo/bar');
 

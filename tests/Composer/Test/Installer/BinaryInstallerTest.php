@@ -72,7 +72,7 @@ class BinaryInstallerTest extends TestCase
     public function testInstallAndExecBinaryWithFullCompat(string $contents): void
     {
         $package = $this->createPackageMock();
-        $package->expects($this->any())
+        $package
             ->method('getBinaries')
             ->willReturn(['binary']);
 
@@ -94,7 +94,7 @@ class BinaryInstallerTest extends TestCase
     public function testInstallBinaryRejectsSymlinkEscapingPackageDir(): void
     {
         $package = $this->createPackageMock();
-        $package->expects($this->any())
+        $package
             ->method('getBinaries')
             ->willReturn(['bin/pwn']);
 
@@ -127,7 +127,7 @@ class BinaryInstallerTest extends TestCase
     public function testInstallBinaryDoesNotChmodFilesOfSymlinkedPackage(string $bin, string $contents, bool $expectWarning): void
     {
         $package = $this->createPackageMock();
-        $package->expects($this->any())
+        $package
             ->method('getBinaries')
             ->willReturn([$bin]);
 
@@ -168,7 +168,7 @@ class BinaryInstallerTest extends TestCase
         // ValidatingArrayLoader::validatePackage() check, e.g. via the ensureBinariesPresence()
         // re-generation loop which reads packages straight from installed.json.
         $package = $this->createPackageMock();
-        $package->expects($this->any())
+        $package
             ->method('getBinaries')
             ->willReturn(['../../../victim.sh']);
 
@@ -264,7 +264,7 @@ class BinaryInstallerTest extends TestCase
     public function testPhpProxyOnlyCarriesOverAPlainPhpShebang(string $shebang): void
     {
         $package = $this->createPackageMock();
-        $package->expects($this->any())
+        $package
             ->method('getBinaries')
             ->willReturn(['binary']);
 
@@ -286,7 +286,7 @@ class BinaryInstallerTest extends TestCase
     public function testPhpProxyCarriesOverAPhpShebangWithItsArguments(string $shebang): void
     {
         $package = $this->createPackageMock();
-        $package->expects($this->any())
+        $package
             ->method('getBinaries')
             ->willReturn(['binary']);
 
@@ -431,7 +431,7 @@ class BinaryInstallerTest extends TestCase
         $this->fs->ensureDirectoryExists($binDir);
 
         $package = $this->createPackageMock();
-        $package->expects($this->any())
+        $package
             ->method('getBinaries')
             ->willReturn(['binary']);
 
@@ -468,7 +468,7 @@ class BinaryInstallerTest extends TestCase
         // bins reach BinaryInstaller from sources ValidatingArrayLoader never sees, e.g. path
         // repositories or the ensureBinariesPresence() loop reading installed.json
         $package = $this->createPackageMock();
-        $package->expects($this->any())
+        $package
             ->method('getBinaries')
             ->willReturn(['pwn$(id)']);
 

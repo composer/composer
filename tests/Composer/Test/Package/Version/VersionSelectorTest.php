@@ -79,7 +79,7 @@ class VersionSelectorTest extends TestCase
         $package3->setRequires(['php' => new Link($packageName, 'php', $parser->parseConstraints('>=5.6'), Link::TYPE_REQUIRE, '>=5.6')]);
         $packages = [$package0, $package1, $package2, $package3];
 
-        $repositorySet->expects($this->any())
+        $repositorySet
             ->method('findPackages')
             ->with($packageName, null)
             ->willReturn($packages);
@@ -119,7 +119,7 @@ class VersionSelectorTest extends TestCase
         $package2->setRequires(['ext-zip' => new Link($packageName, 'ext-zip', $parser->parseConstraints('^5.4'), Link::TYPE_REQUIRE, '^5.4')]);
         $packages = [$package1, $package2];
 
-        $repositorySet->expects($this->any())
+        $repositorySet
             ->method('findPackages')
             ->with($packageName, null)
             ->willReturn($packages);
@@ -144,7 +144,7 @@ class VersionSelectorTest extends TestCase
         $package2->setRequires(['ext-barfoo' => new Link($packageName, 'ext-barfoo', $parser->parseConstraints('*'), Link::TYPE_REQUIRE, '*')]);
         $packages = [$package1, $package2];
 
-        $repositorySet->expects($this->any())
+        $repositorySet
             ->method('findPackages')
             ->with($packageName, null)
             ->willReturn($packages);
@@ -170,7 +170,7 @@ class VersionSelectorTest extends TestCase
         $package2->setRequires(['composer-runtime-api' => new Link($packageName, 'composer-runtime-api', $parser->parseConstraints('^2.0'), Link::TYPE_REQUIRE, '^2.0')]);
         $packages = [$package1, $package2];
 
-        $repositorySet->expects($this->any())
+        $repositorySet
             ->method('findPackages')
             ->with($packageName, null)
             ->willReturn($packages);

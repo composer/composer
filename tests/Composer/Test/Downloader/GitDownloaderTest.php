@@ -103,16 +103,16 @@ class GitDownloaderTest extends TestCase
     public function testDownload(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('1234567890123456789012345678901234567890');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrls')
             ->willReturn(['https://example.com/composer/composer']);
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrl')
             ->willReturn('https://example.com/composer/composer');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getPrettyVersion')
             ->willReturn('dev-master');
 
@@ -139,16 +139,16 @@ class GitDownloaderTest extends TestCase
     public function testDownloadWithCache(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('1234567890123456789012345678901234567890');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrls')
             ->willReturn(['https://example.com/composer/composer']);
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrl')
             ->willReturn('https://example.com/composer/composer');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getPrettyVersion')
             ->willReturn('dev-master');
 
@@ -275,16 +275,16 @@ class GitDownloaderTest extends TestCase
     public function testDownloadUsesVariousProtocolsAndSetsPushUrlForGithub(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('ref');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrls')
             ->willReturn(['https://github.com/mirrors/composer', 'https://github.com/composer/composer']);
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrl')
             ->willReturn('https://github.com/composer/composer');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getPrettyVersion')
             ->willReturn('1.0.0');
 
@@ -332,16 +332,16 @@ class GitDownloaderTest extends TestCase
     public function testDownloadAndSetPushUrlUseCustomVariousProtocolsForGithub(array $protocols, string $url, string $pushUrl): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('ref');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrls')
             ->willReturn(['https://github.com/composer/composer']);
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrl')
             ->willReturn('https://github.com/composer/composer');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getPrettyVersion')
             ->willReturn('1.0.0');
 
@@ -373,16 +373,16 @@ class GitDownloaderTest extends TestCase
     public function testDownloadThrowsRuntimeExceptionIfGitCommandFails(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('ref');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrls')
             ->willReturn(['https://example.com/composer/composer']);
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrl')
             ->willReturn('https://example.com/composer/composer');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getPrettyVersion')
             ->willReturn('1.0.0');
 
@@ -424,16 +424,16 @@ class GitDownloaderTest extends TestCase
     public function testUpdate(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('ref');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrls')
             ->willReturn(['https://github.com/composer/composer']);
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getVersion')
             ->willReturn('1.0.0.0');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getPrettyVersion')
             ->willReturn('1.0.0');
 
@@ -469,19 +469,19 @@ class GitDownloaderTest extends TestCase
     public function testUpdateWithNewRepoUrl(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('ref');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrls')
             ->willReturn(['https://github.com/composer/composer']);
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrl')
             ->willReturn('https://github.com/composer/composer');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getVersion')
             ->willReturn('1.0.0.0');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getPrettyVersion')
             ->willReturn('1.0.0');
 
@@ -523,13 +523,13 @@ composer https://github.com/old/url (push)
     public function testUpdateThrowsRuntimeExceptionIfGitCommandFails(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('ref');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrls')
             ->willReturn(['https://github.com/composer/composer']);
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getVersion')
             ->willReturn('1.0.0.0');
 
@@ -568,16 +568,16 @@ composer https://github.com/old/url (push)
     public function testUpdateDoesntThrowsRuntimeExceptionIfGitCommandFailsAtFirstButIsAbleToRecover(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('ref');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getVersion')
             ->willReturn('1.0.0.0');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrls')
             ->willReturn([Platform::isWindows() ? 'C:\\' : '/', 'https://github.com/composer/composer']);
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getPrettyVersion')
             ->willReturn('1.0.0');
 
@@ -623,33 +623,33 @@ composer https://github.com/old/url (push)
     public function testDowngradeShowsAppropriateMessage(): void
     {
         $oldPackage = $this->createMock('Composer\Package\PackageInterface');
-        $oldPackage->expects($this->any())
+        $oldPackage
             ->method('getVersion')
             ->willReturn('1.2.0.0');
-        $oldPackage->expects($this->any())
+        $oldPackage
             ->method('getFullPrettyVersion')
             ->willReturn('1.2.0');
-        $oldPackage->expects($this->any())
+        $oldPackage
             ->method('getSourceReference')
             ->willReturn('ref');
-        $oldPackage->expects($this->any())
+        $oldPackage
             ->method('getSourceUrls')
             ->willReturn(['/foo/bar', 'https://github.com/composer/composer']);
 
         $newPackage = $this->createMock('Composer\Package\PackageInterface');
-        $newPackage->expects($this->any())
+        $newPackage
             ->method('getSourceReference')
             ->willReturn('ref');
-        $newPackage->expects($this->any())
+        $newPackage
             ->method('getSourceUrls')
             ->willReturn(['https://github.com/composer/composer']);
-        $newPackage->expects($this->any())
+        $newPackage
             ->method('getVersion')
             ->willReturn('1.0.0.0');
-        $newPackage->expects($this->any())
+        $newPackage
             ->method('getPrettyVersion')
             ->willReturn('1.0.0');
-        $newPackage->expects($this->any())
+        $newPackage
             ->method('getFullPrettyVersion')
             ->willReturn('1.0.0');
 
@@ -671,27 +671,27 @@ composer https://github.com/old/url (push)
     public function testNotUsingDowngradingWithReferences(): void
     {
         $oldPackage = $this->createMock('Composer\Package\PackageInterface');
-        $oldPackage->expects($this->any())
+        $oldPackage
             ->method('getVersion')
             ->willReturn('dev-ref');
-        $oldPackage->expects($this->any())
+        $oldPackage
             ->method('getSourceReference')
             ->willReturn('ref');
-        $oldPackage->expects($this->any())
+        $oldPackage
             ->method('getSourceUrls')
             ->willReturn(['/foo/bar', 'https://github.com/composer/composer']);
 
         $newPackage = $this->createMock('Composer\Package\PackageInterface');
-        $newPackage->expects($this->any())
+        $newPackage
             ->method('getSourceReference')
             ->willReturn('ref');
-        $newPackage->expects($this->any())
+        $newPackage
             ->method('getSourceUrls')
             ->willReturn(['https://github.com/composer/composer']);
-        $newPackage->expects($this->any())
+        $newPackage
             ->method('getVersion')
             ->willReturn('dev-ref2');
-        $newPackage->expects($this->any())
+        $newPackage
             ->method('getPrettyVersion')
             ->willReturn('dev-ref2');
 

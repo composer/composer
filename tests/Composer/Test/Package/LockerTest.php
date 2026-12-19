@@ -38,11 +38,9 @@ class LockerTest extends TestCase
         );
 
         $json
-            ->expects($this->any())
             ->method('exists')
             ->willReturn(true);
         $json
-            ->expects($this->any())
             ->method('read')
             ->willReturn(['packages' => []]);
 
@@ -362,7 +360,7 @@ class LockerTest extends TestCase
     {
         $json = $this->createJsonFileMock();
         $inst = $this->createInstallationManagerMock();
-        $inst->expects($this->any())->method('getInstallPath')->willReturn(__DIR__);
+        $inst->method('getInstallPath')->willReturn(__DIR__);
 
         $process = $this->getProcessExecutorMock();
         $process->expects([], true);

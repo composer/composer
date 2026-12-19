@@ -61,7 +61,7 @@ class FossilDownloaderTest extends TestCase
     public function testInstall(): void
     {
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('trunk');
         $packageMock->expects($this->once())
@@ -105,13 +105,13 @@ class FossilDownloaderTest extends TestCase
         }
 
         $packageMock = $this->createMock('Composer\Package\PackageInterface');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceReference')
             ->willReturn('trunk');
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getSourceUrls')
             ->willReturn(['http://fossil.kd2.org/kd2fw/']);
-        $packageMock->expects($this->any())
+        $packageMock
             ->method('getVersion')
             ->willReturn('1.0.0.0');
 

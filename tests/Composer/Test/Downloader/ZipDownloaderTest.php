@@ -45,7 +45,7 @@ class ZipDownloaderTest extends TestCase
         $dlConfig = $this->createMock('Composer\Config');
         $this->httpDownloader = new HttpDownloader($this->io, $dlConfig);
         $this->package = $this->createMock('Composer\Package\PackageInterface');
-        $this->package->expects($this->any())
+        $this->package
             ->method('getName')
             ->willReturn('test/pkg');
 
@@ -79,16 +79,16 @@ class ZipDownloaderTest extends TestCase
             $this->markTestSkipped('zip extension missing');
         }
 
-        $this->config->expects($this->any())
+        $this->config
             ->method('get')
             ->with('vendor-dir')
             ->willReturn($this->testDir);
 
-        $this->package->expects($this->any())
+        $this->package
             ->method('getDistUrl')
             ->willReturn($distUrl = 'file://'.__FILE__)
         ;
-        $this->package->expects($this->any())
+        $this->package
             ->method('getDistUrls')
             ->willReturn([$distUrl])
         ;
@@ -264,7 +264,7 @@ class ZipDownloaderTest extends TestCase
     private function getDownloaderWithFakeDownloads(callable $contents, ?\Composer\IO\IOInterface $io = null, ?\Composer\Cache $cache = null): ZipDownloader
     {
         $httpDownloader = $this->createMock('Composer\Util\HttpDownloader');
-        $httpDownloader->expects($this->any())
+        $httpDownloader
             ->method('addCopy')
             ->willReturnCallback(static function ($url, $to) use ($contents) {
                 file_put_contents($to, $contents());
@@ -354,13 +354,13 @@ class ZipDownloaderTest extends TestCase
         $this->setPrivateProperty('unzipCommands', [['unzip', 'unzip -qq %s -d %s']]);
 
         $procMock = $this->createMock('Symfony\Component\Process\Process');
-        $procMock->expects($this->any())
+        $procMock
             ->method('getExitCode')
             ->willReturn(1);
-        $procMock->expects($this->any())
+        $procMock
             ->method('isSuccessful')
             ->willReturn(false);
-        $procMock->expects($this->any())
+        $procMock
             ->method('getErrorOutput')
             ->willReturn('output');
 
@@ -381,13 +381,13 @@ class ZipDownloaderTest extends TestCase
         $this->setPrivateProperty('unzipCommands', [['unzip', 'unzip -qq %s -d %s']]);
 
         $procMock = $this->createMock('Symfony\Component\Process\Process');
-        $procMock->expects($this->any())
+        $procMock
             ->method('getExitCode')
             ->willReturn(0);
-        $procMock->expects($this->any())
+        $procMock
             ->method('isSuccessful')
             ->willReturn(true);
-        $procMock->expects($this->any())
+        $procMock
             ->method('getErrorOutput')
             ->willReturn('output');
 
@@ -411,13 +411,13 @@ class ZipDownloaderTest extends TestCase
         $this->setPrivateProperty('hasZipArchive', true);
 
         $procMock = $this->createMock('Symfony\Component\Process\Process');
-        $procMock->expects($this->any())
+        $procMock
             ->method('getExitCode')
             ->willReturn(1);
-        $procMock->expects($this->any())
+        $procMock
             ->method('isSuccessful')
             ->willReturn(false);
-        $procMock->expects($this->any())
+        $procMock
             ->method('getErrorOutput')
             ->willReturn('output');
 
@@ -455,13 +455,13 @@ class ZipDownloaderTest extends TestCase
         $this->setPrivateProperty('hasZipArchive', true);
 
         $procMock = $this->createMock('Symfony\Component\Process\Process');
-        $procMock->expects($this->any())
+        $procMock
             ->method('getExitCode')
             ->willReturn(1);
-        $procMock->expects($this->any())
+        $procMock
             ->method('isSuccessful')
             ->willReturn(false);
-        $procMock->expects($this->any())
+        $procMock
             ->method('getErrorOutput')
             ->willReturn('output');
 

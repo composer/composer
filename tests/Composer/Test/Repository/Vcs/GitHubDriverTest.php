@@ -52,7 +52,7 @@ class GitHubDriverTest extends TestCase
         $sha = 'SOMESHA';
 
         $io = $this->createMock('Composer\IO\IOInterface');
-        $io->expects($this->any())
+        $io
             ->method('isInteractive')
             ->willReturn(true);
 
@@ -74,7 +74,7 @@ class GitHubDriverTest extends TestCase
             ->with('Token (hidden): ')
             ->willReturn('sometoken');
 
-        $io->expects($this->any())
+        $io
             ->method('setAuthentication')
             ->with('github.com', $this->matchesRegularExpression('{sometoken}'), $this->matchesRegularExpression('{x-oauth-basic}'));
 
@@ -113,7 +113,7 @@ class GitHubDriverTest extends TestCase
         $sha = 'SOMESHA';
 
         $io = $this->createMock('Composer\IO\IOInterface');
-        $io->expects($this->any())
+        $io
             ->method('isInteractive')
             ->willReturn(true);
 
@@ -156,7 +156,7 @@ class GitHubDriverTest extends TestCase
         $sha = 'SOMESHA';
 
         $io = $this->createMock('Composer\IO\IOInterface');
-        $io->expects($this->any())
+        $io
             ->method('isInteractive')
             ->willReturn(true);
 
@@ -207,7 +207,7 @@ class GitHubDriverTest extends TestCase
         $sha = 'SOMESHA';
 
         $io = $this->createMock('Composer\IO\IOInterface');
-        $io->expects($this->any())
+        $io
             ->method('isInteractive')
             ->willReturn(true);
 
@@ -249,7 +249,7 @@ class GitHubDriverTest extends TestCase
         $sha = 'SOMESHA';
 
         $io = $this->createMock('Composer\IO\IOInterface');
-        $io->expects($this->any())
+        $io
             ->method('isInteractive')
             ->willReturn(true);
 
@@ -432,7 +432,7 @@ FUNDING;
         $composerJsonUrl = 'https://api.github.com/repos/composer/packagist/contents/composer.json?ref=' . $sha;
 
         $io = $this->createMock('Composer\IO\IOInterface');
-        $io->expects($this->any())
+        $io
             ->method('isInteractive')
             ->willReturn(true);
 
@@ -470,7 +470,7 @@ FUNDING;
         $sha = 'SOMESHA';
 
         $io = $this->createMock('Composer\IO\IOInterface');
-        $io->expects($this->any())
+        $io
             ->method('isInteractive')
             ->willReturn(false);
 
@@ -541,7 +541,7 @@ FUNDING;
         $messages = [];
 
         $io = $this->createMock('Composer\IO\IOInterface');
-        $io->expects($this->any())
+        $io
             ->method('isInteractive')
             ->willReturn(false);
         $io->expects($this->atLeastOnce())
@@ -646,7 +646,7 @@ FUNDING;
         $repoUrl = 'http://github.com/composer/packagist';
 
         $io = $this->createMock('Composer\IO\IOInterface');
-        $io->expects($this->any())
+        $io
             ->method('isInteractive')
             ->willReturn(true);
 
