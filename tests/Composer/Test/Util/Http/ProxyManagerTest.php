@@ -55,11 +55,11 @@ class ProxyManagerTest extends TestCase
     {
         $originalInstance = ProxyManager::getInstance();
         $sameInstance = ProxyManager::getInstance();
-        self::assertTrue($originalInstance === $sameInstance);
+        self::assertSame($sameInstance, $originalInstance);
 
         ProxyManager::reset();
         $newInstance = ProxyManager::getInstance();
-        self::assertFalse($sameInstance === $newInstance);
+        self::assertNotSame($newInstance, $sameInstance);
     }
 
     public function testGetProxyForRequestThrowsOnBadProxyUrl(): void
