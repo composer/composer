@@ -29,7 +29,7 @@ class ArchiveDownloaderTest extends TestCase
 
     public function testGetFileName(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getDistUrl')
             ->will($this->returnValue('http://example.com/script.js'))
@@ -60,7 +60,7 @@ class ArchiveDownloaderTest extends TestCase
         (\PHP_VERSION_ID < 80100) and $method->setAccessible(true);
 
         $expected = 'https://github.com/composer/composer/zipball/master';
-        $url = $method->invoke($downloader, $this->getMockBuilder('Composer\Package\PackageInterface')->getMock(), $expected);
+        $url = $method->invoke($downloader, $this->createMock('Composer\Package\PackageInterface'), $expected);
 
         self::assertEquals($expected, $url);
     }
@@ -76,7 +76,7 @@ class ArchiveDownloaderTest extends TestCase
         (\PHP_VERSION_ID < 80100) and $method->setAccessible(true);
 
         $expected = 'https://github.com/composer/composer/archive/master.tar.gz';
-        $url = $method->invoke($downloader, $this->getMockBuilder('Composer\Package\PackageInterface')->getMock(), $expected);
+        $url = $method->invoke($downloader, $this->createMock('Composer\Package\PackageInterface'), $expected);
 
         self::assertEquals($expected, $url);
     }
@@ -92,7 +92,7 @@ class ArchiveDownloaderTest extends TestCase
         (\PHP_VERSION_ID < 80100) and $method->setAccessible(true);
 
         $expected = 'https://api.github.com/repos/composer/composer/zipball/master';
-        $url = $method->invoke($downloader, $this->getMockBuilder('Composer\Package\PackageInterface')->getMock(), $expected);
+        $url = $method->invoke($downloader, $this->createMock('Composer\Package\PackageInterface'), $expected);
 
         self::assertEquals($expected, $url);
     }
@@ -113,7 +113,7 @@ class ArchiveDownloaderTest extends TestCase
         $type = strpos($url, 'tar') ? 'tar' : 'zip';
         $expected = 'https://api.github.com/repos/composer/composer/'.$type.'ball/ref';
 
-        $package = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $package = $this->createMock('Composer\Package\PackageInterface');
         $package->expects($this->any())
             ->method('getDistReference')
             ->will($this->returnValue('ref'));
@@ -150,7 +150,7 @@ class ArchiveDownloaderTest extends TestCase
         $url .= '.' . $extension;
         $expected = 'https://bitbucket.org/davereid/drush-virtualhost/get/ref.' . $extension;
 
-        $package = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $package = $this->createMock('Composer\Package\PackageInterface');
         $package->expects($this->any())
             ->method('getDistReference')
             ->will($this->returnValue('ref'));
@@ -179,9 +179,9 @@ class ArchiveDownloaderTest extends TestCase
         $vendorDir = $merge ? $path.'/vendor' : $testDir.'/vendor';
         mkdir($vendorDir, 0777, true);
 
-        $config = $this->getMockBuilder('Composer\Config')->getMock();
+        $config = $this->createMock('Composer\Config');
         $config->method('get')->willReturn($vendorDir);
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
 
         $httpDownloader = new HttpDownloader($io, $config);
         $process = new ProcessExecutor($io);
@@ -231,9 +231,9 @@ class ArchiveDownloaderTest extends TestCase
             mkdir($path.'/sub', 0777, true);
         }
 
-        $config = $this->getMockBuilder('Composer\Config')->getMock();
+        $config = $this->createMock('Composer\Config');
         $config->method('get')->willReturn($vendorDir);
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
 
         $httpDownloader = new HttpDownloader($io, $config);
         $process = new ProcessExecutor($io);
@@ -299,8 +299,8 @@ class ArchiveDownloaderTest extends TestCase
         return $this->getMockForAbstractClass(
             'Composer\Downloader\ArchiveDownloader',
             [
-                $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
-                $this->config = $this->getMockBuilder('Composer\Config')->getMock(),
+                $io = $this->createMock('Composer\IO\IOInterface'),
+                $this->config = $this->createMock('Composer\Config'),
                 new \Composer\Util\HttpDownloader($io, $this->config),
             ]
         );

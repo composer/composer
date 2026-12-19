@@ -62,7 +62,7 @@ class FossilDriverTest extends TestCase
     public function testSupport(string $url, bool $assertion): void
     {
         $config = new Config();
-        $result = FossilDriver::supports($this->getMockBuilder('Composer\IO\IOInterface')->getMock(), $config, $url);
+        $result = FossilDriver::supports($this->createMock('Composer\IO\IOInterface'), $config, $url);
         self::assertEquals($assertion, $result);
     }
 
@@ -77,7 +77,7 @@ class FossilDriverTest extends TestCase
             ['cmd' => ['fossil', 'clone', '--', $url, $repoFile], 'return' => 1, 'stderr' => 'Error: unable to connect to "'.$url.'"'],
         ], true);
 
-        $driver = new FossilDriver(['url' => $url], new NullIO(), $this->config, $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(), $process);
+        $driver = new FossilDriver(['url' => $url], new NullIO(), $this->config, $this->createMock('Composer\Util\HttpDownloader'), $process);
 
         try {
             $driver->initialize();

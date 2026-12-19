@@ -34,7 +34,7 @@ class LockTransactionTest extends TestCase
             ['url' => $repositoryUrl],
             new NullIO(),
             FactoryMock::createConfig(),
-            $this->getMockBuilder(HttpDownloader::class)->disableOriginalConstructor()->getMock()
+            $this->createMock(HttpDownloader::class)
         );
 
         $package = new Package('foo/bar', '1.0.0.0', '1.0.0');

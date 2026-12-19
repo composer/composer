@@ -42,7 +42,7 @@ class ProcessExecutorTest extends TestCase
 
     public function testUseIOIsNotNullAndIfNotCaptured(): void
     {
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->once())
             ->method('writeRaw')
             ->with($this->equalTo('foo'.PHP_EOL), false);

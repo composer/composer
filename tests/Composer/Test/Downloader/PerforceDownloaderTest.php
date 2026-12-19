@@ -63,7 +63,7 @@ class PerforceDownloaderTest extends TestCase
      */
     protected function getMockIoInterface()
     {
-        return $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        return $this->createMock('Composer\IO\IOInterface');
     }
 
     /**
@@ -71,7 +71,7 @@ class PerforceDownloaderTest extends TestCase
      */
     protected function getMockPackageInterface(VcsRepository $repository)
     {
-        $package = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $package = $this->createMock('Composer\Package\PackageInterface');
         $package->expects($this->any())->method('getRepository')->will($this->returnValue($repository));
 
         return $package;
@@ -110,7 +110,7 @@ class PerforceDownloaderTest extends TestCase
 
     public function testInitPerforceDoesNothingIfPerforceAlreadySet(): void
     {
-        $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
+        $perforce = $this->createMock('Composer\Util\Perforce');
         $this->downloader->setPerforce($perforce);
         $this->repository->expects($this->never())->method('getRepoConfig');
         $this->downloader->initPerforce($this->package, $this->testPath, 'SOURCE_REF');
@@ -128,7 +128,7 @@ class PerforceDownloaderTest extends TestCase
         $this->package->expects($this->once())->method('getSourceReference')->will($this->returnValue($ref));
         $this->io->expects($this->once())->method('writeError')->with($this->stringContains('Cloning '.$ref));
         $perforceMethods = ['setStream', 'p4Login', 'writeP4ClientSpec', 'connectClient', 'syncCodeBase', 'cleanupClientSpec'];
-        $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
+        $perforce = $this->createMock('Composer\Util\Perforce');
         $perforce->expects($this->once())->method('initializePath')->with($this->equalTo($this->testPath));
         $perforce->expects($this->once())->method('setStream')->with($this->equalTo($ref));
         $perforce->expects($this->once())->method('p4Login');
@@ -151,7 +151,7 @@ class PerforceDownloaderTest extends TestCase
         $this->package->expects($this->once())->method('getSourceReference')->will($this->returnValue($ref));
         $this->io->expects($this->once())->method('writeError')->with($this->stringContains('Cloning '.$ref));
         $perforceMethods = ['setStream', 'p4Login', 'writeP4ClientSpec', 'connectClient', 'syncCodeBase', 'cleanupClientSpec'];
-        $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
+        $perforce = $this->createMock('Composer\Util\Perforce');
         $perforce->expects($this->once())->method('initializePath')->with($this->equalTo($this->testPath));
         $perforce->expects($this->once())->method('setStream')->with($this->equalTo($ref));
         $perforce->expects($this->once())->method('p4Login');
@@ -166,7 +166,7 @@ class PerforceDownloaderTest extends TestCase
     public function testDoInstallCleansUpClientIfSyncFails(): void
     {
         $this->package->expects($this->once())->method('getSourceReference')->will($this->returnValue('SOURCE_REF@123'));
-        $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
+        $perforce = $this->createMock('Composer\Util\Perforce');
         $perforce->expects($this->once())->method('syncCodeBase')->willThrowException(new \RuntimeException('sync failed'));
         $perforce->expects($this->once())->method('cleanupClientSpec');
         $this->downloader->setPerforce($perforce);
@@ -180,7 +180,7 @@ class PerforceDownloaderTest extends TestCase
     public function testDoInstallRejectsReferenceStartingWithDash(): void
     {
         $this->package->expects($this->once())->method('getSourceReference')->will($this->returnValue('-m1@123'));
-        $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
+        $perforce = $this->createMock('Composer\Util\Perforce');
         $perforce->expects($this->never())->method('setStream');
         $perforce->expects($this->never())->method('syncCodeBase');
         $this->downloader->setPerforce($perforce);
@@ -193,7 +193,7 @@ class PerforceDownloaderTest extends TestCase
 
     public function testGetCommitLogsRejectsReferenceStartingWithDash(): void
     {
-        $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
+        $perforce = $this->createMock('Composer\Util\Perforce');
         $perforce->expects($this->never())->method('getCommitLogs');
         $this->downloader->setPerforce($perforce);
 

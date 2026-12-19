@@ -31,9 +31,7 @@ class RootPackageLoaderTest extends TestCase
      */
     protected function loadPackage(array $data): \Composer\Package\PackageInterface
     {
-        $manager = $this->getMockBuilder('Composer\\Repository\\RepositoryManager')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $manager = $this->createMock('Composer\\Repository\\RepositoryManager');
 
         $config = new Config;
         $config->merge(['repositories' => ['packagist' => false]]);
@@ -76,9 +74,7 @@ class RootPackageLoaderTest extends TestCase
 
     public function testRootRequiredBranchesArePassedToVcsRepositories(): void
     {
-        $vcsRepo = $this->getMockBuilder('Composer\\Repository\\VcsRepository')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $vcsRepo = $this->createMock('Composer\\Repository\\VcsRepository');
         $vcsRepo->expects($this->once())
             ->method('setRootRequiredBranches')
             ->with([
@@ -90,9 +86,7 @@ class RootPackageLoaderTest extends TestCase
                 'acme/dev-tool' => ['dev-wip'],
             ]);
 
-        $manager = $this->getMockBuilder('Composer\\Repository\\RepositoryManager')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $manager = $this->createMock('Composer\\Repository\\RepositoryManager');
         $manager->method('createRepository')->willReturn($vcsRepo);
 
         $config = new Config;
@@ -118,9 +112,7 @@ class RootPackageLoaderTest extends TestCase
 
     public function testNoVersionIsVisibleInPrettyVersion(): void
     {
-        $manager = $this->getMockBuilder('Composer\\Repository\\RepositoryManager')
-            ->disableOriginalConstructor()
-            ->getMock()
+        $manager = $this->createMock('Composer\\Repository\\RepositoryManager')
         ;
 
         $config = new Config;
@@ -137,8 +129,8 @@ class RootPackageLoaderTest extends TestCase
     public function testPrettyVersionForRootPackageInVersionBranch(): void
     {
         // see #6845
-        $manager = $this->getMockBuilder('Composer\\Repository\\RepositoryManager')->disableOriginalConstructor()->getMock();
-        $versionGuesser = $this->getMockBuilder('Composer\\Package\\Version\\VersionGuesser')->disableOriginalConstructor()->getMock();
+        $manager = $this->createMock('Composer\\Repository\\RepositoryManager');
+        $versionGuesser = $this->createMock('Composer\\Package\\Version\\VersionGuesser');
         $versionGuesser->expects($this->atLeastOnce())
             ->method('guessVersion')
             ->willReturn([
@@ -161,9 +153,7 @@ class RootPackageLoaderTest extends TestCase
             $this->markTestSkipped('proc_open() is not available');
         }
 
-        $manager = $this->getMockBuilder('Composer\\Repository\\RepositoryManager')
-            ->disableOriginalConstructor()
-            ->getMock()
+        $manager = $this->createMock('Composer\\Repository\\RepositoryManager')
         ;
 
         $process = $this->getProcessExecutorMock();
@@ -189,9 +179,7 @@ class RootPackageLoaderTest extends TestCase
             $this->markTestSkipped('proc_open() is not available');
         }
 
-        $manager = $this->getMockBuilder('Composer\\Repository\\RepositoryManager')
-            ->disableOriginalConstructor()
-            ->getMock()
+        $manager = $this->createMock('Composer\\Repository\\RepositoryManager')
         ;
 
         $process = $this->getProcessExecutorMock();

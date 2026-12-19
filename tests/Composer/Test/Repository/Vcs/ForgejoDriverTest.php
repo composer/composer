@@ -42,7 +42,7 @@ class ForgejoDriverTest extends TestCase
             ],
         ]);
 
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $this->io = $this->createMock('Composer\IO\IOInterface');
         $this->httpDownloader = $this->getHttpDownloaderMock($this->io, $this->config);
     }
 

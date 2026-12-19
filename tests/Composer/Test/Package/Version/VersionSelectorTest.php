@@ -522,16 +522,14 @@ class VersionSelectorTest extends TestCase
      */
     private function createMockRepositorySet()
     {
-        return $this->getMockBuilder('Composer\Repository\RepositorySet')
-            ->disableOriginalConstructor()
-            ->getMock();
+        return $this->createMock('Composer\Repository\RepositorySet');
     }
 
     public function testComposerRepositoryVersionWithoutPublishedTimeIsRejected(): void
     {
         $pkg = self::getPackage('foo/bar', '1.2.2');
         $pkg->setReleaseDate(new \DateTimeImmutable('-30 days'));
-        $httpDownloader = $this->getMockBuilder(HttpDownloader::class)->disableOriginalConstructor()->getMock();
+        $httpDownloader = $this->createMock(HttpDownloader::class);
         $pkg->setRepository(new ComposerRepository(['url' => 'https://repo.example.org'], new NullIO(), FactoryMock::createConfig(), $httpDownloader));
 
         $repositorySet = $this->createMockRepositorySet();

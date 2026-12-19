@@ -71,7 +71,7 @@ class EventDispatcherTest extends TestCase
         $dispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')
             ->setConstructorArgs([
                 $this->createComposerInstance(),
-                $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+                $this->createMock('Composer\IO\IOInterface'),
                 $process,
             ])
             ->onlyMethods(['getListeners'])
@@ -99,22 +99,20 @@ class EventDispatcherTest extends TestCase
 
         $composer->setAutoloadGenerator($generator);
 
-        $package = $this->getMockBuilder('Composer\Package\RootPackageInterface')->getMock();
+        $package = $this->createMock('Composer\Package\RootPackageInterface');
         $package->method('getScripts')->will($this->returnValue(['scriptName' => ['ClassName::testMethod']]));
         $composer->setPackage($package);
 
         $composer->setRepositoryManager($this->getRepositoryManagerMockForDevModePassingTest());
-        $composer->setInstallationManager($this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock());
+        $composer->setInstallationManager($this->createMock('Composer\Installer\InstallationManager'));
 
         $dispatcher = new EventDispatcher(
             $composer,
-            $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+            $this->createMock('Composer\IO\IOInterface'),
             $this->getProcessExecutorMock()
         );
 
-        $event = $this->getMockBuilder('Composer\Script\Event')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $event = $this->createMock('Composer\Script\Event');
         $event->method('getName')->will($this->returnValue('scriptName'));
         $event->expects($this->atLeastOnce())
             ->method('isDevMode')
@@ -153,7 +151,7 @@ class EventDispatcherTest extends TestCase
             ->will($this->returnValue(['psr-0' => [], 'psr-4' => [], 'classmap' => [], 'files' => [], 'exclude-from-classmap' => []]));
         $generator
             ->method('createLoader')
-            ->will($this->returnValue($this->getMockBuilder('Composer\Autoload\ClassLoader')->getMock()));
+            ->will($this->returnValue($this->createMock('Composer\Autoload\ClassLoader')));
 
         return $generator;
     }
@@ -168,7 +166,7 @@ class EventDispatcherTest extends TestCase
             ->onlyMethods(['getLocalRepository'])
             ->getMock();
 
-        $repo = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
+        $repo = $this->createMock('Composer\Repository\InstalledRepositoryInterface');
         $repo
             ->method('getCanonicalPackages')
             ->will($this->returnValue([]));
@@ -185,7 +183,7 @@ class EventDispatcherTest extends TestCase
         $composer = $this->createComposerInstance();
 
         $composer->setRepositoryManager($this->getRepositoryManagerMockForDevModePassingTest());
-        $composer->setInstallationManager($this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock());
+        $composer->setInstallationManager($this->createMock('Composer\Installer\InstallationManager'));
 
         $dispatcher = new EventDispatcher(
             $composer,
@@ -632,7 +630,7 @@ class EventDispatcherTest extends TestCase
         $dispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')
         ->setConstructorArgs([
             $composer = $this->createComposerInstance(),
-            $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+            $io = $this->createMock('Composer\IO\IOInterface'),
             $this->getProcessExecutorMock(),
         ])
         ->onlyMethods([
@@ -693,7 +691,7 @@ class EventDispatcherTest extends TestCase
         $dispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')
             ->setConstructorArgs([
                 $this->createComposerInstance(),
-                $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+                $io = $this->createMock('Composer\IO\IOInterface'),
                 new ProcessExecutor($io),
             ])
             ->onlyMethods(['getListeners'])
@@ -747,7 +745,7 @@ class EventDispatcherTest extends TestCase
         $dispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')
             ->setConstructorArgs([
                     $this->createComposerInstance(),
-                    $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+                    $this->createMock('Composer\IO\IOInterface'),
                     $this->getProcessExecutorMock(),
                 ])
             ->onlyMethods(['getListeners'])
@@ -757,7 +755,7 @@ class EventDispatcherTest extends TestCase
             ->method('getListeners')
             ->will($this->returnValue([]));
 
-        $transaction = $this->getMockBuilder('Composer\DependencyResolver\LockTransaction')->disableOriginalConstructor()->getMock();
+        $transaction = $this->createMock('Composer\DependencyResolver\LockTransaction');
 
         $dispatcher->dispatchInstallerEvent(InstallerEvents::PRE_OPERATIONS_EXEC, true, true, $transaction);
     }
@@ -767,19 +765,17 @@ class EventDispatcherTest extends TestCase
         Platform::putEnv('COMPOSER_SKIP_SCRIPTS', 'scriptName');
         $composer = $this->createComposerInstance();
 
-        $package = $this->getMockBuilder('Composer\Package\RootPackageInterface')->getMock();
+        $package = $this->createMock('Composer\Package\RootPackageInterface');
         $package->method('getScripts')->will($this->returnValue(['scriptName' => ['scriptName']]));
         $composer->setPackage($package);
 
         $dispatcher = new EventDispatcher(
             $composer,
-            $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+            $this->createMock('Composer\IO\IOInterface'),
             $this->getProcessExecutorMock()
         );
 
-        $event = $this->getMockBuilder('Composer\Script\Event')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $event = $this->createMock('Composer\Script\Event');
         $event->method('getName')->will($this->returnValue('scriptName'));
 
         $this->assertFalse($dispatcher->hasEventListeners($event));
@@ -797,7 +793,7 @@ class EventDispatcherTest extends TestCase
         $config = new Config();
         $composer->setConfig($config);
 
-        $package = $this->getMockBuilder('Composer\Package\RootPackageInterface')->getMock();
+        $package = $this->createMock('Composer\Package\RootPackageInterface');
         $package->method('getBinaries')->willReturn(['hello', 'world']);
         $composer->setPackage($package);
 
@@ -858,7 +854,7 @@ class EventDispatcherTest extends TestCase
         $composer = new Composer;
         $config = new Config();
         $composer->setConfig($config);
-        $package = $this->getMockBuilder('Composer\Package\RootPackageInterface')->getMock();
+        $package = $this->createMock('Composer\Package\RootPackageInterface');
         $composer->setPackage($package);
         $composer->setRepositoryManager($rm = new RepositoryManager(new NullIO(), $config, new HttpDownloaderMock()));
         $rm->setLocalRepository(new InstalledArrayRepository([]));

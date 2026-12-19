@@ -482,7 +482,7 @@ class CooldownPoolFilterTest extends TestCase
 
     private function createComposerRepository(bool $requirePublishedTime = true): ComposerRepository
     {
-        $httpDownloader = $this->getMockBuilder(HttpDownloader::class)->disableOriginalConstructor()->getMock();
+        $httpDownloader = $this->createMock(HttpDownloader::class);
 
         return new ComposerRepository(['url' => 'https://repo.example.org', 'require-published-time' => $requirePublishedTime], new NullIO(), FactoryMock::createConfig(), $httpDownloader);
     }

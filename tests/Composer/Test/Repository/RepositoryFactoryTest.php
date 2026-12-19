@@ -22,10 +22,10 @@ class RepositoryFactoryTest extends TestCase
     public function testManagerWithAllRepositoryTypes(): void
     {
         $manager = RepositoryFactory::manager(
-            $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
-            $this->getMockBuilder('Composer\Config')->getMock(),
-            $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(),
-            $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock()
+            $this->createMock('Composer\IO\IOInterface'),
+            $this->createMock('Composer\Config'),
+            $this->createMock('Composer\Util\HttpDownloader'),
+            $this->createMock('Composer\EventDispatcher\EventDispatcher')
         );
 
         $ref = new \ReflectionProperty($manager, 'repositoryClasses');

@@ -34,11 +34,9 @@ class AuthHelperTest extends TestCase
     protected function setUp(): void
     {
         $this->io = $this
-            ->getMockBuilder('Composer\IO\IOInterface')
-            ->disableOriginalConstructor()
-            ->getMock();
+            ->createMock('Composer\IO\IOInterface');
 
-        $this->config = $this->getMockBuilder('Composer\Config')->getMock();
+        $this->config = $this->createMock('Composer\Config');
 
         $this->authHelper = new AuthHelper($this->io, $this->config);
     }
@@ -432,9 +430,7 @@ class AuthHelperTest extends TestCase
 
         /** @var \Composer\Config\ConfigSourceInterface&\PHPUnit\Framework\MockObject\MockObject $configSource */
         $configSource = $this
-            ->getMockBuilder('Composer\Config\ConfigSourceInterface')
-            ->disableOriginalConstructor()
-            ->getMock();
+            ->createMock('Composer\Config\ConfigSourceInterface');
 
         $this->config->expects($this->once())
             ->method('getAuthConfigSource')
@@ -465,9 +461,7 @@ class AuthHelperTest extends TestCase
 
         /** @var \Composer\Config\ConfigSourceInterface&\PHPUnit\Framework\MockObject\MockObject $configSource */
         $configSource = $this
-            ->getMockBuilder('Composer\Config\ConfigSourceInterface')
-            ->disableOriginalConstructor()
-            ->getMock();
+            ->createMock('Composer\Config\ConfigSourceInterface');
 
         $this->config->expects($this->once())
             ->method('getAuthConfigSource')
@@ -512,9 +506,7 @@ class AuthHelperTest extends TestCase
 
         /** @var \Composer\Config\ConfigSourceInterface&\PHPUnit\Framework\MockObject\MockObject $configSource */
         $configSource = $this
-            ->getMockBuilder('Composer\Config\ConfigSourceInterface')
-            ->disableOriginalConstructor()
-            ->getMock();
+            ->createMock('Composer\Config\ConfigSourceInterface');
 
         $this->config->expects($this->once())
             ->method('getAuthConfigSource')
@@ -552,9 +544,7 @@ class AuthHelperTest extends TestCase
 
         /** @var \Composer\Config\ConfigSourceInterface&\PHPUnit\Framework\MockObject\MockObject $configSource */
         $configSource = $this
-            ->getMockBuilder('Composer\Config\ConfigSourceInterface')
-            ->disableOriginalConstructor()
-            ->getMock();
+            ->createMock('Composer\Config\ConfigSourceInterface');
 
         $this->config->expects($this->once())
             ->method('getAuthConfigSource')

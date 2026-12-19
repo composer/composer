@@ -37,17 +37,17 @@ class FossilDownloaderTest extends TestCase
 
     protected function getDownloaderMock(?\Composer\IO\IOInterface $io = null, ?\Composer\Config $config = null, ?\Composer\Test\Mock\ProcessExecutorMock $executor = null, ?Filesystem $filesystem = null): FossilDownloader
     {
-        $io = $io ?: $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $io ?: $this->createMock('Composer\IO\IOInterface');
         $config = $config ?: $this->getConfig(['secure-http' => false]);
         $executor = $executor ?: $this->getProcessExecutorMock();
-        $filesystem = $filesystem ?: $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
+        $filesystem = $filesystem ?: $this->createMock('Composer\Util\Filesystem');
 
         return new FossilDownloader($io, $config, $executor, $filesystem);
     }
 
     public function testInstallForPackageWithoutSourceReference(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->once())
             ->method('getSourceReference')
             ->will($this->returnValue(null));
@@ -60,7 +60,7 @@ class FossilDownloaderTest extends TestCase
 
     public function testInstall(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('trunk'));
@@ -81,8 +81,8 @@ class FossilDownloaderTest extends TestCase
 
     public function testUpdateforPackageWithoutSourceReference(): void
     {
-        $initialPackageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
-        $sourcePackageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $initialPackageMock = $this->createMock('Composer\Package\PackageInterface');
+        $sourcePackageMock = $this->createMock('Composer\Package\PackageInterface');
         $sourcePackageMock->expects($this->once())
             ->method('getSourceReference')
             ->will($this->returnValue(null));
@@ -104,7 +104,7 @@ class FossilDownloaderTest extends TestCase
             touch($file);
         }
 
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('trunk'));
@@ -168,14 +168,14 @@ class FossilDownloaderTest extends TestCase
         $file = $this->workingDir . '/.fslckout';
         touch($file);
 
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
             ['fossil', 'changes'],
         ], true);
 
-        $filesystem = $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
+        $filesystem = $this->createMock('Composer\Util\Filesystem');
         $filesystem->expects($this->once())
             ->method('removeDirectoryAsync')
             ->with($this->equalTo($this->workingDir))

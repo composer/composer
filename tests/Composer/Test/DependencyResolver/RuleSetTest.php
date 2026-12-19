@@ -142,8 +142,8 @@ class RuleSetTest extends TestCase
             $p = self::getPackage('foo', '2.1'),
         ]);
 
-        $repositorySetMock = $this->getMockBuilder('Composer\Repository\RepositorySet')->disableOriginalConstructor()->getMock();
-        $requestMock = $this->getMockBuilder('Composer\DependencyResolver\Request')->disableOriginalConstructor()->getMock();
+        $repositorySetMock = $this->createMock('Composer\Repository\RepositorySet');
+        $requestMock = $this->createMock('Composer\DependencyResolver\Request');
 
         $ruleSet = new RuleSet;
         $literal = $p->getId();

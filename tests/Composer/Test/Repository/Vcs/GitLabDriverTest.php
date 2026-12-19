@@ -63,8 +63,8 @@ class GitLabDriverTest extends TestCase
             ],
         ]);
 
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->disableOriginalConstructor()->getMock();
-        $this->process = $this->getMockBuilder('Composer\Util\ProcessExecutor')->getMock();
+        $this->io = $this->createMock('Composer\IO\IOInterface');
+        $this->process = $this->createMock('Composer\Util\ProcessExecutor');
         $this->httpDownloader = $this->getHttpDownloaderMock();
     }
 

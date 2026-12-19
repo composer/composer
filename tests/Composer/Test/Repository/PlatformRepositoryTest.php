@@ -23,7 +23,7 @@ class PlatformRepositoryTest extends TestCase
 {
     public function testHhvmPackage(): void
     {
-        $hhvmDetector = $this->getMockBuilder('Composer\Platform\HhvmDetector')->getMock();
+        $hhvmDetector = $this->createMock('Composer\Platform\HhvmDetector');
         $platformRepository = new PlatformRepository([], [], null, $hhvmDetector);
 
         $hhvmDetector
@@ -122,7 +122,7 @@ class PlatformRepositoryTest extends TestCase
      */
     public function testPhpVersion(array $constants, array $packages, array $functions = []): void
     {
-        $runtime = $this->getMockBuilder('Composer\Platform\Runtime')->getMock();
+        $runtime = $this->createMock('Composer\Platform\Runtime');
         $runtime
             ->method('getExtensions')
             ->willReturn([]);
@@ -150,7 +150,7 @@ class PlatformRepositoryTest extends TestCase
 
     public function testInetPtonRegression(): void
     {
-        $runtime = $this->getMockBuilder('Composer\Platform\Runtime')->getMock();
+        $runtime = $this->createMock('Composer\Platform\Runtime');
 
         $runtime
             ->expects(self::once())
@@ -1289,7 +1289,7 @@ Linked Version => 1.2.11',
 
         $extensionVersion = '100.200.300';
 
-        $runtime = $this->getMockBuilder('Composer\Platform\Runtime')->getMock();
+        $runtime = $this->createMock('Composer\Platform\Runtime');
         $runtime
             ->method('getExtensions')
             ->willReturn($extensions);
@@ -1403,7 +1403,7 @@ Linked Version => 1.2.11',
 
     public function testComposerPlatformVersion(): void
     {
-        $runtime = $this->getMockBuilder('Composer\Platform\Runtime')->getMock();
+        $runtime = $this->createMock('Composer\Platform\Runtime');
         $runtime
             ->method('getExtensions')
             ->willReturn([]);

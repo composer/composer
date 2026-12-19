@@ -94,9 +94,7 @@ class FilesystemRepositoryTest extends TestCase
         $fs->removeDirectory($repoDir);
 
         $repository = new FilesystemRepository($json);
-        $im = $this->getMockBuilder('Composer\Installer\InstallationManager')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $im = $this->createMock('Composer\Installer\InstallationManager');
         $im->expects($this->exactly(2))
             ->method('getInstallPath')
             ->will($this->returnValue($repoDir.'/vendor/woop/woop'));
@@ -138,12 +136,12 @@ class FilesystemRepositoryTest extends TestCase
 
         $io = new NullIO;
         $config = FactoryMock::createConfig();
-        $httpDownloader = $this->getMockBuilder(HttpDownloader::class)->disableOriginalConstructor()->getMock();
+        $httpDownloader = $this->createMock(HttpDownloader::class);
         $rm = new RepositoryManager($io, $config, $httpDownloader);
         $options = ['http' => ['header' => ['API-TOKEN: secret']]];
         $rm->addRepository(new ComposerRepository(['url' => 'https://example.org', 'options' => $options], $io, $config, $httpDownloader));
 
-        $im = $this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock();
+        $im = $this->createMock('Composer\Installer\InstallationManager');
         $im->method('getInstallPath')->willReturn($dir.'/vendor/a/a');
 
         $package = new Package('a/a', '1.0.0.0', '1.0.0');
@@ -208,9 +206,7 @@ class FilesystemRepositoryTest extends TestCase
         $pkg->setType('metapackage');
         $repository->addPackage($pkg);
 
-        $im = $this->getMockBuilder('Composer\Installer\InstallationManager')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $im = $this->createMock('Composer\Installer\InstallationManager');
         $im->expects($this->any())
             ->method('getInstallPath')
             ->will($this->returnCallback(static function ($package) use ($dir): string {
@@ -361,8 +357,6 @@ class FilesystemRepositoryTest extends TestCase
      */
     private function createJsonFileMock()
     {
-        return $this->getMockBuilder('Composer\Json\JsonFile')
-            ->disableOriginalConstructor()
-            ->getMock();
+        return $this->createMock('Composer\Json\JsonFile');
     }
 }

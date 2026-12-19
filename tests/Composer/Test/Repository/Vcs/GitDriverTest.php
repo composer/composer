@@ -243,9 +243,9 @@ GIT;
     public function testGetBranchesFilterInvalidBranchNames(): void
     {
         $process = $this->getProcessExecutorMock();
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
 
-        $driver = new GitDriver(['url' => 'https://example.org/acme.git'], $io, $this->config, $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(), $process);
+        $driver = new GitDriver(['url' => 'https://example.org/acme.git'], $io, $this->config, $this->createMock('Composer\Util\HttpDownloader'), $process);
         $this->setRepoDir($driver, $this->home);
 
         // Branches starting with a - character are not valid git branches names
@@ -274,8 +274,8 @@ GIT;
         self::expectException('\RuntimeException');
 
         $process = $this->getProcessExecutorMock();
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
-        $driver = new GitDriver(['url' => 'https://example.org/acme.git'], $io, $this->config, $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(), $process);
+        $io = $this->createMock('Composer\IO\IOInterface');
+        $driver = new GitDriver(['url' => 'https://example.org/acme.git'], $io, $this->config, $this->createMock('Composer\Util\HttpDownloader'), $process);
 
         self::assertNull($driver->getFileContent('file.txt', 'h'));
 
@@ -287,8 +287,8 @@ GIT;
         self::expectException('\RuntimeException');
 
         $process = $this->getProcessExecutorMock();
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
-        $driver = new GitDriver(['url' => 'https://example.org/acme.git'], $io, $this->config, $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(), $process);
+        $io = $this->createMock('Composer\IO\IOInterface');
+        $driver = new GitDriver(['url' => 'https://example.org/acme.git'], $io, $this->config, $this->createMock('Composer\Util\HttpDownloader'), $process);
 
         $driver->getChangeDate('-n1 --format=%at HEAD');
     }

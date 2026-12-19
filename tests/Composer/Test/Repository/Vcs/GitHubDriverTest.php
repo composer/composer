@@ -51,7 +51,7 @@ class GitHubDriverTest extends TestCase
         $identifier = 'v0.0.0';
         $sha = 'SOMESHA';
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->any())
             ->method('isInteractive')
             ->will($this->returnValue(true));
@@ -78,8 +78,8 @@ class GitHubDriverTest extends TestCase
             ->method('setAuthentication')
             ->with($this->equalTo('github.com'), $this->matchesRegularExpression('{sometoken}'), $this->matchesRegularExpression('{x-oauth-basic}'));
 
-        $configSource = $this->getMockBuilder('Composer\Config\ConfigSourceInterface')->getMock();
-        $authConfigSource = $this->getMockBuilder('Composer\Config\ConfigSourceInterface')->getMock();
+        $configSource = $this->createMock('Composer\Config\ConfigSourceInterface');
+        $authConfigSource = $this->createMock('Composer\Config\ConfigSourceInterface');
         $this->config->setConfigSource($configSource);
         $this->config->setAuthConfigSource($authConfigSource);
 
@@ -112,7 +112,7 @@ class GitHubDriverTest extends TestCase
         $identifier = 'v0.0.0';
         $sha = 'SOMESHA';
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->any())
             ->method('isInteractive')
             ->will($this->returnValue(true));
@@ -155,7 +155,7 @@ class GitHubDriverTest extends TestCase
         $identifier = 'feature/3.2-foo';
         $sha = 'SOMESHA';
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->any())
             ->method('isInteractive')
             ->will($this->returnValue(true));
@@ -206,7 +206,7 @@ class GitHubDriverTest extends TestCase
         $identifier = 'feature/3.2-foo';
         $sha = 'SOMESHA';
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->any())
             ->method('isInteractive')
             ->will($this->returnValue(true));
@@ -248,7 +248,7 @@ class GitHubDriverTest extends TestCase
         $identifier = 'feature/3.2-foo';
         $sha = 'SOMESHA';
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->any())
             ->method('isInteractive')
             ->will($this->returnValue(true));
@@ -431,7 +431,7 @@ FUNDING;
         $sha = 'SOMESHA';
         $composerJsonUrl = 'https://api.github.com/repos/composer/packagist/contents/composer.json?ref=' . $sha;
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->any())
             ->method('isInteractive')
             ->will($this->returnValue(true));
@@ -469,7 +469,7 @@ FUNDING;
         $identifier = 'v0.0.0';
         $sha = 'SOMESHA';
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->any())
             ->method('isInteractive')
             ->will($this->returnValue(false));
@@ -540,7 +540,7 @@ FUNDING;
 
         $messages = [];
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->any())
             ->method('isInteractive')
             ->will($this->returnValue(false));
@@ -596,7 +596,7 @@ FUNDING;
             'url' => $url,
         ];
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')
             ->setConstructorArgs([$io, $this->config])
             ->getMock();
@@ -622,7 +622,7 @@ FUNDING;
      */
     public function testSupports(bool $expected, string $repoUrl): void
     {
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
 
         self::assertSame($expected, GitHubDriver::supports($io, $this->config, $repoUrl));
     }
@@ -645,7 +645,7 @@ FUNDING;
     {
         $repoUrl = 'http://github.com/composer/packagist';
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->any())
             ->method('isInteractive')
             ->will($this->returnValue(true));

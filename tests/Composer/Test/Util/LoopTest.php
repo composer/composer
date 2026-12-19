@@ -37,7 +37,7 @@ class LoopTest extends TestCase
             $io->writeProgramStatus($status);
             $output->fetch();
 
-            $downloader = $this->getMockBuilder(HttpDownloader::class)->disableOriginalConstructor()->getMock();
+            $downloader = $this->createMock(HttpDownloader::class);
             $downloader->method('countActiveJobs')->willReturnOnConsecutiveCalls(2, 1, 0);
             $loop = new Loop($downloader);
             $progress = new ProgressBar(new BufferedOutput());
@@ -64,7 +64,7 @@ class LoopTest extends TestCase
 
     public function testReportsProgressAndFinalCompletion(): void
     {
-        $downloader = $this->getMockBuilder(HttpDownloader::class)->disableOriginalConstructor()->getMock();
+        $downloader = $this->createMock(HttpDownloader::class);
         $downloader->method('countActiveJobs')->willReturnOnConsecutiveCalls(3, 2, 0);
         $loop = new Loop($downloader);
         $percentages = [];
@@ -77,7 +77,7 @@ class LoopTest extends TestCase
 
     public function testDoesNotReportProgressWithoutProgressBar(): void
     {
-        $downloader = $this->getMockBuilder(HttpDownloader::class)->disableOriginalConstructor()->getMock();
+        $downloader = $this->createMock(HttpDownloader::class);
         $downloader->expects($this->once())->method('countActiveJobs')->willReturn(0);
         $loop = new Loop($downloader);
         $loop->wait([], null, static function (): void {

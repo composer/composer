@@ -32,22 +32,18 @@ class ArchiveCommandTest extends TestCase
     {
         $input = new ArrayInput([]);
 
-        $output = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')
-            ->getMock();
+        $output = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
 
-        $ed = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')
-            ->disableOriginalConstructor()->getMock();
+        $ed = $this->createMock('Composer\EventDispatcher\EventDispatcher');
 
         $composer = new Composer;
         $config = new Config;
         $config->merge(['config' => ['archive-format' => 'zip']]);
         $composer->setConfig($config);
 
-        $manager = $this->getMockBuilder('Composer\Package\Archiver\ArchiveManager')
-            ->disableOriginalConstructor()->getMock();
+        $manager = $this->createMock('Composer\Package\Archiver\ArchiveManager');
 
-        $package = $this->getMockBuilder('Composer\Package\RootPackageInterface')
-            ->getMock();
+        $package = $this->createMock('Composer\Package\RootPackageInterface');
 
         $manager->expects($this->once())->method('archive')
             ->with($package, 'zip', '.', null, false)->willReturn(Platform::getCwd());
@@ -76,8 +72,7 @@ class ArchiveCommandTest extends TestCase
     {
         $input = new ArrayInput([]);
 
-        $output = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')
-            ->getMock();
+        $output = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
         $config = Factory::createConfig();
 
         $command = $this->getMockBuilder('Composer\Command\ArchiveCommand')
@@ -112,29 +107,24 @@ class ArchiveCommandTest extends TestCase
             'package' => 'foo/bar',
         ]);
 
-        $output = $this->getMockBuilder(OutputInterface::class)
-            ->getMock();
+        $output = $this->createMock(OutputInterface::class);
 
-        $eventDispatcher = $this->getMockBuilder(EventDispatcher::class)
-            ->disableOriginalConstructor()->getMock();
+        $eventDispatcher = $this->createMock(EventDispatcher::class);
 
         $composer = new Composer;
         $config = new Config;
         $config->merge(['config' => ['archive-format' => 'zip']]);
         $composer->setConfig($config);
 
-        $manager = $this->getMockBuilder(ArchiveManager::class)
-            ->disableOriginalConstructor()->getMock();
+        $manager = $this->createMock(ArchiveManager::class);
 
         $package = new RootPackage('foo/bar', '1.0.0', '1.0');
 
-        $installedRepository = $this->getMockBuilder(InstalledRepositoryInterface::class)
-            ->getMock();
+        $installedRepository = $this->createMock(InstalledRepositoryInterface::class);
         $installedRepository->expects($this->once())->method('loadPackages')
             ->willReturn(['packages' => [$package], 'namesFound' => ['foo/bar']]);
 
-        $repositoryManager = $this->getMockBuilder(RepositoryManager::class)
-            ->disableOriginalConstructor()->getMock();
+        $repositoryManager = $this->createMock(RepositoryManager::class);
         $repositoryManager->expects($this->once())->method('getLocalRepository')
             ->willReturn($installedRepository);
         $repositoryManager->expects($this->once())->method('getRepositories')

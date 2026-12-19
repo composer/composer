@@ -19,7 +19,7 @@ class ComposerTest extends TestCase
     public function testSetGetPackage(): void
     {
         $composer = new Composer();
-        $package = $this->getMockBuilder('Composer\Package\RootPackageInterface')->getMock();
+        $package = $this->createMock('Composer\Package\RootPackageInterface');
         $composer->setPackage($package);
 
         self::assertSame($package, $composer->getPackage());
@@ -28,7 +28,7 @@ class ComposerTest extends TestCase
     public function testSetGetLocker(): void
     {
         $composer = new Composer();
-        $locker = $this->getMockBuilder('Composer\Package\Locker')->disableOriginalConstructor()->getMock();
+        $locker = $this->createMock('Composer\Package\Locker');
         $composer->setLocker($locker);
 
         self::assertSame($locker, $composer->getLocker());
@@ -37,7 +37,7 @@ class ComposerTest extends TestCase
     public function testSetGetRepositoryManager(): void
     {
         $composer = new Composer();
-        $manager = $this->getMockBuilder('Composer\Repository\RepositoryManager')->disableOriginalConstructor()->getMock();
+        $manager = $this->createMock('Composer\Repository\RepositoryManager');
         $composer->setRepositoryManager($manager);
 
         self::assertSame($manager, $composer->getRepositoryManager());
@@ -46,7 +46,7 @@ class ComposerTest extends TestCase
     public function testSetGetDownloadManager(): void
     {
         $composer = new Composer();
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')->setConstructorArgs([$io])->getMock();
         $composer->setDownloadManager($manager);
 
@@ -56,7 +56,7 @@ class ComposerTest extends TestCase
     public function testSetGetInstallationManager(): void
     {
         $composer = new Composer();
-        $manager = $this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock();
+        $manager = $this->createMock('Composer\Installer\InstallationManager');
         $composer->setInstallationManager($manager);
 
         self::assertSame($manager, $composer->getInstallationManager());

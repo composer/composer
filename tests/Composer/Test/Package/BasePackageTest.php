@@ -23,7 +23,7 @@ class BasePackageTest extends TestCase
     public function testSetSameRepository(): void
     {
         $package = $this->getMockForAbstractClass('Composer\Package\BasePackage', ['foo']);
-        $repository = $this->getMockBuilder('Composer\Repository\RepositoryInterface')->getMock();
+        $repository = $this->createMock('Composer\Repository\RepositoryInterface');
 
         $package->setRepository($repository);
         try {
@@ -39,8 +39,8 @@ class BasePackageTest extends TestCase
 
         $package = $this->getMockForAbstractClass('Composer\Package\BasePackage', ['foo']);
 
-        $package->setRepository($this->getMockBuilder('Composer\Repository\RepositoryInterface')->getMock());
-        $package->setRepository($this->getMockBuilder('Composer\Repository\RepositoryInterface')->getMock());
+        $package->setRepository($this->createMock('Composer\Repository\RepositoryInterface'));
+        $package->setRepository($this->createMock('Composer\Repository\RepositoryInterface'));
     }
 
     /**

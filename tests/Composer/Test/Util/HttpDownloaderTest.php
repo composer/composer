@@ -24,7 +24,7 @@ class HttpDownloaderTest extends TestCase
      */
     private function getConfigMock()
     {
-        $config = $this->getMockBuilder('Composer\Config')->getMock();
+        $config = $this->createMock('Composer\Config');
         $config->expects($this->any())
             ->method('get')
             ->will($this->returnCallback(static function ($key) {
@@ -41,7 +41,7 @@ class HttpDownloaderTest extends TestCase
      */
     public function testCaptureAuthenticationParamsFromUrl(): void
     {
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->expects($this->once())
             ->method('setAuthentication')
             ->with($this->equalTo('github.com'), $this->equalTo('user'), $this->equalTo('pass'));
@@ -60,7 +60,7 @@ class HttpDownloaderTest extends TestCase
             self::markTestSkipped('curl extension is required');
         }
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $downloader = new HttpDownloader($io, $this->getConfigMock());
 
         $this->expectException(\Composer\Downloader\TransportException::class);
@@ -127,7 +127,7 @@ class HttpDownloaderTest extends TestCase
      */
     private function createCurlMock(int $delayedJobs, ?string $originOnHold = null)
     {
-        $curl = $this->getMockBuilder(CurlDownloader::class)->disableOriginalConstructor()->getMock();
+        $curl = $this->createMock(CurlDownloader::class);
         $curl->method('countDelayedJobs')->willReturn($delayedJobs);
         $curl->method('isOriginOnHold')->willReturnCallback(static function (string $origin) use ($originOnHold): bool {
             return $origin === $originOnHold;

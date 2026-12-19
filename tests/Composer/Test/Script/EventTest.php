@@ -21,7 +21,7 @@ class EventTest extends TestCase
 {
     public function testEventSetsOriginatingEvent(): void
     {
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $composer = $this->createComposerInstance();
 
         $originatingEvent = new \Composer\EventDispatcher\Event('originatingEvent');
@@ -44,7 +44,7 @@ class EventTest extends TestCase
 
     public function testEventCalculatesNestedOriginatingEvent(): void
     {
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $composer = $this->createComposerInstance();
 
         $originatingEvent = new \Composer\EventDispatcher\Event('upperOriginatingEvent');
@@ -72,7 +72,7 @@ class EventTest extends TestCase
         $composer = new Composer;
         $config = new Config;
         $composer->setConfig($config);
-        $package = $this->getMockBuilder('Composer\Package\RootPackageInterface')->getMock();
+        $package = $this->createMock('Composer\Package\RootPackageInterface');
         $composer->setPackage($package);
 
         return $composer;

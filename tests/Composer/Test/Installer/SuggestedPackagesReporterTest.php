@@ -209,9 +209,9 @@ class SuggestedPackagesReporterTest extends TestCase
      */
     public function testOutputSkipInstalledPackages(): void
     {
-        $repository = $this->getMockBuilder('Composer\Repository\InstalledRepository')->disableOriginalConstructor()->getMock();
-        $package1 = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
-        $package2 = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $repository = $this->createMock('Composer\Repository\InstalledRepository');
+        $package1 = $this->createMock('Composer\Package\PackageInterface');
+        $package2 = $this->createMock('Composer\Package\PackageInterface');
 
         $package1->expects($this->once())
             ->method('getName')
@@ -251,8 +251,8 @@ class SuggestedPackagesReporterTest extends TestCase
      */
     public function testOutputShowsSuggestionProvidedBySuggestingPackageItself(): void
     {
-        $repository = $this->getMockBuilder('Composer\Repository\InstalledRepository')->disableOriginalConstructor()->getMock();
-        $package = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $repository = $this->createMock('Composer\Repository\InstalledRepository');
+        $package = $this->createMock('Composer\Package\PackageInterface');
 
         $package->expects($this->once())
             ->method('getName')
@@ -281,7 +281,7 @@ class SuggestedPackagesReporterTest extends TestCase
      */
     public function testOutputNotGettingInstalledPackagesWhenNoSuggestions(): void
     {
-        $repository = $this->getMockBuilder('Composer\Repository\InstalledRepository')->disableOriginalConstructor()->getMock();
+        $repository = $this->createMock('Composer\Repository\InstalledRepository');
         $repository->expects($this->exactly(0))
             ->method('getPackages');
 

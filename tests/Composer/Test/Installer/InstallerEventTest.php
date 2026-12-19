@@ -19,9 +19,9 @@ class InstallerEventTest extends TestCase
 {
     public function testGetter(): void
     {
-        $composer = $this->getMockBuilder('Composer\Composer')->getMock();
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
-        $transaction = $this->getMockBuilder('Composer\DependencyResolver\LockTransaction')->disableOriginalConstructor()->getMock();
+        $composer = $this->createMock('Composer\Composer');
+        $io = $this->createMock('Composer\IO\IOInterface');
+        $transaction = $this->createMock('Composer\DependencyResolver\LockTransaction');
         $event = new InstallerEvent('EVENT_NAME', $composer, $io, true, true, $transaction);
 
         self::assertSame('EVENT_NAME', $event->getName());

@@ -53,12 +53,10 @@ class BitbucketTest extends TestCase
         $this->io = $this->getIOMock();
 
         $this->httpDownloader = $this
-            ->getMockBuilder('Composer\Util\HttpDownloader')
-            ->disableOriginalConstructor()
-            ->getMock()
+            ->createMock('Composer\Util\HttpDownloader')
         ;
 
-        $this->config = $this->getMockBuilder('Composer\Config')->getMock();
+        $this->config = $this->createMock('Composer\Config');
 
         $this->time = time();
 
@@ -320,7 +318,7 @@ class BitbucketTest extends TestCase
 
     public function testAuthorizeOAuthInteractivelyWithEmptyUsername(): void
     {
-        $authConfigSourceMock = $this->getMockBuilder('Composer\Config\ConfigSourceInterface')->getMock();
+        $authConfigSourceMock = $this->createMock('Composer\Config\ConfigSourceInterface');
         $this->config->expects($this->atLeastOnce())
             ->method('getAuthConfigSource')
             ->willReturn($authConfigSourceMock);
@@ -334,7 +332,7 @@ class BitbucketTest extends TestCase
 
     public function testAuthorizeOAuthInteractivelyWithEmptyPassword(): void
     {
-        $authConfigSourceMock = $this->getMockBuilder('Composer\Config\ConfigSourceInterface')->getMock();
+        $authConfigSourceMock = $this->createMock('Composer\Config\ConfigSourceInterface');
         $this->config->expects($this->atLeastOnce())
             ->method('getAuthConfigSource')
             ->willReturn($authConfigSourceMock);
@@ -350,7 +348,7 @@ class BitbucketTest extends TestCase
 
     public function testAuthorizeOAuthInteractivelyWithRequestAccessTokenFailure(): void
     {
-        $authConfigSourceMock = $this->getMockBuilder('Composer\Config\ConfigSourceInterface')->getMock();
+        $authConfigSourceMock = $this->createMock('Composer\Config\ConfigSourceInterface');
         $this->config->expects($this->atLeastOnce())
             ->method('getAuthConfigSource')
             ->willReturn($authConfigSourceMock);
@@ -383,7 +381,7 @@ class BitbucketTest extends TestCase
 
     private function setExpectationsForStoringAccessToken(bool $removeBasicAuth = false): void
     {
-        $configSourceMock = $this->getMockBuilder('Composer\Config\ConfigSourceInterface')->getMock();
+        $configSourceMock = $this->createMock('Composer\Config\ConfigSourceInterface');
         $this->config->expects($this->once())
             ->method('getConfigSource')
             ->willReturn($configSourceMock);
@@ -392,7 +390,7 @@ class BitbucketTest extends TestCase
             ->method('removeConfigSetting')
             ->with('bitbucket-oauth.' . $this->origin);
 
-        $authConfigSourceMock = $this->getMockBuilder('Composer\Config\ConfigSourceInterface')->getMock();
+        $authConfigSourceMock = $this->createMock('Composer\Config\ConfigSourceInterface');
         $this->config->expects($this->atLeastOnce())
             ->method('getAuthConfigSource')
             ->willReturn($authConfigSourceMock);

@@ -51,8 +51,8 @@ class SvnDriverTest extends TestCase
         self::expectException('RuntimeException');
         self::expectExceptionMessage("Repository https://till:***@corp.svn.local/repo could not be processed, wrong credentials provided (svn: OPTIONS of 'https://corp.svn.local/repo': authorization failed: Could not authenticate to server: rejected Basic challenge (https://corp.svn.local/))");
 
-        $console = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
-        $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $console = $this->createMock('Composer\IO\IOInterface');
+        $httpDownloader = $this->createMock('Composer\Util\HttpDownloader');
 
         $output = "svn: OPTIONS of 'https://corp.svn.local/repo':";
         $output .= " authorization failed: Could not authenticate to server:";
@@ -94,7 +94,7 @@ class SvnDriverTest extends TestCase
     public function testSupport(string $url, bool $assertion): void
     {
         $config = new Config();
-        $result = SvnDriver::supports($this->getMockBuilder('Composer\IO\IOInterface')->getMock(), $config, $url);
+        $result = SvnDriver::supports($this->createMock('Composer\IO\IOInterface'), $config, $url);
         self::assertEquals($assertion, $result);
     }
 }

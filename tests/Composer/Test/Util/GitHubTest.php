@@ -88,7 +88,7 @@ class GitHubTest extends TestCase
      */
     private function getConfigMock()
     {
-        return $this->getMockBuilder('Composer\Config')->getMock();
+        return $this->createMock('Composer\Config');
     }
 
     /**
@@ -97,9 +97,7 @@ class GitHubTest extends TestCase
     private function getAuthJsonMock()
     {
         $authjson = $this
-            ->getMockBuilder('Composer\Config\JsonConfigSource')
-            ->disableOriginalConstructor()
-            ->getMock()
+            ->createMock('Composer\Config\JsonConfigSource')
         ;
         $authjson
             ->expects($this->atLeastOnce())
@@ -116,9 +114,7 @@ class GitHubTest extends TestCase
     private function getConfJsonMock()
     {
         $confjson = $this
-            ->getMockBuilder('Composer\Config\JsonConfigSource')
-            ->disableOriginalConstructor()
-            ->getMock()
+            ->createMock('Composer\Config\JsonConfigSource')
         ;
         $confjson
             ->expects($this->atLeastOnce())

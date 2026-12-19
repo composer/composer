@@ -42,7 +42,7 @@ class RunScriptCommandTest extends TestCase
     {
         $scriptName = 'testScript';
 
-        $input = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
+        $input = $this->createMock('Symfony\Component\Console\Input\InputInterface');
         $input
             ->method('getOption')
             ->will($this->returnValueMap([
@@ -65,13 +65,11 @@ class RunScriptCommandTest extends TestCase
             ->method('isInteractive')
             ->willReturn(false);
 
-        $output = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
+        $output = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
 
         $expectedDevMode = $dev || !$noDev;
 
-        $ed = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $ed = $this->createMock('Composer\EventDispatcher\EventDispatcher');
 
         $ed->expects($this->once())
             ->method('hasEventListeners')

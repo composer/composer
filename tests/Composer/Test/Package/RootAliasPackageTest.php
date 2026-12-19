@@ -101,7 +101,7 @@ class RootAliasPackageTest extends TestCase
      */
     protected function getMockRootPackage()
     {
-        $root = $this->getMockBuilder(RootPackage::class)->disableOriginalConstructor()->getMock();
+        $root = $this->createMock(RootPackage::class);
         $root->expects($this->atLeastOnce())
             ->method('getName')
             ->willReturn('something/something');

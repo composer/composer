@@ -36,10 +36,10 @@ class GitTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
-        $this->config = $this->getMockBuilder('Composer\Config')->disableOriginalConstructor()->getMock();
+        $this->io = $this->createMock('Composer\IO\IOInterface');
+        $this->config = $this->createMock('Composer\Config');
         $this->process = $this->getProcessExecutorMock();
-        $this->fs = $this->getMockBuilder('Composer\Util\Filesystem')->disableOriginalConstructor()->getMock();
+        $this->fs = $this->createMock('Composer\Util\Filesystem');
         $this->git = new Git($this->io, $this->config, $this->process, $this->fs);
     }
 

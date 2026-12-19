@@ -29,7 +29,7 @@ class HgDriverTest extends TestCase
 
     public function setUp(): void
     {
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $this->io = $this->createMock('Composer\IO\IOInterface');
         $this->home = self::getUniqueTmpDirectory();
         $this->config = new Config();
         $this->config->merge([
@@ -71,7 +71,7 @@ class HgDriverTest extends TestCase
     {
         $process = $this->getProcessExecutorMock();
 
-        $driver = new HgDriver(['url' => 'https://example.org/acme.git'], $this->io, $this->config, $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(), $process);
+        $driver = new HgDriver(['url' => 'https://example.org/acme.git'], $this->io, $this->config, $this->createMock('Composer\Util\HttpDownloader'), $process);
 
         $stdout = <<<HG_BRANCHES
 default 1:dbf6c8acb640
@@ -113,7 +113,7 @@ HG_BOOKMARKS;
         ]);
 
         $io = new BufferIO();
-        $driver = new HgDriver(['url' => $url], $io, $this->config, $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(), $process);
+        $driver = new HgDriver(['url' => $url], $io, $this->config, $this->createMock('Composer\Util\HttpDownloader'), $process);
         $driver->initialize();
 
         self::assertStringContainsString('pulling from https://user:***@example.org/acme', $io->getOutput());
@@ -125,7 +125,7 @@ HG_BOOKMARKS;
         self::expectException('\RuntimeException');
 
         $process = $this->getProcessExecutorMock();
-        $driver = new HgDriver(['url' => 'https://example.org/acme.git'], $this->io, $this->config, $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(), $process);
+        $driver = new HgDriver(['url' => 'https://example.org/acme.git'], $this->io, $this->config, $this->createMock('Composer\Util\HttpDownloader'), $process);
 
         self::assertNull($driver->getFileContent('file.txt', 'h'));
 
@@ -137,7 +137,7 @@ HG_BOOKMARKS;
         self::expectException('\RuntimeException');
 
         $process = $this->getProcessExecutorMock();
-        $driver = new HgDriver(['url' => 'https://example.org/acme.git'], $this->io, $this->config, $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(), $process);
+        $driver = new HgDriver(['url' => 'https://example.org/acme.git'], $this->io, $this->config, $this->createMock('Composer\Util\HttpDownloader'), $process);
 
         $driver->getChangeDate('-r foo');
     }

@@ -111,7 +111,7 @@ class ConsoleIOTest extends TestCase
     {
         Platform::putEnv('COMPOSER_TERMINAL_STATUS', '7501,9;4');
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, true);
-        $helper = $this->getMockBuilder(QuestionHelper::class)->getMock();
+        $helper = $this->createMock(QuestionHelper::class);
         $helper->method('getName')->willReturn('question');
         $helper->expects($this->once())->method('ask')->willReturn(true);
         $io = new ConsoleIO(new ArrayInput([]), $output, new HelperSet([$helper]));
@@ -162,7 +162,7 @@ class ConsoleIOTest extends TestCase
         self::assertIsResource($stream);
         try {
             $stderr = new StreamOutput($stream, OutputInterface::VERBOSITY_NORMAL, true);
-            $output = $this->getMockBuilder('Symfony\Component\Console\Output\ConsoleOutputInterface')->getMock();
+            $output = $this->createMock('Symfony\Component\Console\Output\ConsoleOutputInterface');
             $output->method('getErrorOutput')->willReturn($stderr);
             $output->expects($this->never())->method('write');
             $io = new ConsoleIO(new ArrayInput([]), $output, new HelperSet());
@@ -197,7 +197,7 @@ class ConsoleIOTest extends TestCase
     public function testOscUsesStderrWithoutProfilingPrefixes(): void
     {
         $stderr = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, true);
-        $output = $this->getMockBuilder('Symfony\Component\Console\Output\ConsoleOutputInterface')->getMock();
+        $output = $this->createMock('Symfony\Component\Console\Output\ConsoleOutputInterface');
         $output->method('getErrorOutput')->willReturn($stderr);
         $output->expects($this->never())->method('write');
         $io = new ConsoleIO(new ArrayInput([]), $output, new HelperSet());
@@ -214,7 +214,7 @@ class ConsoleIOTest extends TestCase
     public function testQuestionReportsBlockedAndRestoresProgress(string $method, string $kind): void
     {
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, true);
-        $helper = $this->getMockBuilder(QuestionHelper::class)->getMock();
+        $helper = $this->createMock(QuestionHelper::class);
         $helper->method('getName')->willReturn('question');
         $helper->expects($this->once())->method('ask')->willReturnCallback(static function () use ($output, $kind) {
             self::assertSame("\033]7501;state=blocked:app=composer:kind=".$kind.':msg='.base64_encode('Continue?')."\033\\", $output->fetch());
@@ -259,7 +259,7 @@ class ConsoleIOTest extends TestCase
     public function testFailedQuestionRestoresWorkingStatus(): void
     {
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, true);
-        $helper = $this->getMockBuilder(QuestionHelper::class)->getMock();
+        $helper = $this->createMock(QuestionHelper::class);
         $helper->method('getName')->willReturn('question');
         $helper->method('ask')->willThrowException(new \RuntimeException('No input'));
         $io = new ConsoleIO(new ArrayInput([]), $output, new HelperSet([$helper]));
@@ -274,7 +274,7 @@ class ConsoleIOTest extends TestCase
 
     public function testIsInteractive(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
         $inputMock->expects($this->exactly(2))
             ->method('isInteractive')
             ->willReturnOnConsecutiveCalls(
@@ -282,8 +282,8 @@ class ConsoleIOTest extends TestCase
                 false
             );
 
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
 
@@ -293,15 +293,15 @@ class ConsoleIOTest extends TestCase
 
     public function testWrite(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
         $outputMock->expects($this->once())
             ->method('getVerbosity')
             ->willReturn(OutputInterface::VERBOSITY_NORMAL);
         $outputMock->expects($this->once())
             ->method('write')
             ->with($this->equalTo('some information about something'), $this->equalTo(false));
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
         $consoleIO->write('some information about something', false);
@@ -309,8 +309,8 @@ class ConsoleIOTest extends TestCase
 
     public function testWriteError(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\ConsoleOutputInterface')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\ConsoleOutputInterface');
         $outputMock->expects($this->once())
             ->method('getVerbosity')
             ->willReturn(OutputInterface::VERBOSITY_NORMAL);
@@ -320,7 +320,7 @@ class ConsoleIOTest extends TestCase
         $outputMock->expects($this->once())
             ->method('write')
             ->with($this->equalTo('some information about something'), $this->equalTo(false));
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
         $consoleIO->writeError('some information about something', false);
@@ -328,8 +328,8 @@ class ConsoleIOTest extends TestCase
 
     public function testWriteWithMultipleLineStringWhenDebugging(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
         $outputMock->expects($this->once())
             ->method('getVerbosity')
             ->willReturn(OutputInterface::VERBOSITY_NORMAL);
@@ -344,7 +344,7 @@ class ConsoleIOTest extends TestCase
                 }),
                 $this->equalTo(false)
             );
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
         $startTime = microtime(true);
@@ -356,8 +356,8 @@ class ConsoleIOTest extends TestCase
 
     public function testOverwrite(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
 
         $outputMock->expects($this->any())
             ->method('getVerbosity')
@@ -385,7 +385,7 @@ class ConsoleIOTest extends TestCase
                 }
             });
 
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
         $consoleIO->write('something (<question>strlen = 23</question>)');
@@ -395,8 +395,8 @@ class ConsoleIOTest extends TestCase
 
     public function testOverwriteSanitizesMessages(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
         $outputMock->method('getVerbosity')->willReturn(OutputInterface::VERBOSITY_NORMAL);
         $outputMock->method('isDecorated')->willReturn(false);
 
@@ -405,7 +405,7 @@ class ConsoleIOTest extends TestCase
             $written[] = $messages;
         });
 
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
         $consoleIO->overwrite("Reading \x1B[2Jbranch\x08");
@@ -416,8 +416,8 @@ class ConsoleIOTest extends TestCase
 
     public function testOverwriteErrorWithoutDecorationWritesNoBackspaces(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\ConsoleOutputInterface')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\ConsoleOutputInterface');
         $outputMock->method('getVerbosity')->willReturn(OutputInterface::VERBOSITY_NORMAL);
         $outputMock->method('getErrorOutput')->willReturn($outputMock);
         $outputMock->method('isDecorated')->willReturn(false);
@@ -427,7 +427,7 @@ class ConsoleIOTest extends TestCase
             $written .= implode('', (array) $messages);
         });
 
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
         $consoleIO->writeError('Loading composer repositories with package information');
@@ -441,21 +441,21 @@ class ConsoleIOTest extends TestCase
     {
         // stdout is a decorated terminal but the error output is redirected (not decorated),
         // so overwriteError must write a plain line and no backspaces to the error output
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
 
         $written = '';
-        $errorOutput = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
+        $errorOutput = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
         $errorOutput->method('isDecorated')->willReturn(false);
         $errorOutput->method('write')->willReturnCallback(static function ($messages) use (&$written): void {
             $written .= implode('', (array) $messages);
         });
 
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\ConsoleOutputInterface')->getMock();
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\ConsoleOutputInterface');
         $outputMock->method('getVerbosity')->willReturn(OutputInterface::VERBOSITY_NORMAL);
         $outputMock->method('isDecorated')->willReturn(true);
         $outputMock->method('getErrorOutput')->willReturn($errorOutput);
 
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
         $consoleIO->writeError('Loading composer repositories with package information');
@@ -467,10 +467,10 @@ class ConsoleIOTest extends TestCase
 
     public function testAsk(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\QuestionHelper')->getMock();
-        $setMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\QuestionHelper');
+        $setMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $helperMock
             ->expects($this->once())
@@ -495,10 +495,10 @@ class ConsoleIOTest extends TestCase
 
     public function testAskConfirmation(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\QuestionHelper')->getMock();
-        $setMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\QuestionHelper');
+        $setMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $helperMock
             ->expects($this->once())
@@ -523,10 +523,10 @@ class ConsoleIOTest extends TestCase
 
     public function testAskAndValidate(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\QuestionHelper')->getMock();
-        $setMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\QuestionHelper');
+        $setMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $helperMock
             ->expects($this->once())
@@ -554,10 +554,10 @@ class ConsoleIOTest extends TestCase
 
     public function testSelect(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\QuestionHelper')->getMock();
-        $setMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\QuestionHelper');
+        $setMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $helperMock
             ->expects($this->once())
@@ -583,9 +583,9 @@ class ConsoleIOTest extends TestCase
 
     public function testSetAndGetAuthentication(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
         $consoleIO->setAuthentication('repoName', 'l3l0', 'passwd');
@@ -598,9 +598,9 @@ class ConsoleIOTest extends TestCase
 
     public function testGetAuthenticationWhenDidNotSet(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
 
@@ -612,9 +612,9 @@ class ConsoleIOTest extends TestCase
 
     public function testHasAuthentication(): void
     {
-        $inputMock = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $outputMock = $this->getMockBuilder('Symfony\Component\Console\Output\OutputInterface')->getMock();
-        $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
+        $inputMock = $this->createMock('Symfony\Component\Console\Input\InputInterface');
+        $outputMock = $this->createMock('Symfony\Component\Console\Output\OutputInterface');
+        $helperMock = $this->createMock('Symfony\Component\Console\Helper\HelperSet');
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
         $consoleIO->setAuthentication('repoName', 'l3l0', 'passwd');

@@ -213,7 +213,7 @@ class PathRepositoryTest extends TestCase
      */
     private function createPathRepo(array $options): PathRepository
     {
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
 
         $config = new \Composer\Config();
         $proc = new ProcessExecutor();

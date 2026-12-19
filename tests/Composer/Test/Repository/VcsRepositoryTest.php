@@ -317,7 +317,7 @@ class VcsRepositoryTest extends TestCase
      */
     public function testBranchFiltersKeepSvnTrunk(array $filters): void
     {
-        $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloader = $this->createMock('Composer\Util\HttpDownloader');
         $repo = new VcsRepository(
             ['url' => 'svn://example.org/repo', 'type' => 'svn'] + $filters,
             new NullIO,
@@ -353,7 +353,7 @@ class VcsRepositoryTest extends TestCase
         self::expectException('InvalidArgumentException');
         self::expectExceptionMessage('"'.$key.'" key for repository '.self::$gitRepo.' should be an array of strings');
 
-        $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloader = $this->createMock('Composer\Util\HttpDownloader');
         new VcsRepository(['url' => self::$gitRepo, 'type' => 'vcs'] + $filters, new NullIO, new Config(), $httpDownloader);
     }
 
@@ -382,7 +382,7 @@ class VcsRepositoryTest extends TestCase
                 'home' => self::$composerHome,
             ],
         ]);
-        $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloader = $this->createMock('Composer\Util\HttpDownloader');
         $repo = new VcsRepository(['url' => self::$gitRepo, 'type' => 'vcs'] + $repoConfig, new NullIO, $config, $httpDownloader);
         $repo->setRootRequiredBranches($rootRequiredBranches);
         $packages = $repo->getPackages();

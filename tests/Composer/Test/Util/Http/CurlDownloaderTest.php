@@ -311,7 +311,7 @@ class CurlDownloaderTest extends TestCase
     public function testRequestWhichCarriedNoCredentialsIsNotRetriedWithoutThem(): void
     {
         $downloader = $this->createDownloader($this->createAuthenticatedIO(), ['github.com']);
-        $authHelper = $this->getMockBuilder(AuthHelper::class)->disableOriginalConstructor()->getMock();
+        $authHelper = $this->createMock(AuthHelper::class);
         // a GitHub token is only sent to the API
         $authHelper->method('addAuthenticationOptions')->willReturnCallback(static function (array $options, string $origin, string $url): array {
             if (str_starts_with($url, 'https://api.github.com/')) {
@@ -336,7 +336,7 @@ class CurlDownloaderTest extends TestCase
     public function testRequestRetriedWithoutTheTokenIsSentWithoutCredentials(): void
     {
         $downloader = $this->createDownloader($this->createAuthenticatedIO(), ['github.com']);
-        $authHelper = $this->getMockBuilder(AuthHelper::class)->disableOriginalConstructor()->getMock();
+        $authHelper = $this->createMock(AuthHelper::class);
         $authHelper->expects($this->never())->method('addAuthenticationOptions');
         $this->writeProperty($downloader, 'authHelper', $authHelper);
 
@@ -368,7 +368,7 @@ class CurlDownloaderTest extends TestCase
         $job['attributes']['authRetries'] = 1;
         $job['attributes']['authFailure'] = $this->createResponse(403, ['content-type: application/json'], self::FORBIDDEN_CLASSIC_TOKEN);
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->method('isInteractive')->willReturn(false);
         $io->method('hasAuthentication')->willReturn(true);
 
@@ -946,7 +946,7 @@ class CurlDownloaderTest extends TestCase
      */
     private function createDownloader(?IOInterface $io = null, array $gitHubDomains = []): CurlDownloader
     {
-        $config = $this->getMockBuilder('Composer\Config')->getMock();
+        $config = $this->createMock('Composer\Config');
         $config->expects($this->any())
             ->method('get')
             ->will($this->returnCallback(static function ($key) use ($gitHubDomains) {
@@ -960,12 +960,12 @@ class CurlDownloaderTest extends TestCase
                 return null;
             }));
 
-        return new CurlDownloader($io ?? $this->getMockBuilder('Composer\IO\IOInterface')->getMock(), $config);
+        return new CurlDownloader($io ?? $this->createMock('Composer\IO\IOInterface'), $config);
     }
 
     private function createAuthenticatedIO(): IOInterface
     {
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $io->method('isInteractive')->willReturn(true);
         $io->method('hasAuthentication')->willReturn(true);
 

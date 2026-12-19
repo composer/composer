@@ -30,15 +30,14 @@ class FactoryTest extends TestCase
      */
     public function testDefaultValuesAreAsExpected(): void
     {
-        $ioMock = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $ioMock = $this->createMock('Composer\IO\IOInterface');
 
         $ioMock->expects($this->once())
             ->method("writeError")
             ->with($this->equalTo('<warning>You are running Composer with SSL/TLS protection disabled.</warning>'));
 
         $config = $this
-            ->getMockBuilder('Composer\Config')
-            ->getMock();
+            ->createMock('Composer\Config');
 
         $config->method('get')
             ->with($this->equalTo('disable-tls'))

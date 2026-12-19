@@ -66,7 +66,7 @@ class PerforceTest extends TestCase
      */
     public function getMockIOInterface()
     {
-        return $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        return $this->createMock('Composer\IO\IOInterface');
     }
 
     protected function createNewPerforceWithWindowsFlag(bool $flag): void
@@ -771,7 +771,7 @@ class PerforceTest extends TestCase
      */
     public function testCheckServerClientError(): void
     {
-        $processExecutor = $this->getMockBuilder('Composer\Util\ProcessExecutor')->getMock();
+        $processExecutor = $this->createMock('Composer\Util\ProcessExecutor');
 
         $expectedCommand = ['p4', '-p', 'perforce.does.exist:port', 'info', '-s'];
         $processExecutor->expects($this->once())
@@ -837,7 +837,7 @@ class PerforceTest extends TestCase
 
     public function testCleanupClientSpecShouldDeleteClient(): void
     {
-        $fs = $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
+        $fs = $this->createMock('Composer\Util\Filesystem');
         $this->perforce->setFilesystem($fs);
 
         $testClient = $this->perforce->getClient();

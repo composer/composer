@@ -107,7 +107,7 @@ class PerforceDriverTest extends TestCase
      */
     protected function getMockIOInterface()
     {
-        return $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        return $this->createMock('Composer\IO\IOInterface');
     }
 
     /**
@@ -115,7 +115,7 @@ class PerforceDriverTest extends TestCase
      */
     protected function getMockHttpDownloader()
     {
-        return $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        return $this->createMock('Composer\Util\HttpDownloader');
     }
 
     /**
@@ -125,7 +125,7 @@ class PerforceDriverTest extends TestCase
     {
         $methods = ['p4login', 'checkStream', 'writeP4ClientSpec', 'connectClient', 'getComposerInformation', 'cleanupClientSpec'];
 
-        return $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
+        return $this->createMock('Composer\Util\Perforce');
     }
 
     public function testInitializeCapturesVariablesFromRepoConfig(): void

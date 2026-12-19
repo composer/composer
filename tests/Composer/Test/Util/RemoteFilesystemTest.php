@@ -418,9 +418,7 @@ class RemoteFilesystemTest extends TestCase
     public function testBitBucketPublicDownload(string $url, string $contents): void
     {
         $io = $this
-            ->getMockBuilder('Composer\IO\ConsoleIO')
-            ->disableOriginalConstructor()
-            ->getMock();
+            ->createMock('Composer\IO\ConsoleIO');
 
         $rfs = new RemoteFilesystem($io, $this->getConfigMock());
         $hostname = parse_url($url, PHP_URL_HOST);
@@ -462,7 +460,7 @@ class RemoteFilesystemTest extends TestCase
      */
     private function getConfigMock()
     {
-        $config = $this->getMockBuilder('Composer\Config')->getMock();
+        $config = $this->createMock('Composer\Config');
         $config
             ->method('get')
             ->willReturnCallback(static function ($key) {
@@ -510,7 +508,7 @@ class RemoteFilesystemTest extends TestCase
      */
     private function getIOInterfaceMock()
     {
-        return $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        return $this->createMock('Composer\IO\IOInterface');
     }
 
     /**

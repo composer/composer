@@ -83,9 +83,7 @@ class PluginInstallerTest extends TestCase
             $this->packages[] = $loader->load(__DIR__ . $filename);
         }
 
-        $dm = $this->getMockBuilder('Composer\Downloader\DownloadManager')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $dm = $this->createMock('Composer\Downloader\DownloadManager');
         $dm->expects($this->any())
             ->method('install')
             ->will($this->returnValue(\React\Promise\resolve(null)));
@@ -96,16 +94,14 @@ class PluginInstallerTest extends TestCase
             ->method('remove')
             ->will($this->returnValue(\React\Promise\resolve(null)));
 
-        $this->repository = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
+        $this->repository = $this->createMock('Composer\Repository\InstalledRepositoryInterface');
 
-        $rm = $this->getMockBuilder('Composer\Repository\RepositoryManager')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $rm = $this->createMock('Composer\Repository\RepositoryManager');
         $rm->expects($this->any())
             ->method('getLocalRepository')
             ->will($this->returnValue($this->repository));
 
-        $im = $this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock();
+        $im = $this->createMock('Composer\Installer\InstallationManager');
         $im->expects($this->any())
             ->method('getInstallPath')
             ->will($this->returnCallback(static function ($package): string {
@@ -119,7 +115,7 @@ class PluginInstallerTest extends TestCase
 
         $this->io = new BufferIO();
 
-        $dispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock();
+        $dispatcher = $this->createMock('Composer\EventDispatcher\EventDispatcher');
         $this->autoloadGenerator = new AutoloadGenerator($dispatcher);
 
         $this->composer = new Composer();
@@ -249,7 +245,7 @@ class PluginInstallerTest extends TestCase
         // installer for it which, like some real ones, only knows the install path once isInstalled was called
         $calls = 0;
         $initialized = false;
-        $im = $this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock();
+        $im = $this->createMock('Composer\Installer\InstallationManager');
         $im->expects($this->any())
             ->method('isPackageInstalled')
             ->will($this->returnCallback(static function ($repo, $package) use (&$calls, &$initialized): bool {
@@ -493,8 +489,7 @@ class PluginInstallerTest extends TestCase
 
     public function testIncapablePluginIsCorrectlyDetected(): void
     {
-        $plugin = $this->getMockBuilder('Composer\Plugin\PluginInterface')
-                       ->getMock();
+        $plugin = $this->createMock('Composer\Plugin\PluginInterface');
         self::assertNull($this->pm->getPluginCapability($plugin, 'Fake\Ability'));
     }
 
@@ -503,8 +498,7 @@ class PluginInstallerTest extends TestCase
         $capabilityApi = 'Composer\Plugin\Capability\Capability';
         $capabilityImplementation = 'Composer\Test\Plugin\Mock\Capability';
 
-        $plugin = $this->getMockBuilder('Composer\Test\Plugin\Mock\CapablePluginInterface')
-                       ->getMock();
+        $plugin = $this->createMock('Composer\Test\Plugin\Mock\CapablePluginInterface');
 
         $plugin->expects($this->once())
                ->method('getCapabilities')
@@ -546,8 +540,7 @@ class PluginInstallerTest extends TestCase
 
         $capabilityApi = 'Composer\Plugin\Capability\Capability';
 
-        $plugin = $this->getMockBuilder('Composer\Test\Plugin\Mock\CapablePluginInterface')
-                       ->getMock();
+        $plugin = $this->createMock('Composer\Test\Plugin\Mock\CapablePluginInterface');
 
         $plugin->expects($this->once())
                ->method('getCapabilities')
@@ -562,8 +555,7 @@ class PluginInstallerTest extends TestCase
     {
         $capabilityApi = 'Composer\Plugin\Capability\MadeUpCapability';
 
-        $plugin = $this->getMockBuilder('Composer\Test\Plugin\Mock\CapablePluginInterface')
-                       ->getMock();
+        $plugin = $this->createMock('Composer\Test\Plugin\Mock\CapablePluginInterface');
 
         $plugin->expects($this->once())
                ->method('getCapabilities')
@@ -597,8 +589,7 @@ class PluginInstallerTest extends TestCase
         $capabilityApi = 'Composer\Plugin\Capability\CommandProvider';
         $capabilityImplementation = 'Composer\Test\Plugin\Mock\WrongCapability';
 
-        $plugin = $this->getMockBuilder('Composer\Test\Plugin\Mock\CapablePluginInterface')
-                       ->getMock();
+        $plugin = $this->createMock('Composer\Test\Plugin\Mock\CapablePluginInterface');
         $plugin->expects($this->once())
                ->method('getCapabilities')
                ->willReturn([$capabilityApi => $capabilityImplementation]);

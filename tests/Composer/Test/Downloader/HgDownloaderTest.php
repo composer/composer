@@ -38,17 +38,17 @@ class HgDownloaderTest extends TestCase
 
     protected function getDownloaderMock(?\Composer\IO\IOInterface $io = null, ?\Composer\Config $config = null, ?\Composer\Test\Mock\ProcessExecutorMock $executor = null, ?Filesystem $filesystem = null): HgDownloader
     {
-        $io = $io ?: $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
-        $config = $config ?: $this->getMockBuilder('Composer\Config')->getMock();
+        $io = $io ?: $this->createMock('Composer\IO\IOInterface');
+        $config = $config ?: $this->createMock('Composer\Config');
         $executor = $executor ?: $this->getProcessExecutorMock();
-        $filesystem = $filesystem ?: $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
+        $filesystem = $filesystem ?: $this->createMock('Composer\Util\Filesystem');
 
         return new HgDownloader($io, $config, $executor, $filesystem);
     }
 
     public function testDownloadForPackageWithoutSourceReference(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->once())
             ->method('getSourceReference')
             ->will($this->returnValue(null));
@@ -61,7 +61,7 @@ class HgDownloaderTest extends TestCase
 
     public function testDownload(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -81,7 +81,7 @@ class HgDownloaderTest extends TestCase
 
     public function testDownloadToRelativePath(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -110,8 +110,8 @@ class HgDownloaderTest extends TestCase
 
     public function testUpdateforPackageWithoutSourceReference(): void
     {
-        $initialPackageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
-        $sourcePackageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $initialPackageMock = $this->createMock('Composer\Package\PackageInterface');
+        $sourcePackageMock = $this->createMock('Composer\Package\PackageInterface');
         $sourcePackageMock->expects($this->once())
             ->method('getSourceReference')
             ->will($this->returnValue(null));
@@ -128,7 +128,7 @@ class HgDownloaderTest extends TestCase
     {
         $fs = new Filesystem;
         $fs->ensureDirectoryExists($this->workingDir.'/.hg');
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -190,14 +190,14 @@ class HgDownloaderTest extends TestCase
     {
         $fs = new Filesystem;
         $fs->ensureDirectoryExists($this->workingDir.'/.hg');
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
             ['hg', 'st'],
         ], true);
 
-        $filesystem = $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
+        $filesystem = $this->createMock('Composer\Util\Filesystem');
         $filesystem->expects($this->once())
             ->method('removeDirectoryAsync')
             ->with($this->equalTo($this->workingDir))

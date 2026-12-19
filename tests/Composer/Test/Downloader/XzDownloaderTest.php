@@ -57,7 +57,7 @@ class XzDownloaderTest extends TestCase
         $package = self::getPackage();
         $package->setDistUrl($distUrl = 'file://'.__FILE__);
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $config = $this->getConfig(['vendor-dir' => $this->testDir]);
         $downloader = new XzDownloader($io, $config, $httpDownloader = new HttpDownloader($io, $config), null, null, null);
 

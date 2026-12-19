@@ -29,7 +29,7 @@ class ValidatingArrayLoaderTest extends TestCase
      */
     public function testLoadSuccess(array $config): void
     {
-        $internalLoader = $this->getMockBuilder('Composer\Package\Loader\LoaderInterface')->getMock();
+        $internalLoader = $this->createMock('Composer\Package\Loader\LoaderInterface');
         $internalLoader
             ->expects($this->once())
             ->method('load')
@@ -275,7 +275,7 @@ class ValidatingArrayLoaderTest extends TestCase
      */
     public function testLoadFailureThrowsException(array $config, array $expectedErrors): void
     {
-        $internalLoader = $this->getMockBuilder('Composer\Package\Loader\LoaderInterface')->getMock();
+        $internalLoader = $this->createMock('Composer\Package\Loader\LoaderInterface');
         $loader = new ValidatingArrayLoader($internalLoader, true, null, ValidatingArrayLoader::CHECK_ALL);
         try {
             $loader->load($config);
@@ -296,7 +296,7 @@ class ValidatingArrayLoaderTest extends TestCase
      */
     public function testLoadWarnings(array $config, array $expectedWarnings): void
     {
-        $internalLoader = $this->getMockBuilder('Composer\Package\Loader\LoaderInterface')->getMock();
+        $internalLoader = $this->createMock('Composer\Package\Loader\LoaderInterface');
         $loader = new ValidatingArrayLoader($internalLoader, true, null, ValidatingArrayLoader::CHECK_ALL);
 
         $loader->load($config);
@@ -320,7 +320,7 @@ class ValidatingArrayLoaderTest extends TestCase
 
             return;
         }
-        $internalLoader = $this->getMockBuilder('Composer\Package\Loader\LoaderInterface')->getMock();
+        $internalLoader = $this->createMock('Composer\Package\Loader\LoaderInterface');
         $internalLoader
             ->expects($this->once())
             ->method('load')
@@ -992,7 +992,7 @@ class ValidatingArrayLoaderTest extends TestCase
 
     public function testValidatePackageSkipsPlatformRepositoryPackages(): void
     {
-        $runtime = $this->getMockBuilder(Runtime::class)->getMock();
+        $runtime = $this->createMock(Runtime::class);
         $runtime->method('getExtensions')->willReturn(['Acme Corp - Some Extension']);
         $runtime->method('getExtensionVersion')->willReturn('1.0.0');
         $runtime->method('getConstant')->willReturnMap([

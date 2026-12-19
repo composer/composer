@@ -98,8 +98,8 @@ class RuleTest extends TestCase
             $p2 = self::getPackage('baz', '1.1'),
         ]);
 
-        $repositorySetMock = $this->getMockBuilder('Composer\Repository\RepositorySet')->disableOriginalConstructor()->getMock();
-        $requestMock = $this->getMockBuilder('Composer\DependencyResolver\Request')->disableOriginalConstructor()->getMock();
+        $repositorySetMock = $this->createMock('Composer\Repository\RepositorySet');
+        $requestMock = $this->createMock('Composer\DependencyResolver\Request');
 
         $emptyConstraint = new MatchAllConstraint();
         $emptyConstraint->setPrettyString('*');
@@ -121,8 +121,8 @@ class RuleTest extends TestCase
     {
         $package = self::getPackage('vendor/malware', '1.0');
         $pool = new Pool([$package]);
-        $repositorySetMock = $this->getMockBuilder('Composer\Repository\RepositorySet')->disableOriginalConstructor()->getMock();
-        $requestMock = $this->getMockBuilder('Composer\DependencyResolver\Request')->disableOriginalConstructor()->getMock();
+        $repositorySetMock = $this->createMock('Composer\Repository\RepositorySet');
+        $requestMock = $this->createMock('Composer\DependencyResolver\Request');
 
         $rule = new GenericRule([], Rule::RULE_LOCKED_FILTER_LIST_REMOVED, ['package' => $package]);
 

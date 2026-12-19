@@ -32,9 +32,9 @@ class MetapackageInstallerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->repository = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
+        $this->repository = $this->createMock('Composer\Repository\InstalledRepositoryInterface');
 
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $this->io = $this->createMock('Composer\IO\IOInterface');
 
         $this->installer = new MetapackageInstaller($this->io);
     }

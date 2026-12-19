@@ -101,7 +101,7 @@ class AutoloadGeneratorTest extends TestCase
         $this->vendorDir = $this->workingDir.DIRECTORY_SEPARATOR.'composer-test-autoload';
         $this->ensureDirectoryExistsAndClear($this->vendorDir);
 
-        $this->config = $this->getMockBuilder('Composer\Config')->getMock();
+        $this->config = $this->createMock('Composer\Config');
 
         $this->configValueMap = [
             'vendor-dir' => function (): string {
@@ -134,9 +134,7 @@ class AutoloadGeneratorTest extends TestCase
         $this->origDir = Platform::getCwd();
         chdir($this->workingDir);
 
-        $this->im = $this->getMockBuilder('Composer\Installer\InstallationManager')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $this->im = $this->createMock('Composer\Installer\InstallationManager');
         $this->im->expects($this->any())
             ->method('getInstallPath')
             ->will($this->returnCallback(function ($package): ?string {
@@ -148,14 +146,12 @@ class AutoloadGeneratorTest extends TestCase
 
                 return $this->vendorDir.'/'.$package->getName() . ($targetDir ? '/'.$targetDir : '');
             }));
-        $this->repository = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
+        $this->repository = $this->createMock('Composer\Repository\InstalledRepositoryInterface');
         $this->repository->expects($this->any())
             ->method('getDevPackageNames')
             ->willReturn([]);
 
-        $this->eventDispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $this->eventDispatcher = $this->createMock('Composer\EventDispatcher\EventDispatcher');
 
         $this->generator = new AutoloadGenerator($this->eventDispatcher, $this->io);
     }
@@ -1542,9 +1538,7 @@ EOF;
             ->method('getCanonicalPackages')
             ->will($this->returnValue([$vendorPackage]));
 
-        $im = $this->getMockBuilder('Composer\Installer\InstallationManager')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $im = $this->createMock('Composer\Installer\InstallationManager');
         $im->expects($this->any())
             ->method('getInstallPath')
             ->will($this->returnCallback(static function ($package) use ($vendorDir): string {

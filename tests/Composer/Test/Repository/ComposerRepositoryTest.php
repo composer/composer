@@ -48,8 +48,8 @@ class ComposerRepositoryTest extends TestCase
                 $repoConfig,
                 new NullIO,
                 FactoryMock::createConfig(),
-                $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(),
-                $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock(),
+                $this->createMock('Composer\Util\HttpDownloader'),
+                $this->createMock('Composer\EventDispatcher\EventDispatcher'),
             ])
             ->getMock();
 
@@ -120,13 +120,13 @@ class ComposerRepositoryTest extends TestCase
                 ['url' => 'https://dummy.test.link'],
                 new NullIO,
                 FactoryMock::createConfig(),
-                $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(),
-                $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock(),
+                $this->createMock('Composer\Util\HttpDownloader'),
+                $this->createMock('Composer\EventDispatcher\EventDispatcher'),
             ])
             ->onlyMethods(['fetchFile'])
             ->getMock();
 
-        $cache = $this->getMockBuilder('Composer\Cache')->disableOriginalConstructor()->getMock();
+        $cache = $this->createMock('Composer\Cache');
         $cache->expects($this->any())
             ->method('sha256')
             ->will($this->returnValue(false));
@@ -204,9 +204,7 @@ class ComposerRepositoryTest extends TestCase
             ],
             true
         );
-        $eventDispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $eventDispatcher = $this->createMock('Composer\EventDispatcher\EventDispatcher');
 
         $config = FactoryMock::createConfig();
         $config->merge(['config' => ['cache-read-only' => true]]);
@@ -236,9 +234,7 @@ class ComposerRepositoryTest extends TestCase
             ],
             true
         );
-        $eventDispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $eventDispatcher = $this->createMock('Composer\EventDispatcher\EventDispatcher');
 
         $config = FactoryMock::createConfig();
         $config->merge(['config' => ['cache-read-only' => true]]);
@@ -279,9 +275,7 @@ class ComposerRepositoryTest extends TestCase
             true
         );
 
-        $eventDispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $eventDispatcher = $this->createMock('Composer\EventDispatcher\EventDispatcher');
 
         $config = FactoryMock::createConfig();
         $config->merge(['config' => ['cache-read-only' => true]]);
@@ -307,8 +301,8 @@ class ComposerRepositoryTest extends TestCase
             ['url' => $repositoryUrl],
             new NullIO(),
             FactoryMock::createConfig(),
-            $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(),
-            $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock()
+            $this->createMock('Composer\Util\HttpDownloader'),
+            $this->createMock('Composer\EventDispatcher\EventDispatcher')
         );
 
         $object = new \ReflectionObject($repository);
@@ -1340,7 +1334,7 @@ class ComposerRepositoryTest extends TestCase
             ['url' => $repositoryUrl, 'options' => $options],
             new NullIO(),
             FactoryMock::createConfig(),
-            $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock()
+            $this->createMock('Composer\Util\HttpDownloader')
         );
 
         $package = new Package('foo/bar', '1.0.0.0', '1.0.0');
@@ -1380,7 +1374,7 @@ class ComposerRepositoryTest extends TestCase
             ['url' => 'https://example.org/packages.json', 'options' => $options],
             new NullIO(),
             FactoryMock::createConfig(),
-            $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock()
+            $this->createMock('Composer\Util\HttpDownloader')
         );
 
         // the canonical dist URL is on another host; only a mirror (which may come from untrusted
@@ -1467,7 +1461,7 @@ class ComposerRepositoryTest extends TestCase
 
     public function testRequirePublishedTimeOption(): void
     {
-        $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloader = $this->createMock('Composer\Util\HttpDownloader');
         $config = FactoryMock::createConfig();
 
         $repository = new ComposerRepository(['url' => 'https://example.org'], new NullIO, $config, $httpDownloader);

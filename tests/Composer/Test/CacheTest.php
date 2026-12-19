@@ -39,10 +39,10 @@ class CacheTest extends TestCase
             $this->files[] = new \SplFileInfo("{$this->root}/cached.file{$i}.zip");
         }
 
-        $this->finder = $this->getMockBuilder('Symfony\Component\Finder\Finder')->disableOriginalConstructor()->getMock();
-        $this->filesystem = $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
+        $this->finder = $this->createMock('Symfony\Component\Finder\Finder');
+        $this->filesystem = $this->createMock('Composer\Util\Filesystem');
 
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $this->cache = $this->getMockBuilder('Composer\Cache')
             ->onlyMethods(['getFinder'])
             ->setConstructorArgs([$io, $this->root])
@@ -84,7 +84,7 @@ class CacheTest extends TestCase
 
     public function testRemoveFilesWhenCacheIsTooLarge(): void
     {
-        $emptyFinder = $this->getMockBuilder('Symfony\Component\Finder\Finder')->disableOriginalConstructor()->getMock();
+        $emptyFinder = $this->createMock('Symfony\Component\Finder\Finder');
         $emptyFinder
             ->expects($this->once())
             ->method('getIterator')
@@ -113,7 +113,7 @@ class CacheTest extends TestCase
 
     public function testClearCache(): void
     {
-        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->createMock('Composer\IO\IOInterface');
         $cache = new Cache($io, $this->root, 'a-z0-9.', $this->filesystem);
         self::assertTrue($cache->clear());
     }

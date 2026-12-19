@@ -35,7 +35,7 @@ class GitBitbucketDriverTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $this->io = $this->createMock('Composer\IO\IOInterface');
 
         $this->home = self::getUniqueTmpDirectory();
 

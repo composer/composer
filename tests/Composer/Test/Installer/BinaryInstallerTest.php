@@ -57,7 +57,7 @@ class BinaryInstallerTest extends TestCase
         $this->binDir = $this->rootDir.DIRECTORY_SEPARATOR.'bin';
         $this->ensureDirectoryExistsAndClear($this->binDir);
 
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $this->io = $this->createMock('Composer\IO\IOInterface');
     }
 
     protected function tearDown(): void

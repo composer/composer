@@ -81,7 +81,7 @@ class InstallerTest extends TestCase
         $downloadManager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$io])
             ->getMock();
-        $config = $this->getMockBuilder('Composer\Config')->getMock();
+        $config = $this->createMock('Composer\Config');
         $config->expects($this->any())
             ->method('get')
             ->will($this->returnCallback(static function ($key) {
@@ -101,8 +101,8 @@ class InstallerTest extends TestCase
                 throw new \UnexpectedValueException('Unknown key '.$key);
             }));
 
-        $eventDispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock();
-        $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $eventDispatcher = $this->createMock('Composer\EventDispatcher\EventDispatcher');
+        $httpDownloader = $this->createMock('Composer\Util\HttpDownloader');
         $repositoryManager = new RepositoryManager($io, $config, $httpDownloader, $eventDispatcher);
         $repositoryManager->setLocalRepository(new InstalledArrayRepository());
 
@@ -114,7 +114,7 @@ class InstallerTest extends TestCase
         // emulate a writable lock file
         /** @var ?string $lockData */
         $lockData = null;
-        $lockJsonMock = $this->getMockBuilder('Composer\Json\JsonFile')->disableOriginalConstructor()->getMock();
+        $lockJsonMock = $this->createMock('Composer\Json\JsonFile');
         $lockJsonMock->expects($this->any())
             ->method('read')
             ->will($this->returnCallback(static function () use (&$lockData) {
@@ -134,7 +134,7 @@ class InstallerTest extends TestCase
         $tempLockData = null;
         $locker = new Locker($io, $lockJsonMock, $installationManager, '{}');
 
-        $autoloadGenerator = $this->getMockBuilder('Composer\Autoload\AutoloadGenerator')->disableOriginalConstructor()->getMock();
+        $autoloadGenerator = $this->createMock('Composer\Autoload\AutoloadGenerator');
 
         $installer = new Installer($io, $config, clone $rootPackage, $downloadManager, $repositoryManager, $locker, $installationManager, $eventDispatcher, $autoloadGenerator);
         $installer->setAuditConfig(new AuditConfig(false));
@@ -300,7 +300,7 @@ class InstallerTest extends TestCase
         $composer = FactoryMock::create($io, $composerConfig);
         $this->tempComposerHome = $composer->getConfig()->get('home');
 
-        $jsonMock = $this->getMockBuilder('Composer\Json\JsonFile')->disableOriginalConstructor()->getMock();
+        $jsonMock = $this->createMock('Composer\Json\JsonFile');
         $jsonMock->expects($this->any())
             ->method('read')
             ->will($this->returnValue($installed));
@@ -313,7 +313,7 @@ class InstallerTest extends TestCase
 
         // emulate a writable lock file
         $lockData = $lock ? json_encode($lock, JSON_PRETTY_PRINT) : null;
-        $lockJsonMock = $this->getMockBuilder('Composer\Json\JsonFile')->disableOriginalConstructor()->getMock();
+        $lockJsonMock = $this->createMock('Composer\Json\JsonFile');
         $lockJsonMock->expects($this->any())
             ->method('read')
             ->will($this->returnCallback(static function () use (&$lockData) {
@@ -348,7 +348,7 @@ class InstallerTest extends TestCase
         $locker = new Locker($io, $lockJsonMock, $composer->getInstallationManager(), $contents);
         $composer->setLocker($locker);
 
-        $eventDispatcher = $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock();
+        $eventDispatcher = $this->createMock('Composer\EventDispatcher\EventDispatcher');
         $autoloadGenerator = $this->getMockBuilder('Composer\Autoload\AutoloadGenerator')
             ->setConstructorArgs([$eventDispatcher])
             ->getMock();

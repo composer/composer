@@ -88,13 +88,11 @@ class LibraryInstallerTest extends TestCase
             ],
         ]);
 
-        $this->dm = $this->getMockBuilder('Composer\Downloader\DownloadManager')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $this->dm = $this->createMock('Composer\Downloader\DownloadManager');
         $this->composer->setDownloadManager($this->dm);
 
-        $this->repository = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $this->repository = $this->createMock('Composer\Repository\InstalledRepositoryInterface');
+        $this->io = $this->createMock('Composer\IO\IOInterface');
     }
 
     protected function tearDown(): void
@@ -170,8 +168,7 @@ class LibraryInstallerTest extends TestCase
      */
     public function testUpdate(): void
     {
-        $filesystem = $this->getMockBuilder('Composer\Util\Filesystem')
-          ->getMock();
+        $filesystem = $this->createMock('Composer\Util\Filesystem');
         $filesystem
           ->expects($this->once())
           ->method('rename')
@@ -266,9 +263,7 @@ class LibraryInstallerTest extends TestCase
      */
     public function testEnsureBinariesInstalled(): void
     {
-        $binaryInstallerMock = $this->getMockBuilder('Composer\Installer\BinaryInstaller')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $binaryInstallerMock = $this->createMock('Composer\Installer\BinaryInstaller');
 
         $library = new LibraryInstaller($this->io, $this->composer, 'library', null, $binaryInstallerMock);
         $package = self::getPackage('foo/bar', '1.0.0');

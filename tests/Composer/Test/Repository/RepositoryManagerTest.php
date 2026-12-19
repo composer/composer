@@ -39,14 +39,14 @@ class RepositoryManagerTest extends TestCase
     public function testPrepend(): void
     {
         $rm = new RepositoryManager(
-            $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+            $this->createMock('Composer\IO\IOInterface'),
             new Config,
-            $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(),
-            $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock()
+            $this->createMock('Composer\Util\HttpDownloader'),
+            $this->createMock('Composer\EventDispatcher\EventDispatcher')
         );
 
-        $repository1 = $this->getMockBuilder('Composer\Repository\RepositoryInterface')->getMock();
-        $repository2 = $this->getMockBuilder('Composer\Repository\RepositoryInterface')->getMock();
+        $repository1 = $this->createMock('Composer\Repository\RepositoryInterface');
+        $repository2 = $this->createMock('Composer\Repository\RepositoryInterface');
         $rm->addRepository($repository1);
         $rm->prependRepository($repository2);
 
@@ -62,10 +62,10 @@ class RepositoryManagerTest extends TestCase
     public function testRepoCreation(string $type, array $options): void
     {
         $rm = new RepositoryManager(
-            $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+            $this->createMock('Composer\IO\IOInterface'),
             $config = new Config,
-            $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(),
-            $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock()
+            $this->createMock('Composer\Util\HttpDownloader'),
+            $this->createMock('Composer\EventDispatcher\EventDispatcher')
         );
 
         $tmpdir = $this->tmpdir;
@@ -113,10 +113,10 @@ class RepositoryManagerTest extends TestCase
         self::expectException('InvalidArgumentException');
 
         $rm = new RepositoryManager(
-            $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+            $this->createMock('Composer\IO\IOInterface'),
             $config = new Config,
-            $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(),
-            $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock()
+            $this->createMock('Composer\Util\HttpDownloader'),
+            $this->createMock('Composer\EventDispatcher\EventDispatcher')
         );
 
         $tmpdir = $this->tmpdir;
@@ -136,10 +136,10 @@ class RepositoryManagerTest extends TestCase
     public function testFilterRepoWrapping(): void
     {
         $rm = new RepositoryManager(
-            $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+            $this->createMock('Composer\IO\IOInterface'),
             $config = $this->getMockBuilder('Composer\Config')->onlyMethods(['get'])->getMock(),
-            $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock(),
-            $this->getMockBuilder('Composer\EventDispatcher\EventDispatcher')->disableOriginalConstructor()->getMock()
+            $this->createMock('Composer\Util\HttpDownloader'),
+            $this->createMock('Composer\EventDispatcher\EventDispatcher')
         );
 
         $rm->setRepositoryClass('path', 'Composer\Repository\PathRepository');

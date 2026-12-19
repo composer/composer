@@ -125,7 +125,7 @@ class ArchiveManagerTest extends ArchiverTestCase
 
     public function testArchiveWithoutOverwriteSkipsDownloadForExistingCustomFileName(): void
     {
-        $dm = $this->getMockBuilder(DownloadManager::class)->disableOriginalConstructor()->getMock();
+        $dm = $this->createMock(DownloadManager::class);
         $dm->expects($this->never())->method('download');
         $dm->expects($this->never())->method('install');
         $manager = (new Factory())->createArchiveManager(Factory::createConfig(), $dm, new Loop(Factory::createHttpDownloader(new NullIO, FactoryMock::createConfig())));
@@ -144,7 +144,7 @@ class ArchiveManagerTest extends ArchiverTestCase
     public function testArchiveFailureCleansUpDownloadedSourcesAndTempArchive(): void
     {
         $tempTargets = [];
-        $archiver = $this->getMockBuilder(ArchiverInterface::class)->getMock();
+        $archiver = $this->createMock(ArchiverInterface::class);
         $archiver->method('supports')->willReturn(true);
         $archiver->method('archive')->willReturnCallback(static function (string $sources, string $target) use (&$tempTargets): string {
             $tempTargets[] = $target;
@@ -200,7 +200,7 @@ class ArchiveManagerTest extends ArchiverTestCase
      */
     protected function createManagerWithFakeDownloads(array &$sourcePaths, ?ArchiverInterface $archiver = null): ArchiveManager
     {
-        $dm = $this->getMockBuilder(DownloadManager::class)->disableOriginalConstructor()->getMock();
+        $dm = $this->createMock(DownloadManager::class);
         $dm->method('download')->willReturnCallback(static function ($package, string $path) use (&$sourcePaths) {
             $sourcePaths[] = $path;
             file_put_contents($path.'/file.txt', 'content');

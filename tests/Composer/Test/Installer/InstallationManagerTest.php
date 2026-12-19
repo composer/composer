@@ -38,9 +38,9 @@ class InstallationManagerTest extends TestCase
 
     public function setUp(): void
     {
-        $this->loop = $this->getMockBuilder('Composer\Util\Loop')->disableOriginalConstructor()->getMock();
-        $this->repository = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $this->loop = $this->createMock('Composer\Util\Loop');
+        $this->repository = $this->createMock('Composer\Repository\InstalledRepositoryInterface');
+        $this->io = $this->createMock('Composer\IO\IOInterface');
     }
 
     public function testAddGetInstaller(): void
@@ -266,9 +266,7 @@ class InstallationManagerTest extends TestCase
 
     public function testInstallBinary(): void
     {
-        $installer = $this->getMockBuilder('Composer\Installer\LibraryInstaller')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $installer = $this->createMock('Composer\Installer\LibraryInstaller');
         $manager = new InstallationManager($this->loop, $this->io);
         $manager->addInstaller($installer);
 
@@ -298,8 +296,7 @@ class InstallationManagerTest extends TestCase
      */
     private function createInstallerMock()
     {
-        return $this->getMockBuilder('Composer\Installer\InstallerInterface')
-            ->getMock();
+        return $this->createMock('Composer\Installer\InstallerInterface');
     }
 
     /**
@@ -307,8 +304,7 @@ class InstallationManagerTest extends TestCase
      */
     private function createPackageMock()
     {
-        $mock = $this->getMockBuilder('Composer\Package\PackageInterface')
-            ->getMock();
+        $mock = $this->createMock('Composer\Package\PackageInterface');
 
         return $mock;
     }

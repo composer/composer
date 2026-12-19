@@ -26,8 +26,8 @@ class DownloadManagerTest extends TestCase
 
     public function setUp(): void
     {
-        $this->filesystem = $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $this->filesystem = $this->createMock('Composer\Util\Filesystem');
+        $this->io = $this->createMock('Composer\IO\IOInterface');
     }
 
     public function testSetGetDownloader(): void
@@ -707,7 +707,7 @@ class DownloadManagerTest extends TestCase
     {
         $initial = null;
         if ($prevPkgSource) {
-            $initial = $this->getMockBuilder(PackageInterface::class)->getMock();
+            $initial = $this->createMock(PackageInterface::class);
             $initial->expects($this->atLeastOnce())
                 ->method('getInstallationSource')
                 ->willReturn($prevPkgSource);
@@ -716,7 +716,7 @@ class DownloadManagerTest extends TestCase
                 ->willReturn($prevPkgIsDev);
         }
 
-        $target = $this->getMockBuilder(PackageInterface::class)->getMock();
+        $target = $this->createMock(PackageInterface::class);
         $target->expects($this->atLeastOnce())
             ->method('getSourceType')
             ->willReturn(in_array('source', $targetAvailable, true) ? 'git' : null);
@@ -1307,8 +1307,7 @@ class DownloadManagerTest extends TestCase
      */
     private function createDownloaderMock()
     {
-        return $this->getMockBuilder('Composer\Downloader\DownloaderInterface')
-            ->getMock();
+        return $this->createMock('Composer\Downloader\DownloaderInterface');
     }
 
     /**
@@ -1316,7 +1315,6 @@ class DownloadManagerTest extends TestCase
      */
     private function createPackageMock()
     {
-        return $this->getMockBuilder('Composer\Package\PackageInterface')
-            ->getMock();
+        return $this->createMock('Composer\Package\PackageInterface');
     }
 }

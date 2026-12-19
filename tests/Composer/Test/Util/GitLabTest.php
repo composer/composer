@@ -107,7 +107,7 @@ class GitLabTest extends TestCase
      */
     private function getConfigMock()
     {
-        return $this->getMockBuilder('Composer\Config')->getMock();
+        return $this->createMock('Composer\Config');
     }
 
     /**
@@ -116,9 +116,7 @@ class GitLabTest extends TestCase
     private function getAuthJsonMock()
     {
         $authjson = $this
-            ->getMockBuilder('Composer\Config\JsonConfigSource')
-            ->disableOriginalConstructor()
-            ->getMock()
+            ->createMock('Composer\Config\JsonConfigSource')
         ;
         $authjson
             ->expects($this->atLeastOnce())

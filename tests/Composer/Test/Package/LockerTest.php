@@ -296,9 +296,7 @@ class LockerTest extends TestCase
      */
     private function createJsonFileMock()
     {
-        return $this->getMockBuilder('Composer\Json\JsonFile')
-            ->disableOriginalConstructor()
-            ->getMock();
+        return $this->createMock('Composer\Json\JsonFile');
     }
 
     /**
@@ -306,9 +304,7 @@ class LockerTest extends TestCase
      */
     private function createInstallationManagerMock()
     {
-        $mock = $this->getMockBuilder('Composer\Installer\InstallationManager')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $mock = $this->createMock('Composer\Installer\InstallationManager');
 
         return $mock;
     }
@@ -318,7 +314,7 @@ class LockerTest extends TestCase
      */
     private function createPackageMock()
     {
-        return $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        return $this->createMock('Composer\Package\PackageInterface');
     }
 
     /**
@@ -470,7 +466,7 @@ class LockerTest extends TestCase
     {
         $io = new NullIO;
         $config = FactoryMock::createConfig();
-        $httpDownloader = $this->getMockBuilder(HttpDownloader::class)->disableOriginalConstructor()->getMock();
+        $httpDownloader = $this->createMock(HttpDownloader::class);
 
         $rm = new RepositoryManager($io, $config, $httpDownloader);
         $rm->addRepository(new ComposerRepository(['url' => 'https://example.org', 'options' => ['http' => ['header' => ['API-TOKEN: base']]]], $io, $config, $httpDownloader));

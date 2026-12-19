@@ -76,9 +76,9 @@ class GitDownloaderTest extends TestCase
 
     protected function getDownloaderMock(?\Composer\IO\IOInterface $io = null, ?Config $config = null, ?\Composer\Test\Mock\ProcessExecutorMock $executor = null, ?Filesystem $filesystem = null): GitDownloader
     {
-        $io = $io ?: $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $io ?: $this->createMock('Composer\IO\IOInterface');
         $executor = $executor ?: $this->getProcessExecutorMock();
-        $filesystem = $filesystem ?: $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
+        $filesystem = $filesystem ?: $this->createMock('Composer\Util\Filesystem');
         $config = $this->setupConfig($config);
 
         return new GitDownloader($io, $config, $executor, $filesystem);
@@ -86,7 +86,7 @@ class GitDownloaderTest extends TestCase
 
     public function testDownloadForPackageWithoutSourceReference(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->once())
             ->method('getSourceReference')
             ->will($this->returnValue(null));
@@ -102,7 +102,7 @@ class GitDownloaderTest extends TestCase
 
     public function testDownload(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('1234567890123456789012345678901234567890'));
@@ -138,7 +138,7 @@ class GitDownloaderTest extends TestCase
 
     public function testDownloadWithCache(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('1234567890123456789012345678901234567890'));
@@ -274,7 +274,7 @@ class GitDownloaderTest extends TestCase
 
     public function testDownloadUsesVariousProtocolsAndSetsPushUrlForGithub(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -331,7 +331,7 @@ class GitDownloaderTest extends TestCase
      */
     public function testDownloadAndSetPushUrlUseCustomVariousProtocolsForGithub(array $protocols, string $url, string $pushUrl): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -372,7 +372,7 @@ class GitDownloaderTest extends TestCase
 
     public function testDownloadThrowsRuntimeExceptionIfGitCommandFails(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -406,8 +406,8 @@ class GitDownloaderTest extends TestCase
 
     public function testUpdateforPackageWithoutSourceReference(): void
     {
-        $initialPackageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
-        $sourcePackageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $initialPackageMock = $this->createMock('Composer\Package\PackageInterface');
+        $sourcePackageMock = $this->createMock('Composer\Package\PackageInterface');
         $sourcePackageMock->expects($this->once())
             ->method('getSourceReference')
             ->will($this->returnValue(null));
@@ -423,7 +423,7 @@ class GitDownloaderTest extends TestCase
 
     public function testUpdate(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -468,7 +468,7 @@ class GitDownloaderTest extends TestCase
 
     public function testUpdateWithNewRepoUrl(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -522,7 +522,7 @@ composer https://github.com/old/url (push)
      */
     public function testUpdateThrowsRuntimeExceptionIfGitCommandFails(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -567,7 +567,7 @@ composer https://github.com/old/url (push)
 
     public function testUpdateDoesntThrowsRuntimeExceptionIfGitCommandFailsAtFirstButIsAbleToRecover(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $packageMock->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -622,7 +622,7 @@ composer https://github.com/old/url (push)
 
     public function testDowngradeShowsAppropriateMessage(): void
     {
-        $oldPackage = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $oldPackage = $this->createMock('Composer\Package\PackageInterface');
         $oldPackage->expects($this->any())
             ->method('getVersion')
             ->will($this->returnValue('1.2.0.0'));
@@ -636,7 +636,7 @@ composer https://github.com/old/url (push)
             ->method('getSourceUrls')
             ->will($this->returnValue(['/foo/bar', 'https://github.com/composer/composer']));
 
-        $newPackage = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $newPackage = $this->createMock('Composer\Package\PackageInterface');
         $newPackage->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -670,7 +670,7 @@ composer https://github.com/old/url (push)
 
     public function testNotUsingDowngradingWithReferences(): void
     {
-        $oldPackage = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $oldPackage = $this->createMock('Composer\Package\PackageInterface');
         $oldPackage->expects($this->any())
             ->method('getVersion')
             ->will($this->returnValue('dev-ref'));
@@ -681,7 +681,7 @@ composer https://github.com/old/url (push)
             ->method('getSourceUrls')
             ->will($this->returnValue(['/foo/bar', 'https://github.com/composer/composer']));
 
-        $newPackage = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $newPackage = $this->createMock('Composer\Package\PackageInterface');
         $newPackage->expects($this->any())
             ->method('getSourceReference')
             ->will($this->returnValue('ref'));
@@ -712,7 +712,7 @@ composer https://github.com/old/url (push)
 
     public function testRemove(): void
     {
-        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock = $this->createMock('Composer\Package\PackageInterface');
         $process = $this->getProcessExecutorMock();
         $process->expects([
             ['git', 'show-ref', '--head', '-d'],
@@ -721,7 +721,7 @@ composer https://github.com/old/url (push)
 
         $this->fs->ensureDirectoryExists($this->workingDir.'/.git');
 
-        $filesystem = $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
+        $filesystem = $this->createMock('Composer\Util\Filesystem');
         $filesystem->expects($this->once())
             ->method('removeDirectoryAsync')
             ->with($this->equalTo($this->workingDir))

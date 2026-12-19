@@ -31,7 +31,7 @@ class FileDownloaderTest extends TestCase
 
     public function setUp(): void
     {
-        $this->httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $this->httpDownloader = $this->createMock('Composer\Util\HttpDownloader');
     }
 
     /**
@@ -39,9 +39,9 @@ class FileDownloaderTest extends TestCase
      */
     protected function getDownloader(?\Composer\IO\IOInterface $io = null, ?Config $config = null, ?EventDispatcher $eventDispatcher = null, ?\Composer\Cache $cache = null, $httpDownloader = null, ?Filesystem $filesystem = null): FileDownloader
     {
-        $io = $io ?: $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $io ?: $this->createMock('Composer\IO\IOInterface');
         $config = $config ?: $this->getConfig();
-        $httpDownloader = $httpDownloader ?: $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloader = $httpDownloader ?: $this->createMock('Composer\Util\HttpDownloader');
         $httpDownloader
             ->expects($this->any())
             ->method('addCopy')
@@ -142,7 +142,7 @@ class FileDownloaderTest extends TestCase
         $package->setDistUrl('http://example.com/script.js');
 
         $path = self::getUniqueTmpDirectory();
-        $ioMock = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $ioMock = $this->createMock('Composer\IO\IOInterface');
         $ioMock->expects($this->any())
             ->method('write')
             ->will($this->returnCallback(static function ($messages, $newline = true) use ($path) {
@@ -199,16 +199,14 @@ class FileDownloaderTest extends TestCase
 
         $dispatcher = new EventDispatcher(
             $composer,
-            $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+            $this->createMock('Composer\IO\IOInterface'),
             $this->getProcessExecutorMock()
         );
         $dispatcher->addListener(PluginEvents::PRE_FILE_DOWNLOAD, static function (PreFileDownloadEvent $event) use ($expectedUrl): void {
             $event->setProcessedUrl($expectedUrl);
         });
 
-        $cacheMock = $this->getMockBuilder('Composer\Cache')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $cacheMock = $this->createMock('Composer\Cache');
         $cacheMock
             ->expects($this->any())
             ->method('copyTo')
@@ -226,7 +224,7 @@ class FileDownloaderTest extends TestCase
                 return false;
             }));
 
-        $httpDownloaderMock = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloaderMock = $this->createMock('Composer\Util\HttpDownloader');
         $httpDownloaderMock
             ->expects($this->any())
             ->method('addCopy')
@@ -283,16 +281,14 @@ class FileDownloaderTest extends TestCase
 
         $dispatcher = new EventDispatcher(
             $composer,
-            $this->getMockBuilder('Composer\IO\IOInterface')->getMock(),
+            $this->createMock('Composer\IO\IOInterface'),
             $this->getProcessExecutorMock()
         );
         $dispatcher->addListener(PluginEvents::PRE_FILE_DOWNLOAD, static function (PreFileDownloadEvent $event) use ($customCacheKey): void {
             $event->setCustomCacheKey($customCacheKey);
         });
 
-        $cacheMock = $this->getMockBuilder('Composer\Cache')
-            ->disableOriginalConstructor()
-            ->getMock();
+        $cacheMock = $this->createMock('Composer\Cache');
         $cacheMock
             ->expects($this->any())
             ->method('copyTo')
@@ -310,7 +306,7 @@ class FileDownloaderTest extends TestCase
                 return false;
             }));
 
-        $httpDownloaderMock = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloaderMock = $this->createMock('Composer\Util\HttpDownloader');
         $httpDownloaderMock
             ->expects($this->any())
             ->method('addCopy')
@@ -367,7 +363,7 @@ class FileDownloaderTest extends TestCase
         ]);
 
         $seenOptions = [];
-        $httpDownloaderMock = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloaderMock = $this->createMock('Composer\Util\HttpDownloader');
         $httpDownloaderMock
             ->expects($this->any())
             ->method('addCopy')
@@ -459,7 +455,7 @@ class FileDownloaderTest extends TestCase
         ]);
 
         $seenOptions = [];
-        $httpDownloaderMock = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloaderMock = $this->createMock('Composer\Util\HttpDownloader');
         $httpDownloaderMock
             ->expects($this->any())
             ->method('addCopy')
@@ -508,9 +504,7 @@ class FileDownloaderTest extends TestCase
             'cache-files-maxsize' => '500M',
         ]);
 
-        $cacheMock = $this->getMockBuilder('Composer\Cache')
-                     ->disableOriginalConstructor()
-                     ->getMock();
+        $cacheMock = $this->createMock('Composer\Cache');
         $cacheMock
             ->expects($this->any())
             ->method('gcIsNecessary')
@@ -529,7 +523,7 @@ class FileDownloaderTest extends TestCase
         $package->setDistUrl($distUrl = 'http://example.com/script.js');
         $package->setDistSha1Checksum('invalid');
 
-        $filesystem = $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
+        $filesystem = $this->createMock('Composer\Util\Filesystem');
 
         $path = self::getUniqueTmpDirectory();
         $config = $this->getConfig(['vendor-dir' => $path.'/vendor']);
@@ -577,7 +571,7 @@ class FileDownloaderTest extends TestCase
         $path = self::getUniqueTmpDirectory();
         $config = $this->getConfig(['vendor-dir' => $path.'/vendor']);
 
-        $filesystem = $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
+        $filesystem = $this->createMock('Composer\Util\Filesystem');
         $filesystem->expects($this->once())
             ->method('removeDirectoryAsync')
             ->will($this->returnValue(\React\Promise\resolve(true)));
