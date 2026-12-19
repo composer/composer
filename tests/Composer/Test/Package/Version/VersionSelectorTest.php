@@ -51,7 +51,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->once())
             ->method('findPackages')
             ->with($packageName, null)
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $versionSelector = new VersionSelector($repositorySet);
         $best = $versionSelector->findBestCandidate($packageName);
@@ -82,7 +82,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->any())
             ->method('findPackages')
             ->with($packageName, null)
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $io = new BufferIO();
         $best = $versionSelector->findBestCandidate($packageName, null, 'stable', null, 0, $io);
@@ -122,7 +122,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->any())
             ->method('findPackages')
             ->with($packageName, null)
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $best = $versionSelector->findBestCandidate($packageName);
         self::assertSame($package1, $best, 'Latest version supporting ext-zip 5.3.0 should be returned (1.0.0)');
@@ -147,7 +147,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->any())
             ->method('findPackages')
             ->with($packageName, null)
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $best = $versionSelector->findBestCandidate($packageName);
         self::assertSame($package1, $best, 'Latest version not requiring ext-barfoo should be returned (1.0.0)');
@@ -173,7 +173,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->any())
             ->method('findPackages')
             ->with($packageName, null)
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $best = $versionSelector->findBestCandidate($packageName);
         self::assertSame($package1, $best, 'Latest version supporting composer 1 should be returned (1.0.0)');
@@ -193,7 +193,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->once())
             ->method('findPackages')
             ->with($packageName, null)
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $versionSelector = new VersionSelector($repositorySet);
         $best = $versionSelector->findBestCandidate($packageName);
@@ -238,7 +238,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->once())
             ->method('findPackages')
             ->with($packageName, null)
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $versionSelector = new VersionSelector($repositorySet);
         $best = $versionSelector->findBestCandidate($packageName, null, 'dev');
@@ -259,7 +259,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->once())
             ->method('findPackages')
             ->with($packageName, null)
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $versionSelector = new VersionSelector($repositorySet);
         $best = $versionSelector->findBestCandidate($packageName, null, 'beta');
@@ -279,7 +279,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->once())
             ->method('findPackages')
             ->with($packageName, null)
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $versionSelector = new VersionSelector($repositorySet);
         $best = $versionSelector->findBestCandidate($packageName, null, 'stable');
@@ -300,7 +300,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->once())
             ->method('findPackages')
             ->with($packageName, null)
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $versionSelector = new VersionSelector($repositorySet);
         $best = $versionSelector->findBestCandidate($packageName, null, 'dev');
@@ -313,7 +313,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet = $this->createMockRepositorySet();
         $repositorySet->expects($this->once())
             ->method('findPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $versionSelector = new VersionSelector($repositorySet);
         $best = $versionSelector->findBestCandidate('foobaz');
@@ -395,7 +395,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->once())
             ->method('findPackages')
             ->with('foo/bar', null)
-            ->will($this->returnValue([$old, $new]));
+            ->willReturn([$old, $new]);
 
         $io = new BufferIO();
         $versionSelector = new VersionSelector($repositorySet, null, self::cooldown(7 * 24 * 3600));
@@ -416,7 +416,7 @@ class VersionSelectorTest extends TestCase
         $repositorySet->expects($this->once())
             ->method('findPackages')
             ->with('foo/bar', null)
-            ->will($this->returnValue([$backport, $major]));
+            ->willReturn([$backport, $major]);
 
         $io = new BufferIO('', OutputInterface::VERBOSITY_VERBOSE);
         $versionSelector = new VersionSelector($repositorySet, null, self::cooldown(7 * 24 * 3600));
@@ -452,7 +452,7 @@ class VersionSelectorTest extends TestCase
         $new->setPublishedDate(new \DateTimeImmutable('-1 hour'));
 
         $repositorySet = $this->createMockRepositorySet();
-        $repositorySet->method('findPackages')->will($this->returnValue([$new]));
+        $repositorySet->method('findPackages')->willReturn([$new]);
 
         $versionSelector = new VersionSelector($repositorySet, null, self::cooldown(7 * 24 * 3600));
 
@@ -467,7 +467,7 @@ class VersionSelectorTest extends TestCase
         $newer->setPublishedDate(new \DateTimeImmutable('-1 hour'));
 
         $repositorySet = $this->createMockRepositorySet();
-        $repositorySet->method('findPackages')->will($this->returnValue([$older, $newer]));
+        $repositorySet->method('findPackages')->willReturn([$older, $newer]);
 
         $versionSelector = new VersionSelector($repositorySet, null, self::cooldown(7 * 24 * 3600));
 
@@ -483,7 +483,7 @@ class VersionSelectorTest extends TestCase
         $new->setPublishedDate(new \DateTimeImmutable('-1 hour'));
 
         $repositorySet = $this->createMockRepositorySet();
-        $repositorySet->method('findPackages')->will($this->returnValue([$new]));
+        $repositorySet->method('findPackages')->willReturn([$new]);
 
         $versionSelector = new VersionSelector($repositorySet, null, self::cooldown(7 * 24 * 3600, false));
 
@@ -500,7 +500,7 @@ class VersionSelectorTest extends TestCase
         $newest->setPublishedDate(new \DateTimeImmutable('-1 day'));
 
         $repositorySet = $this->createMockRepositorySet();
-        $repositorySet->method('findPackages')->will($this->returnValue([$old, $recent, $newest]));
+        $repositorySet->method('findPackages')->willReturn([$old, $recent, $newest]);
 
         $versionSelector = new VersionSelector($repositorySet, null, self::cooldown(7 * 24 * 3600));
 
@@ -535,7 +535,7 @@ class VersionSelectorTest extends TestCase
         $pkg->setRepository(new ComposerRepository(['url' => 'https://repo.example.org'], new NullIO(), FactoryMock::createConfig(), $httpDownloader));
 
         $repositorySet = $this->createMockRepositorySet();
-        $repositorySet->method('findPackages')->will($this->returnValue([$pkg]));
+        $repositorySet->method('findPackages')->willReturn([$pkg]);
 
         $versionSelector = new VersionSelector($repositorySet, null, self::cooldown(7 * 24 * 3600));
 

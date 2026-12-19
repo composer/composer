@@ -109,7 +109,7 @@ class InstallationManagerTest extends TestCase
 
         $package->expects($this->any())
             ->method('getType')
-            ->will($this->returnValue('library'));
+            ->willReturn('library');
 
         $manager
             ->expects($this->once())
@@ -140,13 +140,13 @@ class InstallationManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getType')
-            ->will($this->returnValue('library'));
+            ->willReturn('library');
 
         $installer
             ->expects($this->once())
             ->method('supports')
             ->with('library')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $installer
             ->expects($this->once())
@@ -169,17 +169,17 @@ class InstallationManagerTest extends TestCase
         $initial
             ->expects($this->once())
             ->method('getType')
-            ->will($this->returnValue('library'));
+            ->willReturn('library');
         $target
             ->expects($this->once())
             ->method('getType')
-            ->will($this->returnValue('library'));
+            ->willReturn('library');
 
         $installer
             ->expects($this->once())
             ->method('supports')
             ->with('library')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $installer
             ->expects($this->once())
@@ -201,13 +201,13 @@ class InstallationManagerTest extends TestCase
         $initial
             ->expects($this->once())
             ->method('getType')
-            ->will($this->returnValue('library'));
+            ->willReturn('library');
 
         $target = $this->createPackageMock();
         $target
             ->expects($this->once())
             ->method('getType')
-            ->will($this->returnValue('bundles'));
+            ->willReturn('bundles');
 
         $bundleInstaller
             ->expects($this->exactly(2))
@@ -220,7 +220,7 @@ class InstallationManagerTest extends TestCase
             ->expects($this->once())
             ->method('supports')
             ->with('library')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $libInstaller
             ->expects($this->once())
@@ -248,7 +248,7 @@ class InstallationManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getType')
-            ->will($this->returnValue('library'));
+            ->willReturn('library');
 
         $installer
             ->expects($this->once())
@@ -259,7 +259,7 @@ class InstallationManagerTest extends TestCase
             ->expects($this->once())
             ->method('supports')
             ->with('library')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $manager->uninstall($this->repository, $operation);
     }
@@ -277,13 +277,13 @@ class InstallationManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getType')
-            ->will($this->returnValue('library'));
+            ->willReturn('library');
 
         $installer
             ->expects($this->once())
             ->method('supports')
             ->with('library')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $installer
             ->expects($this->once())

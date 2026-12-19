@@ -88,13 +88,13 @@ class PluginInstallerTest extends TestCase
             ->getMock();
         $dm->expects($this->any())
             ->method('install')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
         $dm->expects($this->any())
             ->method('update')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
         $dm->expects($this->any())
             ->method('remove')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $this->repository = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
 
@@ -103,7 +103,7 @@ class PluginInstallerTest extends TestCase
             ->getMock();
         $rm->expects($this->any())
             ->method('getLocalRepository')
-            ->will($this->returnValue($this->repository));
+            ->willReturn($this->repository);
 
         $im = $this->getMockBuilder('Composer\Installer\InstallationManager')->disableOriginalConstructor()->getMock();
         $im->expects($this->any())
@@ -158,7 +158,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -177,7 +177,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         try {
             $this->pm->registerPackage($this->packages[9]);
@@ -194,7 +194,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -221,7 +221,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$dependency]));
+            ->willReturn([$dependency]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -282,7 +282,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$dependency]));
+            ->willReturn([$dependency]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -298,7 +298,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$this->packages[3]]));
+            ->willReturn([$this->packages[3]]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -317,7 +317,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$this->packages[0]]));
+            ->willReturn([$this->packages[0]]);
         $this->repository
             ->expects($this->exactly(2))
             ->method('hasPackage')
@@ -338,7 +338,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$this->packages[0]]));
+            ->willReturn([$this->packages[0]]);
         $this->repository
             ->expects($this->exactly(1))
             ->method('hasPackage')
@@ -358,7 +358,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$this->packages[1]]));
+            ->willReturn([$this->packages[1]]);
         $this->repository
             ->expects($this->exactly(2))
             ->method('hasPackage')
@@ -378,7 +378,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
@@ -405,7 +405,7 @@ class PluginInstallerTest extends TestCase
         // mock the Plugin API version
         $this->pm->expects($this->any())
                  ->method('getPluginApiVersion')
-                 ->will($this->returnValue($newPluginApiVersion));
+                 ->willReturn($newPluginApiVersion);
 
         $plugApiInternalPackage = self::getPackage(
             'composer-plugin-api',
@@ -477,7 +477,7 @@ class PluginInstallerTest extends TestCase
         $this->repository
             ->expects($this->any())
             ->method('getPackages')
-            ->will($this->returnValue([$this->packages[7]]));
+            ->willReturn([$this->packages[7]]);
         $installer = new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 

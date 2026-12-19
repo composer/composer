@@ -50,7 +50,7 @@ class FossilDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->once())
             ->method('getSourceReference')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
         self::expectException('InvalidArgumentException');
 
@@ -63,10 +63,10 @@ class FossilDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('trunk'));
+            ->willReturn('trunk');
         $packageMock->expects($this->once())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['http://fossil.kd2.org/kd2fw/']));
+            ->willReturn(['http://fossil.kd2.org/kd2fw/']);
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
@@ -85,7 +85,7 @@ class FossilDownloaderTest extends TestCase
         $sourcePackageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $sourcePackageMock->expects($this->once())
             ->method('getSourceReference')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
         self::expectException('InvalidArgumentException');
 
@@ -107,13 +107,13 @@ class FossilDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('trunk'));
+            ->willReturn('trunk');
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['http://fossil.kd2.org/kd2fw/']));
+            ->willReturn(['http://fossil.kd2.org/kd2fw/']);
         $packageMock->expects($this->any())
             ->method('getVersion')
-            ->will($this->returnValue('1.0.0.0'));
+            ->willReturn('1.0.0.0');
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
@@ -179,7 +179,7 @@ class FossilDownloaderTest extends TestCase
         $filesystem->expects($this->once())
             ->method('removeDirectoryAsync')
             ->with($this->equalTo($this->workingDir))
-            ->will($this->returnValue(\React\Promise\resolve(true)));
+            ->willReturn(\React\Promise\resolve(true));
 
         $downloader = $this->getDownloaderMock(null, null, $process, $filesystem);
         $downloader->prepare('uninstall', $packageMock, $this->workingDir);

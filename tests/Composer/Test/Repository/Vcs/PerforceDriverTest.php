@@ -164,7 +164,7 @@ class PerforceDriverTest extends TestCase
     {
         $identifier = 'TEST_IDENTIFIER';
         $formatted_depot_path = '//' . self::TEST_DEPOT . '/' . $identifier;
-        $this->perforce->expects($this->any())->method('getComposerInformation')->with($this->equalTo($formatted_depot_path))->will($this->returnValue([]));
+        $this->perforce->expects($this->any())->method('getComposerInformation')->with($this->equalTo($formatted_depot_path))->willReturn([]);
         $this->driver->initialize();
         $result = $this->driver->hasComposerFile($identifier);
         self::assertFalse($result);
@@ -178,7 +178,7 @@ class PerforceDriverTest extends TestCase
     {
         $identifier = 'TEST_IDENTIFIER';
         $formatted_depot_path = '//' . self::TEST_DEPOT . '/' . $identifier;
-        $this->perforce->expects($this->any())->method('getComposerInformation')->with($this->equalTo($formatted_depot_path))->will($this->returnValue(['']));
+        $this->perforce->expects($this->any())->method('getComposerInformation')->with($this->equalTo($formatted_depot_path))->willReturn(['']);
         $this->driver->initialize();
         $result = $this->driver->hasComposerFile($identifier);
         self::assertTrue($result);

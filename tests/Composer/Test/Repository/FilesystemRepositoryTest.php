@@ -36,13 +36,13 @@ class FilesystemRepositoryTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue([
+            ->willReturn([
                 ['name' => 'package1', 'version' => '1.0.0-beta', 'type' => 'vendor'],
-            ]));
+            ]);
         $json
             ->expects($this->once())
             ->method('exists')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $packages = $repository->getPackages();
 
@@ -62,11 +62,11 @@ class FilesystemRepositoryTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue('foo'));
+            ->willReturn('foo');
         $json
             ->expects($this->once())
             ->method('exists')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $repository->getPackages();
     }
@@ -80,7 +80,7 @@ class FilesystemRepositoryTest extends TestCase
         $json
             ->expects($this->once())
             ->method('exists')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         self::assertEquals([], $repository->getPackages());
     }
@@ -99,20 +99,20 @@ class FilesystemRepositoryTest extends TestCase
             ->getMock();
         $im->expects($this->exactly(2))
             ->method('getInstallPath')
-            ->will($this->returnValue($repoDir.'/vendor/woop/woop'));
+            ->willReturn($repoDir.'/vendor/woop/woop');
 
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
         $json
             ->expects($this->once())
             ->method('getPath')
-            ->will($this->returnValue($repoDir.'/vendor/composer/installed.json'));
+            ->willReturn($repoDir.'/vendor/composer/installed.json');
         $json
             ->expects($this->once())
             ->method('exists')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
         $json
             ->expects($this->once())
             ->method('write')

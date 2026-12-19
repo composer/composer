@@ -32,7 +32,7 @@ class ArchiveDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getDistUrl')
-            ->will($this->returnValue('http://example.com/script.js'))
+            ->willReturn('http://example.com/script.js')
         ;
 
         $downloader = $this->getArchiveDownloaderMock();
@@ -42,7 +42,7 @@ class ArchiveDownloaderTest extends TestCase
         $this->config->expects($this->any())
             ->method('get')
             ->with('vendor-dir')
-            ->will($this->returnValue('/vendor'));
+            ->willReturn('/vendor');
 
         $first = $method->invoke($downloader, $packageMock, '/path');
         self::assertMatchesRegularExpression('#/vendor/composer/tmp-[a-z0-9]+\.js#', $first);
@@ -116,7 +116,7 @@ class ArchiveDownloaderTest extends TestCase
         $package = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $package->expects($this->any())
             ->method('getDistReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $url = $method->invoke($downloader, $package, $url);
 
         self::assertEquals($expected, $url);
@@ -153,7 +153,7 @@ class ArchiveDownloaderTest extends TestCase
         $package = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $package->expects($this->any())
             ->method('getDistReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $url = $method->invoke($downloader, $package, $url);
 
         self::assertEquals($expected, $url);
