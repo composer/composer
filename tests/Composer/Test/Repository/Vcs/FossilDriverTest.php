@@ -63,7 +63,7 @@ class FossilDriverTest extends TestCase
     {
         $config = new Config();
         $result = FossilDriver::supports($this->createMock('Composer\IO\IOInterface'), $config, $url);
-        self::assertEquals($assertion, $result);
+        self::assertSame($assertion, $result);
     }
 
     public function testCloneFailureOutputIsSanitized(): void

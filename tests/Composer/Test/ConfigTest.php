@@ -403,7 +403,7 @@ class ConfigTest extends TestCase
         $result = $config->getSourceOfValue('htaccess-protect');
         Platform::clearEnv('COMPOSER_HTACCESS_PROTECT');
 
-        self::assertEquals('COMPOSER_HTACCESS_PROTECT', $result);
+        self::assertSame('COMPOSER_HTACCESS_PROTECT', $result);
     }
 
     public function testAudit(): void

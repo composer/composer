@@ -95,6 +95,6 @@ class SvnDriverTest extends TestCase
     {
         $config = new Config();
         $result = SvnDriver::supports($this->createMock('Composer\IO\IOInterface'), $config, $url);
-        self::assertEquals($assertion, $result);
+        self::assertSame($assertion, $result);
     }
 }

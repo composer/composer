@@ -213,6 +213,6 @@ class HgDownloaderTest extends TestCase
     {
         $downloader = $this->getDownloaderMock(null);
 
-        self::assertEquals('source', $downloader->getInstallationSource());
+        self::assertSame('source', $downloader->getInstallationSource());
     }
 }
