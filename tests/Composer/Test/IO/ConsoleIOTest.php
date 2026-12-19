@@ -300,7 +300,7 @@ class ConsoleIOTest extends TestCase
             ->willReturn(OutputInterface::VERBOSITY_NORMAL);
         $outputMock->expects($this->once())
             ->method('write')
-            ->with($this->equalTo('some information about something'), $this->equalTo(false));
+            ->with('some information about something', false);
         $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
@@ -319,7 +319,7 @@ class ConsoleIOTest extends TestCase
             ->willReturn($outputMock);
         $outputMock->expects($this->once())
             ->method('write')
-            ->with($this->equalTo('some information about something'), $this->equalTo(false));
+            ->with('some information about something', false);
         $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
@@ -342,7 +342,7 @@ class ConsoleIOTest extends TestCase
 
                     return $result;
                 }),
-                $this->equalTo(false)
+                false
             );
         $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
 
@@ -485,7 +485,7 @@ class ConsoleIOTest extends TestCase
         $setMock
             ->expects($this->once())
             ->method('get')
-            ->with($this->equalTo('question'))
+            ->with('question')
             ->willReturn($helperMock)
         ;
 
@@ -513,7 +513,7 @@ class ConsoleIOTest extends TestCase
         $setMock
             ->expects($this->once())
             ->method('get')
-            ->with($this->equalTo('question'))
+            ->with('question')
             ->willReturn($helperMock)
         ;
 
@@ -541,7 +541,7 @@ class ConsoleIOTest extends TestCase
         $setMock
             ->expects($this->once())
             ->method('get')
-            ->with($this->equalTo('question'))
+            ->with('question')
             ->willReturn($helperMock)
         ;
 
@@ -572,7 +572,7 @@ class ConsoleIOTest extends TestCase
         $setMock
             ->expects($this->once())
             ->method('get')
-            ->with($this->equalTo('question'))
+            ->with('question')
             ->willReturn($helperMock)
         ;
 

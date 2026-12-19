@@ -170,7 +170,7 @@ class PerforceTest extends TestCase
         $this->perforce->setUser(null);
         $expectedQuestion = 'Enter P4 User:';
         $this->io->method('ask')
-                 ->with($this->equalTo($expectedQuestion))
+                 ->with($expectedQuestion)
                  ->willReturn('TEST_QUERY_USER');
         $this->perforce->queryP4User();
         self::assertEquals('TEST_QUERY_USER', $this->perforce->getUser());
@@ -184,7 +184,7 @@ class PerforceTest extends TestCase
         $expectedCommand = 'p4 set P4USER='.ProcessExecutor::escape('TEST_QUERY_USER');
         $this->io->expects($this->once())
                  ->method('ask')
-                 ->with($this->equalTo($expectedQuestion))
+                 ->with($expectedQuestion)
                  ->willReturn('TEST_QUERY_USER');
 
         $this->processExecutor->expects(
@@ -206,7 +206,7 @@ class PerforceTest extends TestCase
         $expectedCommand = 'export P4USER='.ProcessExecutor::escape('TEST_QUERY_USER');
         $this->io->expects($this->once())
                  ->method('ask')
-                 ->with($this->equalTo($expectedQuestion))
+                 ->with($expectedQuestion)
                  ->willReturn('TEST_QUERY_USER');
         $this->processExecutor->expects(
             [
@@ -292,7 +292,7 @@ class PerforceTest extends TestCase
         $expectedQuestion = 'Enter password for Perforce user user: ';
         $this->io->expects($this->once())
             ->method('askAndHideAnswer')
-            ->with($this->equalTo($expectedQuestion))
+            ->with($expectedQuestion)
             ->willReturn('TEST_QUERY_PASSWORD');
 
         $password = $this->perforce->queryP4Password();
@@ -776,7 +776,7 @@ class PerforceTest extends TestCase
         $expectedCommand = ['p4', '-p', 'perforce.does.exist:port', 'info', '-s'];
         $processExecutor->expects($this->once())
             ->method('execute')
-            ->with($this->equalTo($expectedCommand), $this->equalTo(null))
+            ->with($expectedCommand, null)
             ->willReturn(127);
 
         $result = $this->perforce->checkServerExists('perforce.does.exist:port', $processExecutor);

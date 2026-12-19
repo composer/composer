@@ -44,7 +44,7 @@ class HttpDownloaderTest extends TestCase
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->expects($this->once())
             ->method('setAuthentication')
-            ->with($this->equalTo('github.com'), $this->equalTo('user'), $this->equalTo('pass'));
+            ->with('github.com', 'user', 'pass');
 
         $fs = new HttpDownloader($io, $this->getConfigMock());
         try {

@@ -129,8 +129,8 @@ class PerforceDownloaderTest extends TestCase
         $this->io->expects($this->once())->method('writeError')->with($this->stringContains('Cloning '.$ref));
         $perforceMethods = ['setStream', 'p4Login', 'writeP4ClientSpec', 'connectClient', 'syncCodeBase', 'cleanupClientSpec'];
         $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
-        $perforce->expects($this->once())->method('initializePath')->with($this->equalTo($this->testPath));
-        $perforce->expects($this->once())->method('setStream')->with($this->equalTo($ref));
+        $perforce->expects($this->once())->method('initializePath')->with($this->testPath);
+        $perforce->expects($this->once())->method('setStream')->with($ref);
         $perforce->expects($this->once())->method('p4Login');
         $perforce->expects($this->once())->method('writeP4ClientSpec');
         $perforce->expects($this->once())->method('connectClient');
@@ -152,8 +152,8 @@ class PerforceDownloaderTest extends TestCase
         $this->io->expects($this->once())->method('writeError')->with($this->stringContains('Cloning '.$ref));
         $perforceMethods = ['setStream', 'p4Login', 'writeP4ClientSpec', 'connectClient', 'syncCodeBase', 'cleanupClientSpec'];
         $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
-        $perforce->expects($this->once())->method('initializePath')->with($this->equalTo($this->testPath));
-        $perforce->expects($this->once())->method('setStream')->with($this->equalTo($ref));
+        $perforce->expects($this->once())->method('initializePath')->with($this->testPath);
+        $perforce->expects($this->once())->method('setStream')->with($ref);
         $perforce->expects($this->once())->method('p4Login');
         $perforce->expects($this->once())->method('writeP4ClientSpec');
         $perforce->expects($this->once())->method('connectClient');
