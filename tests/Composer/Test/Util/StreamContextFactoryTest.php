@@ -264,7 +264,7 @@ class StreamContextFactoryTest extends TestCase
         $options = StreamContextFactory::initOptions('https://example.org', $options, true);
         $headers = implode(' ', $options['http']['header']);
 
-        self::assertFalse(stripos($headers, 'Proxy-Authorization'));
+        self::assertStringNotContainsStringIgnoringCase('Proxy-Authorization', $headers);
     }
 
     public function testUserAgentIncludesRunningCommand(): void
