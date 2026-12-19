@@ -1549,7 +1549,7 @@ EOF;
         $this->eventDispatcher
             ->expects($this->exactly(2))
             ->method('dispatchScript')
-            ->willReturnCallback(static function ($type, $dev) {
+            ->willReturnCallback(static function ($type, $dev): int {
                 static $series = [
                     [ScriptEvents::PRE_AUTOLOAD_DUMP, false],
                     [ScriptEvents::POST_AUTOLOAD_DUMP, false],

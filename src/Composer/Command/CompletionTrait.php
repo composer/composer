@@ -109,7 +109,7 @@ trait CompletionTrait
             $installedRepo = new InstalledRepository($installedRepos);
 
             return array_merge(
-                array_map(static function (PackageInterface $package) {
+                array_map(static function (PackageInterface $package): string {
                     return $package->getName();
                 }, $installedRepo->getPackages()),
                 $platformHint
@@ -140,7 +140,7 @@ trait CompletionTrait
             $installedRepo = new InstalledRepository($installedRepos);
 
             return array_values(array_unique(
-                array_map(static function (PackageInterface $package) {
+                array_map(static function (PackageInterface $package): string {
                     return $package->getType();
                 }, $installedRepo->getPackages())
             ));
@@ -181,7 +181,7 @@ trait CompletionTrait
                 }, $results);
 
                 // sort shorter results first to avoid auto-expanding the completion to a longer string than needed
-                usort($results, static function (string $a, string $b) {
+                usort($results, static function (string $a, string $b): int {
                     $lenA = \strlen($a);
                     $lenB = \strlen($b);
                     if ($lenA === $lenB) {
@@ -234,7 +234,7 @@ trait CompletionTrait
 
             $pattern = BasePackage::packageNameToRegexp($input->getCompletionValue().'*');
 
-            return array_filter(array_map(static function (PackageInterface $package) {
+            return array_filter(array_map(static function (PackageInterface $package): string {
                 return $package->getName();
             }, $repos->getPackages()), static function (string $name) use ($pattern): bool {
                 return Preg::isMatch($pattern, $name);

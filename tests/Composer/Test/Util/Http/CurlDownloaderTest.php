@@ -949,7 +949,7 @@ class CurlDownloaderTest extends TestCase
         $config = $this->getMockBuilder('Composer\Config')->getMock();
         $config->expects($this->any())
             ->method('get')
-            ->willReturnCallback(static function ($key) use ($gitHubDomains) {
+            ->willReturnCallback(static function ($key) use ($gitHubDomains): ?array {
                 if ($key === 'github-domains') {
                     return $gitHubDomains;
                 }

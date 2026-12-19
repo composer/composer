@@ -1257,7 +1257,7 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->exactly(2))
             ->method('setInstallationSource')
-            ->willReturnCallback(static function ($type) {
+            ->willReturnCallback(static function ($type): void {
                 static $series = [
                     'source',
                     'dist',

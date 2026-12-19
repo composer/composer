@@ -274,7 +274,7 @@ EOT
 
             if (!$installedRepo->getPackages()) {
                 $hasNonPlatformReqs = static function (array $reqs): bool {
-                    return (bool) array_filter(array_keys($reqs), static function (string $name) {
+                    return (bool) array_filter(array_keys($reqs), static function (string $name): bool {
                         return !PlatformRepository::isPlatformPackage($name);
                     });
                 };
@@ -532,7 +532,7 @@ EOT
                 $hasOutdatedPackages = false;
 
                 if ($input->getOption('sort-by-age')) {
-                    usort($packages[$type], static function ($a, $b) {
+                    usort($packages[$type], static function ($a, $b): int {
                         if (is_object($a) && is_object($b)) {
                             return $a->getReleaseDate() <=> $b->getReleaseDate();
                         }

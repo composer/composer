@@ -197,7 +197,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
     {
         mkdir('vendor/composer', 0777, true);
         $repo = new InstalledFilesystemRepository(new JsonFile('vendor/composer/installed.json'));
-        $repo->setDevPackageNames(array_map(static function (PackageInterface $pkg) {
+        $repo->setDevPackageNames(array_map(static function (PackageInterface $pkg): string {
             return $pkg->getPrettyName();
         }, $devPackages));
         foreach ($packages as $pkg) {

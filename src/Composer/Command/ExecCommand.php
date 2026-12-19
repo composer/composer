@@ -29,7 +29,7 @@ class ExecCommand extends BaseCommand
             ->setDescription('Executes a vendored binary/script')
             ->setDefinition([
                 new InputOption('list', 'l', InputOption::VALUE_NONE),
-                new InputArgument('binary', InputArgument::OPTIONAL, 'The binary to run, e.g. phpunit', null, function () {
+                new InputArgument('binary', InputArgument::OPTIONAL, 'The binary to run, e.g. phpunit', null, function (): array {
                     return $this->getBinaries(false);
                 }),
                 new InputArgument(
@@ -129,7 +129,7 @@ EOT
         $bins = glob($binDir . '/*');
         $localBins = $composer->getPackage()->getBinaries();
         if ($forDisplay) {
-            $localBins = array_map(static function ($e) {
+            $localBins = array_map(static function ($e): string {
                 return "$e (local)";
             }, $localBins);
         }

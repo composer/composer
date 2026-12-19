@@ -216,7 +216,7 @@ class ConsoleIOTest extends TestCase
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, true);
         $helper = $this->getMockBuilder(QuestionHelper::class)->getMock();
         $helper->method('getName')->willReturn('question');
-        $helper->expects($this->once())->method('ask')->willReturnCallback(static function () use ($output, $kind) {
+        $helper->expects($this->once())->method('ask')->willReturnCallback(static function () use ($output, $kind): bool {
             self::assertSame("\033]7501;state=blocked:app=composer:kind=".$kind.':msg='.base64_encode('Continue?')."\033\\", $output->fetch());
 
             return true;
@@ -365,7 +365,7 @@ class ConsoleIOTest extends TestCase
         $outputMock->method('isDecorated')->willReturn(true);
         $outputMock->expects($this->atLeast(7))
             ->method('write')
-            ->willReturnCallback(static function (...$args) {
+            ->willReturnCallback(static function (...$args): void {
                 static $series = null;
 
                 if ($series === null) {

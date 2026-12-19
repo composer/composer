@@ -663,7 +663,7 @@ Found 2 abandoned packages:
             ->getMock();
 
         $repoSet->method('getMatchingSecurityAdvisories')
-            ->willReturnCallback(static function ($packages, $allowPartialAdvisories, $ignoreUnreachable) use ($errorMessage) {
+            ->willReturnCallback(static function ($packages, $allowPartialAdvisories, $ignoreUnreachable) use ($errorMessage): array {
                 if (!$ignoreUnreachable) {
                     throw new \Composer\Downloader\TransportException($errorMessage, 404);
                 }
@@ -1266,7 +1266,7 @@ Affected versions: <1.0.1', trim(str_replace("\r", '', $io->getOutput())));
 
         $repo
             ->method('getSecurityAdvisories')
-            ->willReturnCallback(static function (array $packageConstraintMap, bool $allowPartialAdvisories) {
+            ->willReturnCallback(static function (array $packageConstraintMap, bool $allowPartialAdvisories): array {
                 $advisories = [];
 
                 $parser = new VersionParser();

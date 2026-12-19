@@ -99,7 +99,7 @@ class ArchiveManager
             $parts['source_reference'] = substr(hash('sha1', $sourceReference), 0, 6);
         }
 
-        $parts = array_filter($parts, static function (?string $part) {
+        $parts = array_filter($parts, static function (?string $part): bool {
             return $part !== null;
         });
         foreach ($parts as $key => $part) {

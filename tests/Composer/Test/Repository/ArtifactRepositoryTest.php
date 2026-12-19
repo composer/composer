@@ -44,7 +44,7 @@ class ArtifactRepositoryTest extends TestCase
         $coordinates = ['type' => 'artifact', 'url' => __DIR__ . '/Fixtures/artifacts'];
         $repo = new ArtifactRepository($coordinates, new NullIO());
 
-        $foundPackages = array_map(static function (BasePackage $package) {
+        $foundPackages = array_map(static function (BasePackage $package): string {
             return "{$package->getPrettyName()}-{$package->getPrettyVersion()}";
         }, $repo->getPackages());
 

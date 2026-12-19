@@ -211,7 +211,7 @@ class RemoteFilesystemTest extends TestCase
         $counter = 0;
         $fs->expects($this->exactly(2))
             ->method('getRemoteContents')
-            ->willReturnCallback(static function ($originUrl, $fileUrl, $ctx, &$http_response_header) use (&$counter) {
+            ->willReturnCallback(static function ($originUrl, $fileUrl, $ctx, &$http_response_header) use (&$counter): string {
                 if ($counter++ === 0) {
                     $http_response_header = ['http/1.1 401 unauthorized'];
 
@@ -465,7 +465,7 @@ class RemoteFilesystemTest extends TestCase
         $config = $this->getMockBuilder('Composer\Config')->getMock();
         $config
             ->method('get')
-            ->willReturnCallback(static function ($key) {
+            ->willReturnCallback(static function ($key): ?array {
                 if ($key === 'github-domains' || $key === 'gitlab-domains') {
                     return [];
                 }

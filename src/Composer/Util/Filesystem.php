@@ -645,7 +645,7 @@ class Filesystem
 
         // ensure c: is normalized to C:
         if ($prefix !== '') {
-            $prefix = Preg::replaceCallback('{(^|://)[a-z]:$}i', static function (array $m) {
+            $prefix = Preg::replaceCallback('{(^|://)[a-z]:$}i', static function (array $m): string {
                 return strtoupper($m[0]);
             }, $prefix);
         }

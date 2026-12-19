@@ -73,7 +73,7 @@ class FilterListProviderSet
         return new FilterListProviderSet(
             array_values($repositories),
             array_map(
-                static function (UrlSource $source) use ($httpDownloader) {
+                static function (UrlSource $source) use ($httpDownloader): UrlSourceFilterListProvider {
                     return new UrlSourceFilterListProvider($httpDownloader, $source);
                 },
                 $sources

@@ -102,7 +102,7 @@ class ErrorHandler
                     }
 
                     return null;
-                }, array_slice(debug_backtrace(), 2)), static function (?string $line) {
+                }, array_slice(debug_backtrace(), 2)), static function (?string $line): bool {
                     return $line !== null;
                 }));
             }

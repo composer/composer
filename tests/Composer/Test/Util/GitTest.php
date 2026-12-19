@@ -254,11 +254,11 @@ class GitTest extends TestCase
 
         $this->io
             ->method('askConfirmation')
-            ->willReturnCallback(static function () {
+            ->willReturnCallback(static function (): bool {
                 return true;
             });
         $this->io->method('askAndHideAnswer')
-            ->willReturnCallback(static function ($question) {
+            ->willReturnCallback(static function ($question): string {
                 switch ($question) {
                     case 'Consumer Key (hidden): ':
                         return 'my-consumer-key';
@@ -277,7 +277,7 @@ class GitTest extends TestCase
             });
         $this->io
             ->method('setAuthentication')
-            ->willReturnCallback(static function (string $repositoryName, string $username, ?string $password = null) use (&$initial_config) {
+            ->willReturnCallback(static function (string $repositoryName, string $username, ?string $password = null) use (&$initial_config): void {
                 $initial_config[$repositoryName] = ['username' => $username, 'password' => $password];
             });
         $this->io

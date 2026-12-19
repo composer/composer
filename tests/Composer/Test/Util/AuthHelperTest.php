@@ -751,7 +751,7 @@ class AuthHelperTest extends TestCase
     public function testAddAuthenticationHeaderDeprecation(): void
     {
         set_error_handler(
-            static function (int $errno, string $errstr) {
+            static function (int $errno, string $errstr): void {
                 throw new \RuntimeException($errstr);
             },
             E_USER_DEPRECATED
@@ -794,7 +794,7 @@ class AuthHelperTest extends TestCase
     public function testFindAuthOrigin(string $origin, bool $originResult, string $originToPass, bool $originToPassResult, ?string $expectedResult = null): void
     {
         $this->io->method('hasAuthentication')
-            ->willReturnCallback(function ($originInTheCall) use ($origin, $originResult, $originToPass, $originToPassResult) {
+            ->willReturnCallback(function ($originInTheCall) use ($origin, $originResult, $originToPass, $originToPassResult): bool {
                if ($origin === $originInTheCall) {
                    return $originResult;
                }

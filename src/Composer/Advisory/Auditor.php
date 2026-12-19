@@ -174,8 +174,8 @@ class Auditor
 
                 return $carry;
             }, []);
-            $json['filter'] = array_map(static function (array $entries) {
-                return array_map(static function (FilterListEntry $entry) {
+            $json['filter'] = array_map(static function (array $entries): array {
+                return array_map(static function (FilterListEntry $entry): array {
                     $data = (array) $entry;
                     $data['constraint'] = $entry->constraint->getPrettyString();
 
@@ -281,7 +281,7 @@ class Auditor
 
         // no partial advisories present
         if (array_all($advisories, static function (array $pkgAdvisories) {
-            return array_all($pkgAdvisories, static function ($advisory) { return $advisory instanceof SecurityAdvisory; });
+            return array_all($pkgAdvisories, static function ($advisory): bool { return $advisory instanceof SecurityAdvisory; });
         })) {
             return false;
         }
@@ -293,7 +293,7 @@ class Auditor
 
         $ignoredIds = array_keys($ignoreList);
 
-        return array_any($ignoredIds, static function (string $id) {
+        return array_any($ignoredIds, static function (string $id): bool {
             return !str_starts_with($id, 'PKSA-');
         });
     }

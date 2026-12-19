@@ -13,6 +13,7 @@
 namespace Composer\Test\Command;
 
 use Composer\Advisory\Auditor;
+use Composer\Package\BasePackage;
 use Composer\Package\Link;
 use Composer\Policy\ListPolicyConfig;
 use Composer\Semver\Constraint\MatchAllConstraint;
@@ -337,7 +338,7 @@ class AuditCommandTest extends TestCase
      */
     private function createComposerLockWithPackages(array $packages): void
     {
-        $packages = array_map(function (array $package) {
+        $packages = array_map(function (array $package): BasePackage {
             return self::getPackage($package['name'], $package['version']);
         }, $packages);
 
