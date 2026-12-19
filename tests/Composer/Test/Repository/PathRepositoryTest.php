@@ -146,7 +146,7 @@ class PathRepositoryTest extends TestCase
         self::assertGreaterThanOrEqual(2, $repository->count());
 
         foreach ($packages as $package) {
-            self::assertEquals($package->getDistReference(), null);
+            self::assertEquals(null, $package->getDistReference());
         }
     }
 
