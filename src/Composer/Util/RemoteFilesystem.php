@@ -36,8 +36,6 @@ class RemoteFilesystem
     private $io;
     /** @var Config */
     private $config;
-    /** @var string */
-    private $scheme;
     /** @var int */
     private $bytesMax;
     /** @var string */
@@ -220,7 +218,6 @@ class RemoteFilesystem
      */
     protected function get(string $originUrl, string $fileUrl, array $additionalOptions = [], ?string $fileName = null, bool $progress = true)
     {
-        $this->scheme = parse_url(strtr($fileUrl, '\\', '/'), PHP_URL_SCHEME);
         $this->bytesMax = 0;
         $this->originUrl = $originUrl;
         $this->fileUrl = $fileUrl;
@@ -690,23 +687,7 @@ class RemoteFilesystem
     private function handleRedirect(array $responseHeaders, array $additionalOptions, $result)
     {
         if ($locationHeader = Response::findHeaderValue($responseHeaders, 'location')) {
-            if (parse_url($locationHeader, PHP_URL_SCHEME)) {
-                // Absolute URL; e.g. https://example.com/composer
-                $targetUrl = $locationHeader;
-            } elseif (parse_url($locationHeader, PHP_URL_HOST)) {
-                // Scheme relative; e.g. //example.com/foo
-                $targetUrl = $this->scheme.':'.$locationHeader;
-            } elseif ('/' === $locationHeader[0]) {
-                // Absolute path; e.g. /foo
-                $urlHost = parse_url($this->fileUrl, PHP_URL_HOST);
-
-                // Replace path using hostname as an anchor.
-                $targetUrl = Preg::replace('{^(.+(?://|@)'.preg_quote($urlHost).'(?::\d+)?)(?:[/\?].*)?$}', '\1'.$locationHeader, $this->fileUrl);
-            } else {
-                // Relative path; e.g. foo
-                // This actually differs from PHP which seems to add duplicate slashes.
-                $targetUrl = Preg::replace('{^(.+/)[^/?]*(?:\?.*)?$}', '\1'.$locationHeader, $this->fileUrl);
-            }
+            $targetUrl = Url::resolveRedirect($this->fileUrl, $locationHeader);
         }
 
         if (!empty($targetUrl)) {

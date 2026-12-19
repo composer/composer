@@ -127,6 +127,79 @@ class Url
         return is_string($scheme) && in_array(strtolower($scheme), ['http', 'https'], true);
     }
 
+    /**
+     * Resolves the Location of a redirect against the URL that was requested,
+     * following RFC 3986 section 5.2 (relative paths, query-only references and
+     * dot segments included).
+     *
+     * @internal
+     */
+    public static function resolveRedirect(string $url, string $location): string
+    {
+        if (is_string(parse_url($location, PHP_URL_SCHEME))) {
+            // Absolute URL; e.g. https://example.com/composer
+            return $location;
+        }
+
+        // the regex from RFC 3986 appendix B always matches
+        Preg::match('{^([^:/?#]+:)?(//[^/?#]*)?([^?#]*)(\?[^#]*)?(#.*)?$}s', $url, $base);
+        Preg::match('{^(//[^/?#]*)?([^?#]*)(\?[^#]*)?(#.*)?$}s', $location, $reference);
+
+        $scheme = $base[1] ?? '';
+        if ('' !== ($reference[1] ?? '')) {
+            // Scheme relative; e.g. //example.com/foo
+            return $scheme.$location;
+        }
+
+        $authority = $base[2] ?? '';
+        $path = $reference[2] ?? '';
+        $query = $reference[3] ?? '';
+        if ('' === $path) {
+            // Query or fragment only; e.g. ?page=2
+            $path = $base[3] ?? '';
+            if ('' === $query) {
+                $query = $base[4] ?? '';
+            }
+        } elseif ('/' !== $path[0]) {
+            // Relative path; e.g. foo or ../foo, relative to the directory of the requested path
+            $basePath = $base[3] ?? '';
+            if ('' === $basePath && '' !== $authority) {
+                $path = '/'.$path;
+            } elseif (false !== ($lastSlash = strrpos($basePath, '/'))) {
+                $path = substr($basePath, 0, $lastSlash + 1).$path;
+            }
+        }
+
+        return $scheme.$authority.self::removeDotSegments($path).$query.($reference[4] ?? '');
+    }
+
+    /**
+     * Removes "." and ".." segments from a URL path, see RFC 3986 section 5.2.4
+     */
+    private static function removeDotSegments(string $path): string
+    {
+        $segments = explode('/', $path);
+        $last = count($segments) - 1;
+        $output = [];
+        foreach ($segments as $index => $segment) {
+            if ('.' !== $segment && '..' !== $segment) {
+                $output[] = $segment;
+                continue;
+            }
+
+            // the empty segment before the leading "/" of an absolute path stays
+            if ('..' === $segment && count($output) > 1) {
+                array_pop($output);
+            }
+            // a path ending in "." or ".." still ends in a "/"
+            if ($index === $last) {
+                $output[] = '';
+            }
+        }
+
+        return implode('/', $output);
+    }
+
     public static function sanitize(string $url): string
     {
         // GitHub repository rename result in redirect locations containing the access_token as GET parameter

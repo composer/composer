@@ -911,6 +911,17 @@ class CurlDownloaderTest extends TestCase
         yield ['prevent_ip_access_callable'];
     }
 
+    public function testRelativeRedirectIsResolvedAgainstTheRequestedUrl(): void
+    {
+        $job = $this->createJob();
+        $job['url'] = 'https://example.org/dist/latest.zip?sig=ab/cd';
+
+        self::assertSame(
+            'https://example.org/dist/1.0.0.zip',
+            self::callPrivate($this->createDownloader(), 'handleRedirect', $job, $this->createResponse(302, ['Location: 1.0.0.zip']))
+        );
+    }
+
     /**
      * @param list<string> $headers
      */
