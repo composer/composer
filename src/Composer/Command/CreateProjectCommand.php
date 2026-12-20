@@ -410,7 +410,10 @@ EOT
             throw new \InvalidArgumentException('Invalid stability provided ('.$stability.'), must be one of: '.implode(', ', array_keys(BasePackage::$stabilities)));
         }
 
-        $composer = Factory::create($io, $config->all(), $disablePlugins, $disableScripts);
+        // the home dir is only taken from the environment, passing it along as local config would trigger a warning about ignoring it
+        $localConfig = $config->all();
+        unset($localConfig['config']['home']);
+        $composer = Factory::create($io, $localConfig, $disablePlugins, $disableScripts);
         $config = $composer->getConfig();
         $rm = $composer->getRepositoryManager();
 
