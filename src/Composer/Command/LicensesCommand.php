@@ -15,7 +15,9 @@ namespace Composer\Command;
 use Composer\Console\Input\InputOption;
 use Composer\IO\ConsoleIO;
 use Composer\Json\JsonFile;
+use Composer\Package\AliasPackage;
 use Composer\Package\CompletePackageInterface;
+use Composer\Package\PackageInterface;
 use Composer\Plugin\CommandEvent;
 use Composer\Plugin\PluginEvents;
 use Composer\Repository\RepositoryUtils;
@@ -82,6 +84,10 @@ EOT
             }
         }
 
+        // an alias would list the package a second time and count its license twice
+        $packages = array_filter($packages, static function (PackageInterface $package): bool {
+            return !$package instanceof AliasPackage;
+        });
         $packages = PackageSorter::sortPackagesAlphabetically($packages);
         $io = $this->getIO();
 

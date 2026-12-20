@@ -1430,4 +1430,20 @@ vendor/longpackagename', trim($appTester->getDisplay(true))); // trim() is fine 
         $appTester->assertCommandIsSuccessful();
         self::assertStringContainsString('vendor/pkg 1.0.0 A <fg=foo>description</>', $appTester->getDisplay(true));
     }
+
+    public function testTreeListsAliasedPackageOnce(): void
+    {
+        $this->initTempComposer([
+            'repositories' => [],
+            'require' => ['vendor/pkg' => 'dev-main'],
+        ]);
+        $package = self::getPackage('vendor/pkg', 'dev-main');
+        $package->setExtra(['branch-alias' => ['dev-main' => '2.0.x-dev']]);
+        $this->createInstalledJson([$package]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--tree' => true]);
+        $appTester->assertCommandIsSuccessful();
+        self::assertSame(1, substr_count($appTester->getDisplay(true), 'vendor/pkg'));
+    }
 }

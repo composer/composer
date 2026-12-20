@@ -396,6 +396,10 @@ EOT
             });
             $arrayTree = [];
             foreach ($packages as $package) {
+                // an alias would show the same package a second time
+                if ($package instanceof AliasPackage) {
+                    continue;
+                }
                 if (in_array($package->getName(), $rootRequires, true)) {
                     $arrayTree[] = $this->generatePackageTree($package, $installedRepo, $repos);
                 }
