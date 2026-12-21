@@ -121,8 +121,15 @@ There are a few options to enable this:
   running `install`, `update` or `dump-autoload`
 - Call `dump-autoload` with `--absolute-paths`
 
-The environment variable and the flag let you enable it for production builds
-only, without affecting other environments.
+The environment variable and the flag let you enable it for production only,
+without affecting other environments.
+
+The autoloader has to be dumped in the directory the project runs from. If
+you run `install` on the production server as part of your deployment, the first
+two options are enough. If the project is built elsewhere, run
+`dump-autoload --absolute-paths` on the production server as a deployment step,
+once the files are in their final location, together with the other autoloader
+optimization flags you use, e.g. `composer dump-autoload -a --absolute-paths`.
 
 ### What does it do?
 
@@ -150,6 +157,11 @@ the autoloader. If you move the project, or if you run Composer in another
 directory than the one the project is deployed to, for example on a build
 server or in a build container using a different path, the autoloader will not
 find any file until you run `dump-autoload` again in the final location.
+
+Deployments switching a symlink between release directories work fine, as
+symlinks are resolved when the autoloader is dumped. Every release then
+contains the paths of its own directory, so the autoloader has to be dumped
+in each release directory, and a release directory cannot be renamed afterwards.
 
 If you do not want this constraint, increasing `opcache.max_accelerated_files`
 is the alternative. You can compare `num_cached_keys` and `max_cached_keys` in

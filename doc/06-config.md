@@ -1379,7 +1379,8 @@ vendor directory. With relative paths, opcache needs two keys for every file
 the autoloader includes, which count towards `opcache.max_accelerated_files`.
 With absolute paths it only needs one. The downside is that the project cannot
 be moved or built in another directory than the one it runs in without running
-`dump-autoload` again. See the [autoloader optimization](articles/autoloader-optimization.md#opcache-optimization-absolute-paths)
+`dump-autoload` again, which you can do on the production server after
+deploying. See the [autoloader optimization](articles/autoloader-optimization.md#opcache-optimization-absolute-paths)
 guide for details.
 
 The `COMPOSER_AUTOLOADER_ABSOLUTE_PATHS` environment variable overrides this
