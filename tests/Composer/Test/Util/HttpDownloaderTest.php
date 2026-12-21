@@ -27,11 +27,11 @@ class HttpDownloaderTest extends TestCase
         $config = $this->getMockBuilder('Composer\Config')->getMock();
         $config->expects($this->any())
             ->method('get')
-            ->will($this->returnCallback(static function ($key) {
+            ->willReturnCallback(static function ($key) {
                 if ($key === 'github-domains' || $key === 'gitlab-domains') {
                     return [];
                 }
-            }));
+            });
 
         return $config;
     }

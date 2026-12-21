@@ -145,13 +145,13 @@ class FileDownloaderTest extends TestCase
         $ioMock = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $ioMock->expects($this->any())
             ->method('write')
-            ->will($this->returnCallback(static function ($messages, $newline = true) use ($path) {
+            ->willReturnCallback(static function ($messages, $newline = true) use ($path) {
                 if (is_file($path.'/script.js')) {
                     unlink($path.'/script.js');
                 }
 
                 return $messages;
-            }))
+            })
         ;
 
         $config = $this->getConfig(['vendor-dir' => $path.'/vendor']);
@@ -212,31 +212,31 @@ class FileDownloaderTest extends TestCase
         $cacheMock
             ->expects($this->any())
             ->method('copyTo')
-            ->will($this->returnCallback(static function ($cacheKey) use ($expectedCacheKey): bool {
+            ->willReturnCallback(static function ($cacheKey) use ($expectedCacheKey): bool {
                 self::assertEquals($expectedCacheKey, $cacheKey, 'Failed assertion on $cacheKey argument of Cache::copyTo method:');
 
                 return false;
-            }));
+            });
         $cacheMock
             ->expects($this->any())
             ->method('copyFrom')
-            ->will($this->returnCallback(static function ($cacheKey) use ($expectedCacheKey): bool {
+            ->willReturnCallback(static function ($cacheKey) use ($expectedCacheKey): bool {
                 self::assertEquals($expectedCacheKey, $cacheKey, 'Failed assertion on $cacheKey argument of Cache::copyFrom method:');
 
                 return false;
-            }));
+            });
 
         $httpDownloaderMock = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
         $httpDownloaderMock
             ->expects($this->any())
             ->method('addCopy')
-            ->will($this->returnCallback(static function ($url) use ($expectedUrl) {
+            ->willReturnCallback(static function ($url) use ($expectedUrl) {
                 self::assertEquals($expectedUrl, $url, 'Failed assertion on $url argument of HttpDownloader::addCopy method:');
 
                 return \React\Promise\resolve(
                     new Response(['url' => 'http://example.org/'], 200, [], 'file~')
                 );
-            }));
+            });
 
         $downloader = $this->getDownloader(null, $config, $dispatcher, $cacheMock, $httpDownloaderMock);
 
@@ -296,31 +296,31 @@ class FileDownloaderTest extends TestCase
         $cacheMock
             ->expects($this->any())
             ->method('copyTo')
-            ->will($this->returnCallback(static function ($cacheKey) use ($expectedCacheKey): bool {
+            ->willReturnCallback(static function ($cacheKey) use ($expectedCacheKey): bool {
                 self::assertEquals($expectedCacheKey, $cacheKey, 'Failed assertion on $cacheKey argument of Cache::copyTo method:');
 
                 return false;
-            }));
+            });
         $cacheMock
             ->expects($this->any())
             ->method('copyFrom')
-            ->will($this->returnCallback(static function ($cacheKey) use ($expectedCacheKey): bool {
+            ->willReturnCallback(static function ($cacheKey) use ($expectedCacheKey): bool {
                 self::assertEquals($expectedCacheKey, $cacheKey, 'Failed assertion on $cacheKey argument of Cache::copyFrom method:');
 
                 return false;
-            }));
+            });
 
         $httpDownloaderMock = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
         $httpDownloaderMock
             ->expects($this->any())
             ->method('addCopy')
-            ->will($this->returnCallback(static function ($url) use ($expectedUrl) {
+            ->willReturnCallback(static function ($url) use ($expectedUrl) {
                 self::assertEquals($expectedUrl, $url, 'Failed assertion on $url argument of HttpDownloader::addCopy method:');
 
                 return \React\Promise\resolve(
                     new Response(['url' => 'http://example.org/'], 200, [], 'file~')
                 );
-            }));
+            });
 
         $downloader = $this->getDownloader(null, $config, $dispatcher, $cacheMock, $httpDownloaderMock);
 
@@ -371,13 +371,13 @@ class FileDownloaderTest extends TestCase
         $httpDownloaderMock
             ->expects($this->any())
             ->method('addCopy')
-            ->will($this->returnCallback(static function ($url, $to, $options) use (&$seenOptions) {
+            ->willReturnCallback(static function ($url, $to, $options) use (&$seenOptions) {
                 $seenOptions[$url] = $options;
 
                 return \React\Promise\resolve(
                     new Response(['url' => $url], 200, [], 'file~')
                 );
-            }));
+            });
 
         $downloader = $this->getDownloader(null, $config, null, null, $httpDownloaderMock);
 
@@ -463,7 +463,7 @@ class FileDownloaderTest extends TestCase
         $httpDownloaderMock
             ->expects($this->any())
             ->method('addCopy')
-            ->will($this->returnCallback(static function ($url, $to, $options) use (&$seenOptions, $mirror) {
+            ->willReturnCallback(static function ($url, $to, $options) use (&$seenOptions, $mirror) {
                 $seenOptions[$url] = $options;
                 if ($url === $mirror) {
                     // a 404 moves on to the next URL without retrying
@@ -473,7 +473,7 @@ class FileDownloaderTest extends TestCase
                 return \React\Promise\resolve(
                     new Response(['url' => $url], 200, [], 'file~')
                 );
-            }));
+            });
 
         $downloader = $this->getDownloader(null, $config, null, null, $httpDownloaderMock);
 

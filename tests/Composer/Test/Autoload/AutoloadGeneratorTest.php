@@ -120,7 +120,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->config->expects($this->atLeastOnce())
             ->method('get')
-            ->will($this->returnCallback(function ($arg) {
+            ->willReturnCallback(function ($arg) {
                 $ret = null;
                 if (isset($this->configValueMap[$arg])) {
                     $ret = $this->configValueMap[$arg];
@@ -130,7 +130,7 @@ class AutoloadGeneratorTest extends TestCase
                 }
 
                 return $ret;
-            }));
+            });
 
         $this->origDir = Platform::getCwd();
         chdir($this->workingDir);
@@ -140,7 +140,7 @@ class AutoloadGeneratorTest extends TestCase
             ->getMock();
         $this->im->expects($this->any())
             ->method('getInstallPath')
-            ->will($this->returnCallback(function ($package): ?string {
+            ->willReturnCallback(function ($package): ?string {
                 if ($package->getType() === 'metapackage') {
                     return null;
                 }
@@ -148,7 +148,7 @@ class AutoloadGeneratorTest extends TestCase
                 $targetDir = $package->getTargetDir();
 
                 return $this->vendorDir.'/'.$package->getName() . ($targetDir ? '/'.$targetDir : '');
-            }));
+            });
         $this->repository = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
         $this->repository->expects($this->any())
             ->method('getDevPackageNames')
@@ -1628,11 +1628,11 @@ EOF;
             ->getMock();
         $im->expects($this->any())
             ->method('getInstallPath')
-            ->will($this->returnCallback(static function ($package) use ($vendorDir): string {
+            ->willReturnCallback(static function ($package) use ($vendorDir): string {
                 $targetDir = $package->getTargetDir();
 
                 return $vendorDir.'/'.$package->getName() . ($targetDir ? '/'.$targetDir : '');
-            }));
+            });
 
         $this->fs->ensureDirectoryExists($workingDir.'/src/Foo');
         $this->fs->ensureDirectoryExists($workingDir.'/classmap');
