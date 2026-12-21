@@ -45,18 +45,18 @@ class RunScriptCommandTest extends TestCase
         $input = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
         $input
             ->method('getOption')
-            ->will($this->returnValueMap([
+            ->willReturnMap([
                 ['list', false],
                 ['dev', $dev],
                 ['no-dev', $noDev],
-            ]));
+            ]);
 
         $input
             ->method('getArgument')
-            ->will($this->returnValueMap([
+            ->willReturnMap([
                 ['script', $scriptName],
                 ['args', []],
-            ]));
+            ]);
         $input
             ->method('hasArgument')
             ->with('command')
