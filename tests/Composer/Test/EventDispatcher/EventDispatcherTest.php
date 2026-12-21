@@ -706,11 +706,11 @@ class EventDispatcherTest extends TestCase
 
         $io->expects($this->once())
             ->method('writeError')
-            ->with($this->equalTo('> echo foo'));
+            ->with('> echo foo');
 
         $io->expects($this->once())
             ->method('writeRaw')
-            ->with($this->equalTo('foo'.PHP_EOL), false);
+            ->with('foo'.PHP_EOL, false);
 
         $dispatcher->dispatchScript(ScriptEvents::POST_INSTALL_CMD, false);
     }

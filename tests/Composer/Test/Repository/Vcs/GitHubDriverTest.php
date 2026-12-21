@@ -71,12 +71,12 @@ class GitHubDriverTest extends TestCase
 
         $io->expects($this->once())
             ->method('askAndHideAnswer')
-            ->with($this->equalTo('Token (hidden): '))
+            ->with('Token (hidden): ')
             ->willReturn('sometoken');
 
         $io->expects($this->any())
             ->method('setAuthentication')
-            ->with($this->equalTo('github.com'), $this->matchesRegularExpression('{sometoken}'), $this->matchesRegularExpression('{x-oauth-basic}'));
+            ->with('github.com', $this->matchesRegularExpression('{sometoken}'), $this->matchesRegularExpression('{x-oauth-basic}'));
 
         $configSource = $this->getMockBuilder('Composer\Config\ConfigSourceInterface')->getMock();
         $authConfigSource = $this->getMockBuilder('Composer\Config\ConfigSourceInterface')->getMock();
