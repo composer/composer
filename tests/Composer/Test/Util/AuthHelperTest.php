@@ -12,10 +12,13 @@
 
 namespace Composer\Test\Util;
 
+use Composer\Downloader\TransportException;
 use Composer\IO\IOInterface;
+use Composer\IO\NullIO;
 use Composer\Test\TestCase;
 use Composer\Util\AuthHelper;
 use Composer\Util\Bitbucket;
+use Composer\Util\Platform;
 
 /**
  * @author Michael Chekin <mchekin@gmail.com>
@@ -833,6 +836,33 @@ class AuthHelperTest extends TestCase
         );
 
         self::assertSame(['retry' => true, 'storeAuth' => false], $result);
+    }
+
+    public function testPromptAuthIfNeededTriesTheGithubTokenFromTheGitConfigOnlyOnce(): void
+    {
+        $this->config->method('get')->willReturnMap([
+            ['github-domains', 0, ['github.com']],
+            ['gitlab-domains', 0, []],
+        ]);
+        $io = new NullIO();
+        $authHelper = new AuthHelper($io, $this->config);
+        $url = 'https://api.github.com/repos/acme/sdk/zipball/abc';
+
+        Platform::putEnv('GIT_CONFIG_COUNT', '1');
+        Platform::putEnv('GIT_CONFIG_KEY_0', 'github.accesstoken');
+        Platform::putEnv('GIT_CONFIG_VALUE_0', 'expired');
+        try {
+            self::assertSame(['retry' => true, 'storeAuth' => false], $authHelper->promptAuthIfNeeded($url, 'github.com', 401));
+            self::assertSame(['username' => 'expired', 'password' => 'x-oauth-basic'], $io->getAuthentication('github.com'));
+
+            self::expectException(TransportException::class);
+            self::expectExceptionMessage('Could not authenticate against github.com: Could not fetch '.$url.': Bad credentials');
+            $authHelper->promptAuthIfNeeded($url, 'github.com', 401, null, [], 1, '{"message":"Bad credentials","status":"401"}');
+        } finally {
+            Platform::clearEnv('GIT_CONFIG_COUNT');
+            Platform::clearEnv('GIT_CONFIG_KEY_0');
+            Platform::clearEnv('GIT_CONFIG_VALUE_0');
+        }
     }
 
     public function testPromptAuthIfNeededReportsWhyGitHubRefusedTheTokenWhenNotInteractive(): void
