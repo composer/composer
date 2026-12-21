@@ -26,7 +26,7 @@ use Composer\Util\Http\Response;
 /**
  * @author Jérôme Tamarelle <jerome@tamarelle.net>
  */
-class GitLabDriverTest extends TestCase
+final class GitLabDriverTest extends TestCase
 {
     /**
      * @var string

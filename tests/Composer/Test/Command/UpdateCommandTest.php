@@ -19,7 +19,7 @@ use Composer\Package\Locker;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
 
-class UpdateCommandTest extends TestCase
+final class UpdateCommandTest extends TestCase
 {
     public function testUpdateLockRepairsConflictedContentHash(): void
     {

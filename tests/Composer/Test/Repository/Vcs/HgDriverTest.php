@@ -18,7 +18,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 use Composer\Config;
 
-class HgDriverTest extends TestCase
+final class HgDriverTest extends TestCase
 {
     /** @var \Composer\IO\IOInterface&\PHPUnit\Framework\MockObject\MockObject */
     private $io;

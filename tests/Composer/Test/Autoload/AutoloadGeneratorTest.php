@@ -34,7 +34,7 @@ use Composer\Util\Platform;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Process\Process;
 
-class AutoloadGeneratorTest extends TestCase
+final class AutoloadGeneratorTest extends TestCase
 {
     /**
      * @var string

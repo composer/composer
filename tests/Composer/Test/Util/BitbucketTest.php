@@ -20,7 +20,7 @@ use Composer\Test\TestCase;
 /**
  * @author Paul Wenke <wenke.paul@gmail.com>
  */
-class BitbucketTest extends TestCase
+final class BitbucketTest extends TestCase
 {
     /** @var string */
     private $username = 'username';

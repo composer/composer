@@ -20,7 +20,7 @@ use Composer\Platform\Runtime;
 use Composer\Repository\PlatformRepository;
 use Composer\Test\TestCase;
 
-class ValidatingArrayLoaderTest extends TestCase
+final class ValidatingArrayLoaderTest extends TestCase
 {
     /**
      * @dataProvider successProvider

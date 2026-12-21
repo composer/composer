@@ -22,7 +22,7 @@ use Composer\Util\ProcessExecutor;
 /**
  * @author Matt Whittom <Matt.Whittom@veteransunited.com>
  */
-class PerforceTest extends TestCase
+final class PerforceTest extends TestCase
 {
     /** @var Perforce */
     protected $perforce;

@@ -22,7 +22,7 @@ use Composer\Util\Platform;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
-class ShowCommandTest extends TestCase
+final class ShowCommandTest extends TestCase
 {
     public function testShowLicensedPackageAsJson(): void
     {

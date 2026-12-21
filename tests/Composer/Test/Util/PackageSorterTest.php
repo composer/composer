@@ -18,7 +18,7 @@ use Composer\Test\TestCase;
 use Composer\Util\PackageSorter;
 use Composer\Semver\Constraint\MatchAllConstraint;
 
-class PackageSorterTest extends TestCase
+final class PackageSorterTest extends TestCase
 {
     public function testMostCurrentVersionWithStringKeys(): void
     {

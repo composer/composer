@@ -39,7 +39,7 @@ use Composer\Repository\PackageRepository;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
 
-class SecurityAdvisoryPoolFilterTest extends TestCase
+final class SecurityAdvisoryPoolFilterTest extends TestCase
 {
     /**
      * @param array<string, list<IgnorePackageRule>> $advisoriesIgnore

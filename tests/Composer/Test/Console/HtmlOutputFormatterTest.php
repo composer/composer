@@ -16,7 +16,7 @@ use Composer\Console\HtmlOutputFormatter;
 use Composer\Test\TestCase;
 use Symfony\Component\Console\Formatter\OutputFormatterStyle;
 
-class HtmlOutputFormatterTest extends TestCase
+final class HtmlOutputFormatterTest extends TestCase
 {
     public function testFormatting(): void
     {

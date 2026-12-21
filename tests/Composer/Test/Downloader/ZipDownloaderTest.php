@@ -22,7 +22,7 @@ use Composer\Util\HttpDownloader;
 use Composer\Util\Loop;
 use Composer\Util\Platform;
 
-class ZipDownloaderTest extends TestCase
+final class ZipDownloaderTest extends TestCase
 {
     /** @var string */
     private $testDir;

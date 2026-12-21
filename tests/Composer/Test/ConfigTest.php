@@ -17,7 +17,7 @@ use Composer\Config;
 use Composer\Policy\ListPolicyConfig;
 use Composer\Util\Platform;
 
-class ConfigTest extends TestCase
+final class ConfigTest extends TestCase
 {
     /**
      * @dataProvider dataAddPackagistRepository

@@ -25,7 +25,7 @@ use Composer\Json\JsonFile;
 use Composer\Util\Filesystem;
 use Composer\Util\HttpDownloader;
 
-class FilesystemRepositoryTest extends TestCase
+final class FilesystemRepositoryTest extends TestCase
 {
     public function testRepositoryRead(): void
     {

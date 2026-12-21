@@ -16,7 +16,7 @@ use Composer\IO\BufferIO;
 use Composer\Test\TestCase;
 use Symfony\Component\Console\Input\StreamableInputInterface;
 
-class BufferIOTest extends TestCase
+final class BufferIOTest extends TestCase
 {
     public function testSetUserInputs(): void
     {

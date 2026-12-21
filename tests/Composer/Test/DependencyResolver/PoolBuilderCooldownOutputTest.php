@@ -27,7 +27,7 @@ use Composer\Test\TestCase;
 use DateTimeImmutable;
 use Symfony\Component\Console\Output\OutputInterface;
 
-class PoolBuilderCooldownOutputTest extends TestCase
+final class PoolBuilderCooldownOutputTest extends TestCase
 {
     public function testWithheldSummaryShownAtDefaultVerbosityWithHint(): void
     {

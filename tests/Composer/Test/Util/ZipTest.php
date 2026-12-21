@@ -18,7 +18,7 @@ use Composer\Test\TestCase;
 /**
  * @author Andreas Schempp <andreas.schempp@terminal42.ch>
  */
-class ZipTest extends TestCase
+final class ZipTest extends TestCase
 {
     public function testThrowsExceptionIfZipExtensionIsNotLoaded(): void
     {

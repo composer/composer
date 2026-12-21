@@ -17,7 +17,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 use Composer\Util\Platform;
 
-class HgDownloaderTest extends TestCase
+final class HgDownloaderTest extends TestCase
 {
     /** @var string */
     private $workingDir;

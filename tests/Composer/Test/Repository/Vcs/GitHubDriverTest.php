@@ -18,7 +18,7 @@ use Composer\Util\Filesystem;
 use Composer\Config;
 use Composer\IO\NullIO;
 
-class GitHubDriverTest extends TestCase
+final class GitHubDriverTest extends TestCase
 {
     /** @var string */
     private $home;

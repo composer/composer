@@ -18,7 +18,7 @@ use Composer\Test\TestCase;
 /**
  * ErrorHandler test case
  */
-class ErrorHandlerTest extends TestCase
+final class ErrorHandlerTest extends TestCase
 {
     public function setUp(): void
     {

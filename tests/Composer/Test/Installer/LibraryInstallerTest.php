@@ -19,7 +19,7 @@ use Composer\Test\TestCase;
 use Composer\Composer;
 use Composer\Config;
 
-class LibraryInstallerTest extends TestCase
+final class LibraryInstallerTest extends TestCase
 {
     /**
      * @var Composer

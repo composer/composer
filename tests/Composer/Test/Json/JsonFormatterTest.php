@@ -15,7 +15,7 @@ namespace Composer\Test\Json;
 use Composer\Json\JsonFormatter;
 use Composer\Test\TestCase;
 
-class JsonFormatterTest extends TestCase
+final class JsonFormatterTest extends TestCase
 {
     /**
      * Test if \u0119 will get correctly formatted (unescaped)

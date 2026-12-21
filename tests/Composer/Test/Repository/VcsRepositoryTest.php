@@ -26,7 +26,7 @@ use Composer\Config;
 /**
  * @group slow
  */
-class VcsRepositoryTest extends TestCase
+final class VcsRepositoryTest extends TestCase
 {
     /**
      * @var string

@@ -15,7 +15,7 @@ namespace Composer\Test\Json;
 use Composer\Json\JsonValidationException;
 use Composer\Test\TestCase;
 
-class JsonValidationExceptionTest extends TestCase
+final class JsonValidationExceptionTest extends TestCase
 {
     /**
      * @dataProvider errorProvider

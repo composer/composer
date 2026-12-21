@@ -43,7 +43,7 @@ use Composer\Advisory\Auditor;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
-class AuditorTest extends TestCase
+final class AuditorTest extends TestCase
 {
     public static function auditProvider()
     {

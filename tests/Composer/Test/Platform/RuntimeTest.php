@@ -15,7 +15,7 @@ namespace Composer\Test\Platform;
 use Composer\Platform\Runtime;
 use Composer\Test\TestCase;
 
-class RuntimeTest extends TestCase
+final class RuntimeTest extends TestCase
 {
     /**
      * @dataProvider provideExtensionInfos

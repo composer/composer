@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use Composer\Util\Platform;
 
-class ValidateCommandTest extends TestCase
+final class ValidateCommandTest extends TestCase
 {
     /**
      * @dataProvider provideValidateTests

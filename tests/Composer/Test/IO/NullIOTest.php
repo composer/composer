@@ -15,7 +15,7 @@ namespace Composer\Test\IO;
 use Composer\IO\NullIO;
 use Composer\Test\TestCase;
 
-class NullIOTest extends TestCase
+final class NullIOTest extends TestCase
 {
     public function testIsInteractive(): void
     {

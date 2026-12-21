@@ -15,7 +15,7 @@ namespace Composer\Test\Package;
 use Composer\Package\BasePackage;
 use Composer\Test\TestCase;
 
-class BasePackageTest extends TestCase
+final class BasePackageTest extends TestCase
 {
     /**
      * @doesNotPerformAssertions

@@ -17,7 +17,7 @@ use Composer\Package\CompletePackage;
 use Composer\Package\Dumper\ArrayDumper;
 use PHPUnit\Framework\TestCase;
 
-class MetadataMinifierTest extends TestCase
+final class MetadataMinifierTest extends TestCase
 {
     public function testMinifyExpand(): void
     {

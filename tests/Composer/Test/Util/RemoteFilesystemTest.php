@@ -22,7 +22,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use ReflectionMethod;
 use ReflectionProperty;
 
-class RemoteFilesystemTest extends TestCase
+final class RemoteFilesystemTest extends TestCase
 {
     public function testGetOptionsForUrl(): void
     {

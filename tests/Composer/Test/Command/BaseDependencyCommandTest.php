@@ -21,7 +21,7 @@ use Composer\Package\Link;
 use RuntimeException;
 use Generator;
 
-class BaseDependencyCommandTest extends TestCase
+final class BaseDependencyCommandTest extends TestCase
 {
     /**
      * Test that an exception is throw when there weren't provided some parameters

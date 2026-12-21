@@ -20,7 +20,7 @@ use Composer\Test\TestCase;
  *
  * @author Niels Keurentjes <niels.keurentjes@omines.com>
  */
-class PlatformTest extends TestCase
+final class PlatformTest extends TestCase
 {
     /** @var string|false */
     private $originalAllowUnsafePharMetadata;

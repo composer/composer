@@ -23,7 +23,7 @@ use Composer\Package\Link;
 use Composer\Package\PackageInterface;
 use Composer\Test\TestCase;
 
-class TransactionTest extends TestCase
+final class TransactionTest extends TestCase
 {
     public function setUp(): void
     {

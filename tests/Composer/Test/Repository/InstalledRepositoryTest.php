@@ -19,7 +19,7 @@ use Composer\Package\Link;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
 
-class InstalledRepositoryTest extends TestCase
+final class InstalledRepositoryTest extends TestCase
 {
     public function testFindPackagesWithReplacersAndProviders(): void
     {

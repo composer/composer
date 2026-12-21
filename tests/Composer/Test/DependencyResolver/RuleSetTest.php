@@ -20,7 +20,7 @@ use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Semver\Constraint\MatchNoneConstraint;
 use Composer\Test\TestCase;
 
-class RuleSetTest extends TestCase
+final class RuleSetTest extends TestCase
 {
     public function testAdd(): void
     {

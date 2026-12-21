@@ -19,7 +19,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 
-class BinaryInstallerTest extends TestCase
+final class BinaryInstallerTest extends TestCase
 {
     /**
      * @var string

@@ -15,7 +15,7 @@ namespace Composer\Test\Util;
 use Composer\Util\NoProxyPattern;
 use Composer\Test\TestCase;
 
-class NoProxyPatternTest extends TestCase
+final class NoProxyPatternTest extends TestCase
 {
     /**
      * @dataProvider dataHostName

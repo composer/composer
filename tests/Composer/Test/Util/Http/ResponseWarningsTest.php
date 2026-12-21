@@ -16,7 +16,7 @@ use Composer\IO\BufferIO;
 use Composer\Test\TestCase;
 use Composer\Util\Http\ResponseWarnings;
 
-class ResponseWarningsTest extends TestCase
+final class ResponseWarningsTest extends TestCase
 {
     public function testRepeatedWarningsFromAHostAreShownOnce(): void
     {

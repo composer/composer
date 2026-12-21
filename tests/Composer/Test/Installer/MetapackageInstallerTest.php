@@ -15,7 +15,7 @@ namespace Composer\Test\Installer;
 use Composer\Installer\MetapackageInstaller;
 use Composer\Test\TestCase;
 
-class MetapackageInstallerTest extends TestCase
+final class MetapackageInstallerTest extends TestCase
 {
     /**
      * @var \Composer\Repository\InstalledRepositoryInterface&\PHPUnit\Framework\MockObject\MockObject

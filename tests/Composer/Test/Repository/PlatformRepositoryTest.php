@@ -19,7 +19,7 @@ use Composer\Repository\PlatformRepository;
 use Composer\Test\TestCase;
 use PHPUnit\Framework\Assert;
 
-class PlatformRepositoryTest extends TestCase
+final class PlatformRepositoryTest extends TestCase
 {
     public function testHhvmPackage(): void
     {

@@ -16,7 +16,7 @@ use Composer\Policy\IgnoreUnreachable;
 use Composer\Policy\ListPolicyConfig;
 use Composer\Test\TestCase;
 
-class IgnoreUnreachableTest extends TestCase
+final class IgnoreUnreachableTest extends TestCase
 {
     public function testFromRawAuditConfig(): void
     {

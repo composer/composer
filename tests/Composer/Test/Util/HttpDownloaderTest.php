@@ -17,7 +17,7 @@ use Composer\Util\Http\CurlDownloader;
 use Composer\Util\HttpDownloader;
 use PHPUnit\Framework\TestCase;
 
-class HttpDownloaderTest extends TestCase
+final class HttpDownloaderTest extends TestCase
 {
     /**
      * @return \PHPUnit\Framework\MockObject\MockObject&\Composer\Config

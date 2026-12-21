@@ -22,7 +22,7 @@ use Composer\Util\ProcessExecutor;
 /**
  * @group bitbucket
  */
-class GitBitbucketDriverTest extends TestCase
+final class GitBitbucketDriverTest extends TestCase
 {
     /** @var \Composer\IO\IOInterface&\PHPUnit\Framework\MockObject\MockObject */
     private $io;

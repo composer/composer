@@ -18,7 +18,7 @@ use Composer\Test\TestCase;
 /**
  * @author Rob Bast <rob.bast@gmail.com>
  */
-class GitHubTest extends TestCase
+final class GitHubTest extends TestCase
 {
     /** @var string */
     private $password = 'password';

@@ -19,7 +19,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Output\StreamOutput;
 
-class OscHelperTest extends TestCase
+final class OscHelperTest extends TestCase
 {
     public function testWritesRawSequenceWithoutNewline(): void
     {

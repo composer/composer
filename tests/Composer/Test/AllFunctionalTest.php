@@ -21,7 +21,7 @@ use Symfony\Component\Process\Process;
 /**
  * @group slow
  */
-class AllFunctionalTest extends TestCase
+final class AllFunctionalTest extends TestCase
 {
     /** @var string|false */
     protected $oldcwd;

@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use Composer\Util\Platform;
 
-class GlobalCommandTest extends TestCase
+final class GlobalCommandTest extends TestCase
 {
     public function tearDown(): void
     {

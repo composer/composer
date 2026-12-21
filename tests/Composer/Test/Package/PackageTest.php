@@ -15,7 +15,7 @@ namespace Composer\Test\Package;
 use Composer\Package\Package;
 use Composer\Test\TestCase;
 
-class PackageTest extends TestCase
+final class PackageTest extends TestCase
 {
     private const OLD_REF = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     private const NEW_REF = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';

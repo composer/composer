@@ -15,7 +15,7 @@ namespace Composer\Test;
 use Composer\Cache;
 use Composer\Util\Filesystem;
 
-class CacheTest extends TestCase
+final class CacheTest extends TestCase
 {
     /** @var array<\SplFileInfo> */
     private $files;

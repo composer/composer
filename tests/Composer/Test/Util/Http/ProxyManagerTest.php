@@ -18,7 +18,7 @@ use Composer\Test\TestCase;
 /**
  * @phpstan-import-type contextOptions from \Composer\Util\Http\RequestProxy
  */
-class ProxyManagerTest extends TestCase
+final class ProxyManagerTest extends TestCase
 {
     protected function setUp(): void
     {

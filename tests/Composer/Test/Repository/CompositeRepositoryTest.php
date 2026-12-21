@@ -16,7 +16,7 @@ use Composer\Repository\CompositeRepository;
 use Composer\Repository\ArrayRepository;
 use Composer\Test\TestCase;
 
-class CompositeRepositoryTest extends TestCase
+final class CompositeRepositoryTest extends TestCase
 {
     public function testHasPackage(): void
     {

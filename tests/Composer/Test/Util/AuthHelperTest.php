@@ -20,7 +20,7 @@ use Composer\Util\Bitbucket;
 /**
  * @author Michael Chekin <mchekin@gmail.com>
  */
-class AuthHelperTest extends TestCase
+final class AuthHelperTest extends TestCase
 {
     /** @var IOInterface&\PHPUnit\Framework\MockObject\MockObject */
     private $io;

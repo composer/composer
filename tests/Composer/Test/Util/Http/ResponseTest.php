@@ -16,7 +16,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Http\Response;
 use Seld\JsonLint\ParsingException;
 
-class ResponseTest extends TestCase
+final class ResponseTest extends TestCase
 {
     /**
      * @param string[] $headers

@@ -20,7 +20,7 @@ use Composer\Package\Link;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
 
-class RuleTest extends TestCase
+final class RuleTest extends TestCase
 {
     public function testGetHash(): void
     {

@@ -18,7 +18,7 @@ use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 use Symfony\Component\Process\ExecutableFinder;
 
-class HhvmDetectorTest extends TestCase
+final class HhvmDetectorTest extends TestCase
 {
     /**
      * @var HhvmDetector

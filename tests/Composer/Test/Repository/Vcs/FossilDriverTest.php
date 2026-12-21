@@ -18,7 +18,7 @@ use Composer\IO\NullIO;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 
-class FossilDriverTest extends TestCase
+final class FossilDriverTest extends TestCase
 {
     /**
      * @var string

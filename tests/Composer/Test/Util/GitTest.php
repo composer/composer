@@ -21,7 +21,7 @@ use Composer\Util\ProcessExecutor;
 use Composer\Test\Mock\ProcessExecutorMock;
 use Composer\Test\TestCase;
 
-class GitTest extends TestCase
+final class GitTest extends TestCase
 {
     /** @var Git */
     private $git;

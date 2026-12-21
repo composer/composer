@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use RuntimeException;
 
-class ConfigCommandTest extends TestCase
+final class ConfigCommandTest extends TestCase
 {
     public function testListIncludesArrayValuedDefaults(): void
     {
