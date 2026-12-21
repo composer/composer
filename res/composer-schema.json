@@ -1048,6 +1048,10 @@
                     "type": "boolean",
                     "description": "If true, the Composer autoloader will check for APCu and use it to cache found/not-found classes when the extension is enabled, defaults to false."
                 },
+                "autoloader-absolute-paths": {
+                    "type": "boolean",
+                    "description": "If true, the generated autoloader contains absolute paths, which reduces opcache key usage but means the project cannot be moved without dumping the autoloader again, defaults to false."
+                },
                 "github-domains": {
                     "type": "array",
                     "description": "A list of domains to use in github mode. This is used for GitHub Enterprise setups, defaults to [\"github.com\"].",

@@ -454,7 +454,7 @@ EOF;
         } elseif (file_exists($includeFilesFilePath)) {
             unlink($includeFilesFilePath);
         }
-        $filesystem->filePutContentsIfModified($targetDir.'/autoload_static.php', $this->getStaticFile($suffix, $targetDir, $vendorPath, $basePath));
+        $filesystem->filePutContentsIfModified($targetDir.'/autoload_static.php', $this->getStaticFile($suffix, $targetDir, $vendorPath, $basePath, $config->get('autoloader-absolute-paths') === true));
         $checkPlatform = $config->get('platform-check') !== false && !($this->platformRequirementFilter instanceof IgnoreAllPlatformRequirementFilter);
         $platformCheckContent = null;
         if ($checkPlatform) {
@@ -1195,9 +1195,10 @@ PHP;
     /**
      * @param string $vendorPath input for findShortestPathCode
      * @param string $basePath input for findShortestPathCode
+     * @param bool $absolutePaths whether to keep the paths absolute instead of making them relative to __DIR__
      * @return string
      */
-    protected function getStaticFile(string $suffix, string $targetDir, string $vendorPath, string $basePath)
+    protected function getStaticFile(string $suffix, string $targetDir, string $vendorPath, string $basePath, bool $absolutePaths = false)
     {
         $file = <<<HEADER
 <?php
@@ -1264,17 +1265,17 @@ HEADER;
             $maps[substr($prop, $prefixLen)] = $value;
         }
 
+        // absolute paths have no /.. segment, which lets opcache store a single key per included file instead of two
+        $relativePathCodes = $absolutePaths ? [] : [
+            $absoluteVendorDirCode => $vendorDirCode,
+            $absoluteVendorPathCode => $vendorPathCode,
+            $absoluteVendorPharPathCode => $vendorPharPathCode,
+            $absoluteAppBaseDirCode => $appBaseDirCode,
+            $absoluteAppBaseDirPharCode => $appBaseDirPharCode,
+        ];
+
         foreach ($maps as $prop => $value) {
-            $value = strtr(
-                var_export($value, true),
-                [
-                    $absoluteVendorDirCode => $vendorDirCode,
-                    $absoluteVendorPathCode => $vendorPathCode,
-                    $absoluteVendorPharPathCode => $vendorPharPathCode,
-                    $absoluteAppBaseDirCode => $appBaseDirCode,
-                    $absoluteAppBaseDirPharCode => $appBaseDirPharCode,
-                ]
-            );
+            $value = strtr(var_export($value, true), $relativePathCodes);
             $value = ltrim(Preg::replace('/^ */m', '    $0$0', $value));
             $value = Preg::replace('/ +$/m', '', $value);
 

@@ -65,6 +65,7 @@ class Config
         'strict-psr-autoloader' => false,
         'classmap-authoritative' => false,
         'apcu-autoloader' => false,
+        'autoloader-absolute-paths' => false,
         'prepend-autoloader' => true,
         'update-with-minimal-changes' => false,
         'github-domains' => ['github.com'],

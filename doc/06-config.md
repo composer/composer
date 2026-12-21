@@ -1371,6 +1371,17 @@ from the classmap. Implies `optimize-autoloader`.
 Defaults to `false`. If `true`, the Composer autoloader will check for APCu and
 use it to cache found/not-found classes when the extension is enabled.
 
+## autoloader-absolute-paths
+
+Defaults to `false`. If `true`, the generated autoloader contains the absolute
+paths of the project at the time it is dumped, instead of paths relative to the
+vendor directory. With relative paths, opcache needs two keys for every file
+the autoloader includes, which count towards `opcache.max_accelerated_files`.
+With absolute paths it only needs one. The downside is that the project cannot
+be moved or built in another directory than the one it runs in without running
+`dump-autoload` again. See the [autoloader optimization](articles/autoloader-optimization.md#opcache-optimization-absolute-paths)
+guide for details.
+
 ## github-domains
 
 Defaults to `["github.com"]`. A list of domains to use in github mode. This is

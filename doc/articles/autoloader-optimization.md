@@ -109,3 +109,41 @@ optimization above.
 
 > Note: This cannot be combined with Level 2/A optimizations. You have to choose one as
 > they address the same issue in different ways.
+
+## Opcache optimization: Absolute paths
+
+### How to run it?
+
+Set `"autoloader-absolute-paths": true` inside the config key of composer.json,
+then run `dump-autoload`, `install` or `update`.
+
+### What does it do?
+
+By default the paths in the generated autoloader are relative to the vendor
+directory, e.g. `__DIR__ . '/../acme/package/src/Foo.php'`, so that a project
+keeps working when it is moved to another directory. Opcache stores every script
+under its resolved path, and when a script is included using another path,
+like the one above which contains `/..`, it stores that path as a second key
+pointing to the same script.
+
+Every file included by the autoloader therefore uses two of the keys available,
+the amount of which is defined by the `opcache.max_accelerated_files` ini
+setting. Once all keys are used, opcache cannot cache any more scripts and they
+get compiled again on every request. With a few thousand classes in use, this
+can happen with the default value of that setting.
+
+With this option enabled, the autoloader contains the absolute paths of the
+files as they are when it is dumped, and opcache needs only one key per file.
+This does not make the autoloader itself any faster.
+
+### Trade-offs
+
+The directory the project is in when the autoloader is dumped is hardcoded in
+the autoloader. If you move the project, or if you run Composer in another
+directory than the one the project is deployed to, for example on a build
+server or in a build container using a different path, the autoloader will not
+find any file until you run `dump-autoload` again in the final location.
+
+If you do not want this constraint, increasing `opcache.max_accelerated_files`
+is the alternative. You can compare `num_cached_keys` and `max_cached_keys` in
+the output of `opcache_get_status()` to see how close you are to the limit.
