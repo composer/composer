@@ -486,7 +486,7 @@ class ConsoleIOTest extends TestCase
             ->expects($this->once())
             ->method('get')
             ->with($this->equalTo('question'))
-            ->will($this->returnValue($helperMock))
+            ->willReturn($helperMock)
         ;
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $setMock);
@@ -514,7 +514,7 @@ class ConsoleIOTest extends TestCase
             ->expects($this->once())
             ->method('get')
             ->with($this->equalTo('question'))
-            ->will($this->returnValue($helperMock))
+            ->willReturn($helperMock)
         ;
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $setMock);
@@ -542,7 +542,7 @@ class ConsoleIOTest extends TestCase
             ->expects($this->once())
             ->method('get')
             ->with($this->equalTo('question'))
-            ->will($this->returnValue($helperMock))
+            ->willReturn($helperMock)
         ;
 
         $validator = static function ($value): bool {
@@ -567,13 +567,13 @@ class ConsoleIOTest extends TestCase
                 $this->isInstanceOf('Symfony\Component\Console\Output\OutputInterface'),
                 $this->isInstanceOf('Symfony\Component\Console\Question\Question')
             )
-            ->will($this->returnValue(['item2']));
+            ->willReturn(['item2']);
 
         $setMock
             ->expects($this->once())
             ->method('get')
             ->with($this->equalTo('question'))
-            ->will($this->returnValue($helperMock))
+            ->willReturn($helperMock)
         ;
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $setMock);

@@ -45,7 +45,7 @@ class FileDownloaderTest extends TestCase
         $httpDownloader
             ->expects($this->any())
             ->method('addCopy')
-            ->will($this->returnValue(\React\Promise\resolve(new Response(['url' => 'http://example.org/'], 200, [], 'file~'))));
+            ->willReturn(\React\Promise\resolve(new Response(['url' => 'http://example.org/'], 200, [], 'file~')));
         $this->httpDownloader = $httpDownloader;
 
         return new FileDownloader($io, $config, $httpDownloader, $eventDispatcher, $cache, $filesystem);
@@ -514,7 +514,7 @@ class FileDownloaderTest extends TestCase
         $cacheMock
             ->expects($this->any())
             ->method('gcIsNecessary')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
         $cacheMock
             ->expects($this->once())
             ->method('gc')
@@ -580,7 +580,7 @@ class FileDownloaderTest extends TestCase
         $filesystem = $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
         $filesystem->expects($this->once())
             ->method('removeDirectoryAsync')
-            ->will($this->returnValue(\React\Promise\resolve(true)));
+            ->willReturn(\React\Promise\resolve(true));
         $filesystem->expects($this->any())
             ->method('normalizePath')
             ->will(self::returnArgument(0));

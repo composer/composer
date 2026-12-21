@@ -89,7 +89,7 @@ class GitDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->once())
             ->method('getSourceReference')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
         self::expectException('InvalidArgumentException');
 
@@ -105,16 +105,16 @@ class GitDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('1234567890123456789012345678901234567890'));
+            ->willReturn('1234567890123456789012345678901234567890');
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://example.com/composer/composer']));
+            ->willReturn(['https://example.com/composer/composer']);
         $packageMock->expects($this->any())
             ->method('getSourceUrl')
-            ->will($this->returnValue('https://example.com/composer/composer'));
+            ->willReturn('https://example.com/composer/composer');
         $packageMock->expects($this->any())
             ->method('getPrettyVersion')
-            ->will($this->returnValue('dev-master'));
+            ->willReturn('dev-master');
 
         $process = $this->getProcessExecutorMock();
         $expectedPath = Platform::isWindows() ? Platform::getCwd().'/composerPath' : 'composerPath';
@@ -141,16 +141,16 @@ class GitDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('1234567890123456789012345678901234567890'));
+            ->willReturn('1234567890123456789012345678901234567890');
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://example.com/composer/composer']));
+            ->willReturn(['https://example.com/composer/composer']);
         $packageMock->expects($this->any())
             ->method('getSourceUrl')
-            ->will($this->returnValue('https://example.com/composer/composer'));
+            ->willReturn('https://example.com/composer/composer');
         $packageMock->expects($this->any())
             ->method('getPrettyVersion')
-            ->will($this->returnValue('dev-master'));
+            ->willReturn('dev-master');
 
         $this->initGitVersion('2.17.0');
 
@@ -277,16 +277,16 @@ class GitDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://github.com/mirrors/composer', 'https://github.com/composer/composer']));
+            ->willReturn(['https://github.com/mirrors/composer', 'https://github.com/composer/composer']);
         $packageMock->expects($this->any())
             ->method('getSourceUrl')
-            ->will($this->returnValue('https://github.com/composer/composer'));
+            ->willReturn('https://github.com/composer/composer');
         $packageMock->expects($this->any())
             ->method('getPrettyVersion')
-            ->will($this->returnValue('1.0.0'));
+            ->willReturn('1.0.0');
 
         $process = $this->getProcessExecutorMock();
         $expectedPath = Platform::isWindows() ? Platform::getCwd().'/composerPath' : 'composerPath';
@@ -334,16 +334,16 @@ class GitDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://github.com/composer/composer']));
+            ->willReturn(['https://github.com/composer/composer']);
         $packageMock->expects($this->any())
             ->method('getSourceUrl')
-            ->will($this->returnValue('https://github.com/composer/composer'));
+            ->willReturn('https://github.com/composer/composer');
         $packageMock->expects($this->any())
             ->method('getPrettyVersion')
-            ->will($this->returnValue('1.0.0'));
+            ->willReturn('1.0.0');
 
         $process = $this->getProcessExecutorMock();
         $expectedPath = Platform::isWindows() ? Platform::getCwd().'/composerPath' : 'composerPath';
@@ -375,16 +375,16 @@ class GitDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://example.com/composer/composer']));
+            ->willReturn(['https://example.com/composer/composer']);
         $packageMock->expects($this->any())
             ->method('getSourceUrl')
-            ->will($this->returnValue('https://example.com/composer/composer'));
+            ->willReturn('https://example.com/composer/composer');
         $packageMock->expects($this->any())
             ->method('getPrettyVersion')
-            ->will($this->returnValue('1.0.0'));
+            ->willReturn('1.0.0');
 
         $process = $this->getProcessExecutorMock();
         $expectedPath = Platform::isWindows() ? Platform::getCwd().'/composerPath' : 'composerPath';
@@ -410,7 +410,7 @@ class GitDownloaderTest extends TestCase
         $sourcePackageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $sourcePackageMock->expects($this->once())
             ->method('getSourceReference')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
         self::expectException('InvalidArgumentException');
 
@@ -426,16 +426,16 @@ class GitDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://github.com/composer/composer']));
+            ->willReturn(['https://github.com/composer/composer']);
         $packageMock->expects($this->any())
             ->method('getVersion')
-            ->will($this->returnValue('1.0.0.0'));
+            ->willReturn('1.0.0.0');
         $packageMock->expects($this->any())
             ->method('getPrettyVersion')
-            ->will($this->returnValue('1.0.0'));
+            ->willReturn('1.0.0');
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
@@ -471,19 +471,19 @@ class GitDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://github.com/composer/composer']));
+            ->willReturn(['https://github.com/composer/composer']);
         $packageMock->expects($this->any())
             ->method('getSourceUrl')
-            ->will($this->returnValue('https://github.com/composer/composer'));
+            ->willReturn('https://github.com/composer/composer');
         $packageMock->expects($this->any())
             ->method('getVersion')
-            ->will($this->returnValue('1.0.0.0'));
+            ->willReturn('1.0.0.0');
         $packageMock->expects($this->any())
             ->method('getPrettyVersion')
-            ->will($this->returnValue('1.0.0'));
+            ->willReturn('1.0.0');
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
@@ -525,13 +525,13 @@ composer https://github.com/old/url (push)
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://github.com/composer/composer']));
+            ->willReturn(['https://github.com/composer/composer']);
         $packageMock->expects($this->any())
             ->method('getVersion')
-            ->will($this->returnValue('1.0.0.0'));
+            ->willReturn('1.0.0.0');
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
@@ -570,16 +570,16 @@ composer https://github.com/old/url (push)
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $packageMock->expects($this->any())
             ->method('getVersion')
-            ->will($this->returnValue('1.0.0.0'));
+            ->willReturn('1.0.0.0');
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue([Platform::isWindows() ? 'C:\\' : '/', 'https://github.com/composer/composer']));
+            ->willReturn([Platform::isWindows() ? 'C:\\' : '/', 'https://github.com/composer/composer']);
         $packageMock->expects($this->any())
             ->method('getPrettyVersion')
-            ->will($this->returnValue('1.0.0'));
+            ->willReturn('1.0.0');
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
@@ -625,33 +625,33 @@ composer https://github.com/old/url (push)
         $oldPackage = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $oldPackage->expects($this->any())
             ->method('getVersion')
-            ->will($this->returnValue('1.2.0.0'));
+            ->willReturn('1.2.0.0');
         $oldPackage->expects($this->any())
             ->method('getFullPrettyVersion')
-            ->will($this->returnValue('1.2.0'));
+            ->willReturn('1.2.0');
         $oldPackage->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $oldPackage->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['/foo/bar', 'https://github.com/composer/composer']));
+            ->willReturn(['/foo/bar', 'https://github.com/composer/composer']);
 
         $newPackage = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $newPackage->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $newPackage->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://github.com/composer/composer']));
+            ->willReturn(['https://github.com/composer/composer']);
         $newPackage->expects($this->any())
             ->method('getVersion')
-            ->will($this->returnValue('1.0.0.0'));
+            ->willReturn('1.0.0.0');
         $newPackage->expects($this->any())
             ->method('getPrettyVersion')
-            ->will($this->returnValue('1.0.0'));
+            ->willReturn('1.0.0');
         $newPackage->expects($this->any())
             ->method('getFullPrettyVersion')
-            ->will($this->returnValue('1.0.0'));
+            ->willReturn('1.0.0');
 
         $process = $this->getProcessExecutorMock();
 
@@ -673,27 +673,27 @@ composer https://github.com/old/url (push)
         $oldPackage = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $oldPackage->expects($this->any())
             ->method('getVersion')
-            ->will($this->returnValue('dev-ref'));
+            ->willReturn('dev-ref');
         $oldPackage->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $oldPackage->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['/foo/bar', 'https://github.com/composer/composer']));
+            ->willReturn(['/foo/bar', 'https://github.com/composer/composer']);
 
         $newPackage = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $newPackage->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $newPackage->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://github.com/composer/composer']));
+            ->willReturn(['https://github.com/composer/composer']);
         $newPackage->expects($this->any())
             ->method('getVersion')
-            ->will($this->returnValue('dev-ref2'));
+            ->willReturn('dev-ref2');
         $newPackage->expects($this->any())
             ->method('getPrettyVersion')
-            ->will($this->returnValue('dev-ref2'));
+            ->willReturn('dev-ref2');
 
         $process = $this->getProcessExecutorMock();
 
@@ -725,7 +725,7 @@ composer https://github.com/old/url (push)
         $filesystem->expects($this->once())
             ->method('removeDirectoryAsync')
             ->with($this->equalTo($this->workingDir))
-            ->will($this->returnValue(\React\Promise\resolve(true)));
+            ->willReturn(\React\Promise\resolve(true));
 
         $downloader = $this->getDownloaderMock(null, null, $process, $filesystem);
         $downloader->prepare('uninstall', $packageMock, $this->workingDir);

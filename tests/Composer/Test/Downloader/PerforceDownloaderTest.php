@@ -72,7 +72,7 @@ class PerforceDownloaderTest extends TestCase
     protected function getMockPackageInterface(VcsRepository $repository)
     {
         $package = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
-        $package->expects($this->any())->method('getRepository')->will($this->returnValue($repository));
+        $package->expects($this->any())->method('getRepository')->willReturn($repository);
 
         return $package;
     }
@@ -95,7 +95,7 @@ class PerforceDownloaderTest extends TestCase
             ->onlyMethods(['getRepoConfig'])
             ->setConstructorArgs([$repoConfig, $io, $config, Factory::createHttpDownloader($io, $config)])
             ->getMock();
-        $repository->expects($this->any())->method('getRepoConfig')->will($this->returnValue($repoConfig));
+        $repository->expects($this->any())->method('getRepoConfig')->willReturn($repoConfig);
 
         return $repository;
     }
@@ -125,7 +125,7 @@ class PerforceDownloaderTest extends TestCase
         //I really don't like this test but the logic of each Perforce method is tested in the Perforce class.  Really I am just enforcing workflow.
         $ref = 'SOURCE_REF@123';
         $label = 123;
-        $this->package->expects($this->once())->method('getSourceReference')->will($this->returnValue($ref));
+        $this->package->expects($this->once())->method('getSourceReference')->willReturn($ref);
         $this->io->expects($this->once())->method('writeError')->with($this->stringContains('Cloning '.$ref));
         $perforceMethods = ['setStream', 'p4Login', 'writeP4ClientSpec', 'connectClient', 'syncCodeBase', 'cleanupClientSpec'];
         $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
@@ -148,7 +148,7 @@ class PerforceDownloaderTest extends TestCase
     {
         $ref = 'SOURCE_REF';
         $label = null;
-        $this->package->expects($this->once())->method('getSourceReference')->will($this->returnValue($ref));
+        $this->package->expects($this->once())->method('getSourceReference')->willReturn($ref);
         $this->io->expects($this->once())->method('writeError')->with($this->stringContains('Cloning '.$ref));
         $perforceMethods = ['setStream', 'p4Login', 'writeP4ClientSpec', 'connectClient', 'syncCodeBase', 'cleanupClientSpec'];
         $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
@@ -165,7 +165,7 @@ class PerforceDownloaderTest extends TestCase
 
     public function testDoInstallCleansUpClientIfSyncFails(): void
     {
-        $this->package->expects($this->once())->method('getSourceReference')->will($this->returnValue('SOURCE_REF@123'));
+        $this->package->expects($this->once())->method('getSourceReference')->willReturn('SOURCE_REF@123');
         $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
         $perforce->expects($this->once())->method('syncCodeBase')->willThrowException(new \RuntimeException('sync failed'));
         $perforce->expects($this->once())->method('cleanupClientSpec');
@@ -179,7 +179,7 @@ class PerforceDownloaderTest extends TestCase
 
     public function testDoInstallRejectsReferenceStartingWithDash(): void
     {
-        $this->package->expects($this->once())->method('getSourceReference')->will($this->returnValue('-m1@123'));
+        $this->package->expects($this->once())->method('getSourceReference')->willReturn('-m1@123');
         $perforce = $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
         $perforce->expects($this->never())->method('setStream');
         $perforce->expects($this->never())->method('syncCodeBase');

@@ -56,7 +56,7 @@ class ComposerRepositoryTest extends TestCase
         $repository
             ->expects($this->exactly(2))
             ->method('loadRootServerFile')
-            ->will($this->returnValue($repoPackages));
+            ->willReturn($repoPackages);
 
         // Triggers initialization
         $packages = $repository->getPackages();
@@ -129,7 +129,7 @@ class ComposerRepositoryTest extends TestCase
         $cache = $this->getMockBuilder('Composer\Cache')->disableOriginalConstructor()->getMock();
         $cache->expects($this->any())
             ->method('sha256')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         $properties = [
             'cache' => $cache,
@@ -149,7 +149,7 @@ class ComposerRepositoryTest extends TestCase
 
         $repo->expects($this->any())
             ->method('fetchFile')
-            ->will($this->returnValue([
+            ->willReturn([
                 'packages' => [
                     [[
                         'uid' => 1,
@@ -169,7 +169,7 @@ class ComposerRepositoryTest extends TestCase
                         'version' => '0.6',
                     ]],
                 ],
-            ]));
+            ]);
 
         $reflMethod = new \ReflectionMethod(ComposerRepository::class, 'whatProvides');
         (\PHP_VERSION_ID < 80100) and $reflMethod->setAccessible(true);

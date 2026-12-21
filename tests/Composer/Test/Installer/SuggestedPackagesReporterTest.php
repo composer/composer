@@ -111,13 +111,13 @@ class SuggestedPackagesReporterTest extends TestCase
         $package = $this->createPackageMock();
         $package->expects($this->once())
             ->method('getSuggests')
-            ->will($this->returnValue([
+            ->willReturn([
                 'target-a' => 'reason-a',
                 'target-b' => 'reason-b',
-            ]));
+            ]);
         $package->expects($this->once())
             ->method('getPrettyName')
-            ->will($this->returnValue('package-pretty-name'));
+            ->willReturn('package-pretty-name');
 
         $this->suggestedPackagesReporter->addSuggestionsFromPackage($package);
         self::assertSame([
@@ -215,24 +215,24 @@ class SuggestedPackagesReporterTest extends TestCase
 
         $package1->expects($this->once())
             ->method('getName')
-            ->will($this->returnValue('vendor/package1'));
+            ->willReturn('vendor/package1');
         $package1->expects($this->once())
             ->method('getNames')
-            ->will($this->returnValue(['x', 'y']));
+            ->willReturn(['x', 'y']);
 
         $package2->expects($this->once())
             ->method('getName')
-            ->will($this->returnValue('vendor/package2'));
+            ->willReturn('vendor/package2');
         $package2->expects($this->once())
             ->method('getNames')
-            ->will($this->returnValue(['b']));
+            ->willReturn(['b']);
 
         $repository->expects($this->once())
             ->method('getPackages')
-            ->will($this->returnValue([
+            ->willReturn([
                 $package1,
                 $package2,
-            ]));
+            ]);
 
         $this->suggestedPackagesReporter->addPackage('a', 'b', 'c');
         $this->suggestedPackagesReporter->addPackage('source package', 'target', 'because reasons');
@@ -256,14 +256,14 @@ class SuggestedPackagesReporterTest extends TestCase
 
         $package->expects($this->once())
             ->method('getName')
-            ->will($this->returnValue('acme/polyfill-foo'));
+            ->willReturn('acme/polyfill-foo');
         $package->expects($this->once())
             ->method('getNames')
-            ->will($this->returnValue(['acme/polyfill-foo', 'ext-foo']));
+            ->willReturn(['acme/polyfill-foo', 'ext-foo']);
 
         $repository->expects($this->once())
             ->method('getPackages')
-            ->will($this->returnValue([$package]));
+            ->willReturn([$package]);
 
         $this->suggestedPackagesReporter->addPackage('acme/polyfill-foo', 'ext-foo', 'install the native extension for better performance');
 

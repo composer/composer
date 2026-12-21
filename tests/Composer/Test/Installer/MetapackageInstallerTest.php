@@ -56,11 +56,11 @@ class MetapackageInstallerTest extends TestCase
         $initial = $this->createPackageMock();
         $initial->expects($this->once())
             ->method('getVersion')
-            ->will($this->returnValue('1.0.0'));
+            ->willReturn('1.0.0');
         $target = $this->createPackageMock();
         $target->expects($this->once())
             ->method('getVersion')
-            ->will($this->returnValue('1.0.1'));
+            ->willReturn('1.0.1');
 
         $this->repository
             ->expects($this->exactly(2))
