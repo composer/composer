@@ -83,6 +83,8 @@ class PartialSecurityAdvisoryTest extends TestCase
         yield 'list entirely below the advisory' => ['>=1.0,<1.5', $exact('0.8.0', '0.9.0'), false];
         yield 'list starting at an exclusive upper bound' => ['>=1.0,<1.5', $exact('1.5.0', '1.6.0'), false];
         yield 'list starting at an inclusive upper bound' => ['>=1.0,<=1.5', $exact('1.5.0', '1.6.0'), true];
+        yield 'exclusive and inclusive upper bounds on the same version' => ['<1.5|1.5.0', $exact('1.5.0', '1.6.0'), true];
+        yield 'exclusive and inclusive upper bounds on the same pre-release' => ['<1.5.0-RC1|==1.5.0-RC1', $exact('1.5.0-RC1', '1.6.0'), true];
         yield 'list ending at an exclusive lower bound' => ['>1.0,<1.5', $exact('0.9.0', '1.0.0'), false];
         yield 'list ending at an inclusive lower bound' => ['>=1.0,<1.5', $exact('0.9.0', '1.0.0'), true];
         yield 'list around the advisory' => ['>=1.0,<1.5', $exact('0.9.0', '1.6.0'), false];
