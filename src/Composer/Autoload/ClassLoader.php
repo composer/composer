@@ -101,11 +101,13 @@ class ClassLoader
     private static $registeredLoaders = array();
 
     /**
-     * Autoload closures of the loaders registered with an authoritative class map, keyed by object hash
+     * Autoload closures of the loaders registered with an authoritative class map
      *
-     * @var array<string, \Closure(string):void>
+     * Not stored on the instances to keep them serializable.
+     *
+     * @var \SplObjectStorage<self, \Closure(string):void>|null
      */
-    private static $classMapLoaders = array();
+    private static $classMapLoaders;
 
     /**
      * @param string|null $vendorDir
@@ -418,10 +420,9 @@ class ClassLoader
      */
     public function unregister()
     {
-        $id = spl_object_hash($this);
-        if (isset(self::$classMapLoaders[$id])) {
-            spl_autoload_unregister(self::$classMapLoaders[$id]);
-            unset(self::$classMapLoaders[$id]);
+        if (isset(self::$classMapLoaders[$this])) {
+            spl_autoload_unregister(self::$classMapLoaders[$this]);
+            unset(self::$classMapLoaders[$this]);
         }
         spl_autoload_unregister(array($this, 'loadClass'));
 
@@ -590,17 +591,19 @@ class ClassLoader
             return;
         }
 
-        $id = spl_object_hash($this);
-        if (!isset(self::$classMapLoaders[$id])) {
+        if (null === self::$classMapLoaders) {
+            self::$classMapLoaders = new \SplObjectStorage();
+        }
+        if (!isset(self::$classMapLoaders[$this])) {
             $classMap = $this->classMap;
-            self::$classMapLoaders[$id] = \Closure::bind(static function ($class) use ($classMap) {
+            self::$classMapLoaders->offsetSet($this, \Closure::bind(static function ($class) use ($classMap) {
                 if (isset($classMap[$class])) {
                     include $classMap[$class];
                 }
-            }, null, null);
+            }, null, null));
         }
 
-        spl_autoload_register(self::$classMapLoaders[$id], true, $prepend);
+        spl_autoload_register(self::$classMapLoaders[$this], true, $prepend);
     }
 
     /**
@@ -610,21 +613,21 @@ class ClassLoader
      */
     private function refreshClassMapLoader()
     {
-        $id = spl_object_hash($this);
-        if (!isset(self::$classMapLoaders[$id])) {
+        if (!isset(self::$classMapLoaders[$this])) {
             return;
         }
 
         $functions = spl_autoload_functions();
-        $position = array_search(self::$classMapLoaders[$id], $functions, true);
-        if (false === $position) {
+        // @phpstan-ignore function.alreadyNarrowedType (false is returned before PHP 8 when there are none)
+        if (!is_array($functions) || !in_array(self::$classMapLoaders[$this], $functions, true)) {
             return;
         }
 
-        spl_autoload_unregister(self::$classMapLoaders[$id]);
-        unset(self::$classMapLoaders[$id]);
         // the position can only be kept if it was the first or the last one
-        $this->registerAutoloadFunction(0 === $position);
+        $prepend = $functions[0] === self::$classMapLoaders[$this];
+        spl_autoload_unregister(self::$classMapLoaders[$this]);
+        unset(self::$classMapLoaders[$this]);
+        $this->registerAutoloadFunction($prepend);
     }
 
     /**
