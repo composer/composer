@@ -14,6 +14,7 @@ namespace Composer\Advisory;
 
 use Composer\Pcre\Preg;
 use Composer\Semver\CompilingMatcher;
+use Composer\Semver\Constraint\Bound;
 use Composer\Semver\Constraint\Constraint;
 use Composer\Semver\Constraint\ConstraintInterface;
 use Composer\Semver\Constraint\MultiConstraint;
@@ -91,6 +92,14 @@ class PartialSecurityAdvisory implements JsonSerializable
      */
     public function affectsVersions(ConstraintInterface $versions): bool
     {
+        // an advisory lying entirely below or above the given versions needs no further checks
+        if (
+            self::isBelow($this->affectedVersions->getUpperBound(), $versions->getLowerBound())
+            || self::isBelow($versions->getUpperBound(), $this->affectedVersions->getLowerBound())
+        ) {
+            return false;
+        }
+
         // A list of exact versions is checked one version at a time with the compiled matcher. matches() would
         // compare every part of both constraints, and SecurityAdvisoryPoolFilter reuses the cached results.
         if ($versions instanceof MultiConstraint && $versions->isDisjunctive()) {
@@ -108,6 +117,13 @@ class PartialSecurityAdvisory implements JsonSerializable
         }
 
         return $this->affectedVersions->matches($versions);
+    }
+
+    private static function isBelow(Bound $upper, Bound $lower): bool
+    {
+        $order = version_compare($upper->getVersion(), $lower->getVersion());
+
+        return $order < 0 || ($order === 0 && !($upper->isInclusive() && $lower->isInclusive()));
     }
 
     /**

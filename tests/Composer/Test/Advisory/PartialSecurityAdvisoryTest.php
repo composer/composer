@@ -79,6 +79,15 @@ class PartialSecurityAdvisoryTest extends TestCase
         yield 'list against a single bound' => ['<1.5', $exact('1.6.0', '1.4.0'), true];
         yield 'pre-release of the fixed version in a list' => ['<2.0.0', $exact('2.0.0', '2.0.0-RC1'), true];
         yield 'branch in a list' => ['<2.0.0', $exact('dev-main', '2.1.0'), false];
+        yield 'list entirely above the advisory' => ['>=1.0,<1.5', $exact('3.0.0', '2.0.0'), false];
+        yield 'list entirely below the advisory' => ['>=1.0,<1.5', $exact('0.8.0', '0.9.0'), false];
+        yield 'list starting at an exclusive upper bound' => ['>=1.0,<1.5', $exact('1.5.0', '1.6.0'), false];
+        yield 'list starting at an inclusive upper bound' => ['>=1.0,<=1.5', $exact('1.5.0', '1.6.0'), true];
+        yield 'list ending at an exclusive lower bound' => ['>1.0,<1.5', $exact('0.9.0', '1.0.0'), false];
+        yield 'list ending at an inclusive lower bound' => ['>=1.0,<1.5', $exact('0.9.0', '1.0.0'), true];
+        yield 'list around the advisory' => ['>=1.0,<1.5', $exact('0.9.0', '1.6.0'), false];
+        yield 'branch next to versions above the advisory' => ['>=1.0,<1.5', $exact('dev-main', '2.0.0'), false];
+        yield 'not equal advisory' => ['<>2.0.0', $exact('2.0.0', '2.0.1'), true];
         yield 'match all' => ['>=1.0,<1.5', new MatchAllConstraint(), true];
         yield 'range' => ['>=1.0,<1.5', (new VersionParser())->parseConstraints('^1.4'), true];
         yield 'range not affected' => ['>=1.0,<1.5', (new VersionParser())->parseConstraints('^1.6'), false];
