@@ -74,7 +74,9 @@ class TlsHelperTest extends TestCase
         $names = TlsHelper::getCertificateNames($certificate);
 
         self::assertIsArray($names);
+        self::assertArrayHasKey('cn', $names);
         self::assertSame('example.net', $names['cn']);
+        self::assertArrayHasKey('san', $names);
         self::assertSame([
             'example.com',
             'getcomposer.org',

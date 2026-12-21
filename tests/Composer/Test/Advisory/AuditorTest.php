@@ -981,9 +981,13 @@ vendor/other matched dependency policy "test-list". Reason: internal.',
         self::assertCount(1, $json['filter']['vendor/package']);
 
         $entry = $json['filter']['vendor/package'][0];
+        self::assertArrayHasKey('packageName', $entry);
         self::assertSame('vendor/package', $entry['packageName']);
+        self::assertArrayHasKey('listName', $entry);
         self::assertSame('test-list', $entry['listName']);
+        self::assertArrayHasKey('url', $entry);
         self::assertSame('https://example.com/filtered', $entry['url']);
+        self::assertArrayHasKey('reason', $entry);
         self::assertSame('Some reason', $entry['reason']);
         self::assertIsString($entry['constraint']);
     }
@@ -1169,6 +1173,7 @@ vendor/other matched dependency policy "test-list". Reason: internal.',
         $json = json_decode($io->getOutput(), true);
         self::assertSame(['acme/aliased'], array_keys($json['advisories']));
         self::assertSame('ID-ALIAS', $json['advisories']['acme/aliased'][0]['advisoryId']);
+        self::assertArrayHasKey('abandoned', $json);
         self::assertSame(['acme/aliased' => null], $json['abandoned']);
 
         $auditor->audit($io = new BufferIO(), $repoSet, $this->createPolicyConfig(ListPolicyConfig::AUDIT_FAIL), [$devOnly, $aliased, $branchAlias], Auditor::FORMAT_PLAIN, false);

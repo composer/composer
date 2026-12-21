@@ -38,7 +38,9 @@ class InitCommandTest extends TestCase
     public function testParseValidAuthorString(string $name, ?string $email, string $input): void
     {
         $author = $this->callParseAuthorString(new InitCommand, $input);
+        self::assertArrayHasKey('name', $author);
         self::assertSame($name, $author['name']);
+        self::assertArrayHasKey('email', $author);
         self::assertSame($email, $author['email']);
     }
 

@@ -70,6 +70,7 @@ class CooldownPoolFilterTest extends TestCase
 
         $info = self::getCooldownInfo($filteredPool, 'vendor/pkg', '2.0.0.0');
         self::assertNotNull($info);
+        self::assertArrayHasKey('availableIn', $info);
         self::assertSame('59 days', $info['availableIn']);
     }
 
@@ -91,6 +92,7 @@ class CooldownPoolFilterTest extends TestCase
         self::assertEmpty($filteredPool->getPackages());
         $info = self::getCooldownInfo($filteredPool, 'vendor/pkg', '2.0.0.0');
         self::assertNotNull($info);
+        self::assertArrayHasKey('source', $info);
         self::assertSame('published-time', $info['source']);
     }
 
@@ -109,6 +111,7 @@ class CooldownPoolFilterTest extends TestCase
         self::assertEmpty($filteredPool->getPackages());
         $info = self::getCooldownInfo($filteredPool, 'vendor/pkg', '2.0.0.0');
         self::assertNotNull($info);
+        self::assertArrayHasKey('source', $info);
         self::assertSame('time', $info['source']);
     }
 
@@ -445,6 +448,7 @@ class CooldownPoolFilterTest extends TestCase
         self::assertSame([], $filteredPool->getPackages());
         $info = self::getCooldownInfo($filteredPool, 'vendor/pkg', '1.0.0.0');
         self::assertNotNull($info);
+        self::assertArrayHasKey('source', $info);
         self::assertSame('time', $info['source']);
     }
 

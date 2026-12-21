@@ -30,7 +30,9 @@ class BaseIOTest extends TestCase
         $io->loadConfiguration($config);
 
         $auth = $io->getAuthentication('github.com');
+        self::assertArrayHasKey('username', $auth);
         self::assertSame($token, $auth['username']);
+        self::assertArrayHasKey('password', $auth);
         self::assertSame('x-oauth-basic', $auth['password']);
     }
 

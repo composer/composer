@@ -1865,6 +1865,7 @@ EOF;
         ]);
         $map = $this->generator->buildPackageMap($this->im, $package, [$dep]);
         $parsed = $this->generator->parseAutoloads($map, $package);
+        self::assertArrayHasKey('exclude-from-classmap', $parsed);
         self::assertSame([
             preg_quote(strtr((string) realpath(dirname($this->workingDir)), '\\', '/')).'/excludedroot($|/)',
             preg_quote(strtr((string) realpath($this->workingDir), '\\', '/')).'/root/excl($|/)',
