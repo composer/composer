@@ -1049,13 +1049,6 @@ class ComposerAutoloaderInit$suffix
 {
     private static \$loader;
 
-    public static function loadClassLoader(\$class)
-    {
-        if ('Composer\\Autoload\\ClassLoader' === \$class) {
-            require __DIR__ . '/ClassLoader.php';
-        }
-    }
-
     /**
      * @return \Composer\Autoload\ClassLoader
      */
@@ -1076,13 +1069,7 @@ HEADER;
 PLATFORM_CHECK;
         }
 
-        $file .= <<<CLASSLOADER_INIT
-        spl_autoload_register(array('ComposerAutoloaderInit$suffix', 'loadClassLoader'), true, $prependAutoloader);
-        self::\$loader = \$loader = new \\Composer\\Autoload\\ClassLoader(\\dirname(__DIR__));
-        spl_autoload_unregister(array('ComposerAutoloaderInit$suffix', 'loadClassLoader'));
-
-
-CLASSLOADER_INIT;
+        $file .= $this->getClassLoaderInitialization('true' === $prependAutoloader);
 
         if ($useIncludePath) {
             $file .= <<<'INCLUDE_PATH'
@@ -1168,6 +1155,41 @@ METHOD_FOOTER;
 }
 
 FOOTER;
+    }
+
+    private function getClassLoaderInitialization(bool $prependAutoloader): string
+    {
+        if ($prependAutoloader) {
+            return <<<'PHP'
+        if (!class_exists('Composer\Autoload\ClassLoader', false)) {
+            require __DIR__ . '/ClassLoader.php';
+        }
+        self::$loader = $loader = new \Composer\Autoload\ClassLoader(\dirname(__DIR__));
+
+
+PHP;
+        }
+
+        // When appending, give existing SPL autoloaders priority without invoking legacy __autoload()
+        return <<<'PHP'
+        if (PHP_VERSION_ID < 80000) {
+            $fallback = static function ($class) {
+                if ('Composer\Autoload\ClassLoader' === $class) {
+                    require __DIR__ . '/ClassLoader.php';
+                }
+            };
+            spl_autoload_register($fallback);
+        } elseif (!class_exists('Composer\Autoload\ClassLoader', true)) {
+            require __DIR__ . '/ClassLoader.php';
+        }
+        self::$loader = $loader = new \Composer\Autoload\ClassLoader(\dirname(__DIR__));
+
+        if (PHP_VERSION_ID < 80000) {
+            spl_autoload_unregister($fallback);
+        }
+
+
+PHP;
     }
 
     /**
