@@ -258,7 +258,7 @@ class PerforceTest extends TestCase
         ];
         $this->perforce = new Perforce($repoConfig, 'port', 'path', $this->processExecutor, false, $this->getMockIOInterface());
         $password = $this->perforce->queryP4Password();
-        self::assertEquals('TEST_PASSWORD', $password);
+        self::assertSame('TEST_PASSWORD', $password);
     }
 
     public function testQueryP4PasswordWithPasswordSetInP4VariablesWithWindowsOS(): void

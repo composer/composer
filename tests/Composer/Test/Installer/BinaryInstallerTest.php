@@ -84,7 +84,7 @@ class BinaryInstallerTest extends TestCase
 
         $proc = new ProcessExecutor();
         $proc->execute($this->binDir.'/binary arg', $output);
-        self::assertEquals('', $proc->getErrorOutput());
+        self::assertSame('', $proc->getErrorOutput());
         self::assertEquals('success arg', $output);
     }
 

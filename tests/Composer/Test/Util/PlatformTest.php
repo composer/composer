@@ -60,12 +60,12 @@ class PlatformTest extends TestCase
     public function testExpandPath(): void
     {
         putenv('TESTENV=/home/test');
-        self::assertEquals('/home/test/myPath', Platform::expandPath('%TESTENV%/myPath'));
-        self::assertEquals('/home/test/myPath', Platform::expandPath('$TESTENV/myPath'));
+        self::assertSame('/home/test/myPath', Platform::expandPath('%TESTENV%/myPath'));
+        self::assertSame('/home/test/myPath', Platform::expandPath('$TESTENV/myPath'));
 
         $home = getenv('HOME') ?: getenv('USERPROFILE');
-        self::assertEquals($home . '/test', Platform::expandPath('~/test'));
-        self::assertEquals($home . '\\test', Platform::expandPath('~\\test'));
+        self::assertSame($home . '/test', Platform::expandPath('~/test'));
+        self::assertSame($home . '\\test', Platform::expandPath('~\\test'));
     }
 
     /**
@@ -112,8 +112,8 @@ MOUNTS;
     public function testIsWindows(): void
     {
         // Compare 2 common tests for Windows to the built-in Windows test
-        self::assertEquals(('\\' === DIRECTORY_SEPARATOR), Platform::isWindows());
-        self::assertEquals(defined('PHP_WINDOWS_VERSION_MAJOR'), Platform::isWindows());
+        self::assertSame(('\\' === DIRECTORY_SEPARATOR), Platform::isWindows());
+        self::assertSame(defined('PHP_WINDOWS_VERSION_MAJOR'), Platform::isWindows());
     }
 
     public function testGetAiAgentWithoutAnyAgentEnvVar(): void
