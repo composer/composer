@@ -156,7 +156,7 @@ class ProcessExecutorTest extends TestCase
         self::assertSame(0, $process->countActiveJobs());
         $process->wait();
         $end = microtime(true);
-        self::assertTrue($end - $start < 2, 'Canceling took longer than it should, lasted '.($end - $start));
+        self::assertLessThan(2, $end - $start, 'Canceling took longer than it should, lasted '.($end - $start));
     }
 
     /**
