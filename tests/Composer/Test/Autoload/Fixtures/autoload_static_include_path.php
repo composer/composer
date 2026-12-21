@@ -11,17 +11,17 @@ class ComposerStaticInitIncludePath
         array (
             'Main\\Foo' =>
             array (
-                0 => __DIR__ . '/../..' . '/',
+                0 => __DIR__ . '/../../',
             ),
             'Main\\Bar' =>
             array (
-                0 => __DIR__ . '/../..' . '/',
+                0 => __DIR__ . '/../../',
             ),
         ),
     );
 
     public static $classMap = array (
-        'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
+        'Composer\\InstalledVersions' => __DIR__ . '/../composer/InstalledVersions.php',
     );
 
     public static function getInitializer(ClassLoader $loader)

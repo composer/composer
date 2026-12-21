@@ -1234,11 +1234,15 @@ HEADER;
 
         $filesystem = new Filesystem();
 
+        // extend the last string literal where there is one, to save a concatenation per path when the file is compiled
+        $pathPrefixCode = static function (string $dirCode): string {
+            return str_ends_with($dirCode, "'") ? substr($dirCode, 0, -1) . '/' : $dirCode . " . '/";
+        };
         $vendorDirCode = ' => ' . $filesystem->findShortestPathCode(realpath($targetDir), $vendorPath, true, true);
-        $vendorPathCode = $vendorDirCode . " . '/";
-        $vendorPharPathCode = ' => \'phar://\' . ' . $filesystem->findShortestPathCode(realpath($targetDir), $vendorPath, true, true) . " . '/";
-        $appBaseDirCode = ' => ' . $filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true) . " . '/";
-        $appBaseDirPharCode = ' => \'phar://\' . ' . $filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true) . " . '/";
+        $vendorPathCode = $pathPrefixCode($vendorDirCode);
+        $vendorPharPathCode = ' => \'phar://\' . ' . $pathPrefixCode($filesystem->findShortestPathCode(realpath($targetDir), $vendorPath, true, true));
+        $appBaseDirCode = ' => ' . $pathPrefixCode($filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true));
+        $appBaseDirPharCode = ' => \'phar://\' . ' . $pathPrefixCode($filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true));
 
         // paths are built as $vendorDir . '/path' (or $vendorDir . '' for the vendor dir itself), so match them as such,
         // without trimming: $vendorDir and $baseDir end with a separator when they are a filesystem root like W:\
