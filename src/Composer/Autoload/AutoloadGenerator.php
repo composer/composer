@@ -1270,6 +1270,9 @@ HEADER;
             array_walk_recursive($maps, static function (&$path) use ($filesystem): void {
                 if (is_string($path)) {
                     $path = $filesystem->normalizePath($path);
+                    if (!str_starts_with($path, 'phar://')) {
+                        $path = strtr($path, '/', DIRECTORY_SEPARATOR);
+                    }
                 }
             });
         }
