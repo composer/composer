@@ -422,6 +422,17 @@ class ClassLoader
      */
     public function loadClass($class)
     {
+        // fast paths saving the findFile() call
+        if (isset($this->classMap[$class])) {
+            $includeFile = self::$includeFile;
+            $includeFile($this->classMap[$class]);
+
+            return true;
+        }
+        if ($this->classMapAuthoritative) {
+            return null;
+        }
+
         if ($file = $this->findFile($class)) {
             $includeFile = self::$includeFile;
             $includeFile($file);
