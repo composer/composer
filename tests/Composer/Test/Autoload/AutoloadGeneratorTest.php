@@ -32,6 +32,7 @@ use Composer\Config;
 use Composer\EventDispatcher\EventDispatcher;
 use Composer\Util\Platform;
 use PHPUnit\Framework\MockObject\MockObject;
+use Symfony\Component\Process\Process;
 
 class AutoloadGeneratorTest extends TestCase
 {
@@ -172,6 +173,86 @@ class AutoloadGeneratorTest extends TestCase
         if (is_dir($this->vendorDir)) {
             $this->fs->removeDirectory($this->vendorDir);
         }
+    }
+
+    /**
+     * @dataProvider provideClassLoaderPrecedence
+     */
+    public function testClassLoaderRespectsAutoloaderPrecedence(bool $prepend, string $mode, string $expected): void
+    {
+        $this->configValueMap['prepend-autoloader'] = $prepend;
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, 'Precedence');
+
+        // Use a fresh process because PHPUnit has already loaded ClassLoader
+        $script = <<<'PHP'
+<?php
+$mode = $argv[1];
+
+if ('preloaded' === $mode) {
+    require __DIR__.'/composer/ClassLoader.php';
+}
+
+spl_autoload_register(static function ($class) use ($mode) {
+    if ('Composer\Autoload\ClassLoader' === $class) {
+        echo 'called ';
+
+        if ('provide' === $mode) {
+            require __DIR__.'/composer/ClassLoader.php';
+        }
+    }
+});
+$loader = require __DIR__.'/autoload.php';
+echo spl_autoload_functions()[0] === [$loader, 'loadClass'] ? 'first' : 'last';
+PHP;
+        file_put_contents($this->vendorDir.'/check.php', $script);
+        $process = new Process([PHP_BINARY, '-n', $this->vendorDir.'/check.php', $mode]);
+        $process->run();
+
+        self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        self::assertSame($expected, $process->getOutput());
+    }
+
+    /**
+     * @return iterable<string, array{bool, string, string}>
+     */
+    public static function provideClassLoaderPrecedence(): iterable
+    {
+        yield 'prepend bypasses existing loader' => [true, 'provide', 'first'];
+        yield 'prepend reuses loaded class' => [true, 'preloaded', 'first'];
+        yield 'append uses existing loader' => [false, 'provide', 'called last'];
+        yield 'append falls back to bundled class' => [false, 'miss', 'called last'];
+        yield 'append reuses loaded class' => [false, 'preloaded', 'last'];
+    }
+
+    /**
+     * @requires PHP < 8.0
+     */
+    public function testAppendingDoesNotInvokeLegacyAutoload(): void
+    {
+        $this->configValueMap['prepend-autoloader'] = false;
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, 'Legacy');
+
+        // Define __autoload() in isolation, before any SPL autoloader is registered
+        $script = <<<'PHP'
+<?php
+function __autoload($class)
+{
+    throw new RuntimeException('Unexpected legacy autoload of '.$class);
+}
+
+$loader = require __DIR__.'/autoload.php';
+echo spl_autoload_functions() === [[$loader, 'loadClass']] ? 'ok' : 'unexpected autoloaders';
+PHP;
+        file_put_contents($this->vendorDir.'/legacy.php', $script);
+        $process = new Process([PHP_BINARY, '-n', '-d', 'error_reporting=E_ALL & ~E_DEPRECATED', $this->vendorDir.'/legacy.php']);
+        $process->run();
+
+        self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        self::assertSame('ok', $process->getOutput());
     }
 
     public function testRootPackageAutoloading(): void
