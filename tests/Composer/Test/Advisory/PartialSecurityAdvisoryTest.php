@@ -14,6 +14,9 @@ namespace Composer\Test\Advisory;
 
 use Composer\Advisory\PartialSecurityAdvisory;
 use Composer\Semver\Constraint\Constraint;
+use Composer\Semver\Constraint\ConstraintInterface;
+use Composer\Semver\Constraint\MatchAllConstraint;
+use Composer\Semver\Constraint\MultiConstraint;
 use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
 
@@ -41,6 +44,46 @@ class PartialSecurityAdvisoryTest extends TestCase
 
         self::assertTrue($advisory->affectedVersions->matches(new Constraint('==', $parser->normalize('1'))));
         self::assertFalse($advisory->affectedVersions->matches(new Constraint('==', $parser->normalize('2'))));
+    }
+
+    /**
+     * @dataProvider provideAffectsVersions
+     */
+    public function testAffectsVersions(string $affectedVersions, ConstraintInterface $versions, bool $expected): void
+    {
+        $advisory = PartialSecurityAdvisory::create('acme/package', ['advisoryId' => 'PKSA-test', 'affectedVersions' => $affectedVersions], new VersionParser());
+
+        self::assertSame($expected, $advisory->affectsVersions($versions));
+        self::assertSame($expected, $advisory->affectedVersions->matches($versions), 'affectsVersions() must agree with matches()');
+    }
+
+    /**
+     * @return iterable<string, array{string, ConstraintInterface, bool}>
+     */
+    public static function provideAffectsVersions(): iterable
+    {
+        $exact = static function (string ...$versions): ConstraintInterface {
+            $parser = new VersionParser();
+
+            return MultiConstraint::create(array_map(static function (string $version) use ($parser): Constraint {
+                return new Constraint('=', $parser->normalize($version));
+            }, $versions), false);
+        };
+
+        yield 'single version affected' => ['>=1.0,<1.5', $exact('1.2.0'), true];
+        yield 'single version not affected' => ['>=1.0,<1.5', $exact('1.5.0'), false];
+        yield 'last version of a list affected' => ['>=1.0,<1.5', $exact('2.0.0', '1.5.0', '1.4.9'), true];
+        yield 'no version of a list affected' => ['>=1.0,<1.5', $exact('2.0.0', '1.5.0', '0.9.0'), false];
+        yield 'list against several branches' => ['>=1.0,<1.5|>=2.0,<2.3', $exact('1.5.0', '2.2.0'), true];
+        yield 'list against several branches, none affected' => ['>=1.0,<1.5|>=2.0,<2.3', $exact('1.5.0', '2.3.0', '3.0.0'), false];
+        yield 'list against a single bound' => ['<1.5', $exact('1.6.0', '1.4.0'), true];
+        yield 'pre-release of the fixed version in a list' => ['<2.0.0', $exact('2.0.0', '2.0.0-RC1'), true];
+        yield 'branch in a list' => ['<2.0.0', $exact('dev-main', '2.1.0'), false];
+        yield 'match all' => ['>=1.0,<1.5', new MatchAllConstraint(), true];
+        yield 'range' => ['>=1.0,<1.5', (new VersionParser())->parseConstraints('^1.4'), true];
+        yield 'range not affected' => ['>=1.0,<1.5', (new VersionParser())->parseConstraints('^1.6'), false];
+        yield 'list of ranges' => ['>=1.0,<1.5', (new VersionParser())->parseConstraints('^1.6 || ^1.4'), true];
+        yield 'list mixing versions and ranges' => ['>=1.0,<1.5', MultiConstraint::create([new Constraint('=', '2.0.0.0'), new Constraint('<', '1.2.0.0')], false), true];
     }
 
     /**

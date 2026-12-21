@@ -774,7 +774,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
          */
         $create = static function (array $data, string $name) use ($parser, &$packageConstraintMap): ?PartialSecurityAdvisory {
             $advisory = PartialSecurityAdvisory::create($name, $data, $parser);
-            if (!$advisory->affectedVersions->matches($packageConstraintMap[$name])) {
+            if (!$advisory->affectsVersions($packageConstraintMap[$name])) {
                 return null;
             }
 
@@ -890,7 +890,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                 }
                 if (count($list) > 0) {
                     $advisories[$name] = array_values(array_filter($list, static function (PartialSecurityAdvisory $advisory) use ($constraint): bool {
-                        return $advisory->affectedVersions->matches($constraint);
+                        return $advisory->affectsVersions($constraint);
                     }));
                 }
                 $namesFound[$name] = true;
