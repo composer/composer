@@ -30,7 +30,7 @@ class JsonFormatterTest extends TestCase
         $data = '"' . $backslash . $backslash . $backslash . 'u0119"';
         $expected = '"' . $backslash . $backslash . 'ę"';
         /** @phpstan-ignore staticMethod.dynamicCall, staticMethod.deprecatedClass */
-        self::assertEquals($expected, JsonFormatter::format($data, true, true));
+        self::assertSame($expected, JsonFormatter::format($data, true, true));
     }
 
     /**

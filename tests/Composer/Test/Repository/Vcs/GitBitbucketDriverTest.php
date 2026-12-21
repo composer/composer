@@ -109,7 +109,7 @@ class GitBitbucketDriverTest extends TestCase
             ['url' => $urls[4], 'body' => '{"date": "2016-05-17T13:19:52+00:00"}'],
         ], true);
 
-        self::assertEquals(
+        self::assertSame(
             'main',
             $driver->getRootIdentifier()
         );
@@ -165,7 +165,7 @@ class GitBitbucketDriverTest extends TestCase
     {
         $url = 'https://bitbucket.org/user/repo.git';
 
-        self::assertEquals($url, $driver->getUrl());
+        self::assertSame($url, $driver->getUrl());
 
         self::assertEquals(
             [

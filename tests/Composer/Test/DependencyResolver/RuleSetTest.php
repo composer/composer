@@ -79,7 +79,7 @@ class RuleSetTest extends TestCase
         $ruleSet->add(new GenericRule([1], Rule::RULE_ROOT_REQUIRE, ['packageName' => '', 'constraint' => new MatchAllConstraint]), RuleSet::TYPE_REQUEST);
         $ruleSet->add(new GenericRule([2], Rule::RULE_ROOT_REQUIRE, ['packageName' => '', 'constraint' => new MatchAllConstraint]), RuleSet::TYPE_REQUEST);
 
-        self::assertEquals(2, $ruleSet->count());
+        self::assertSame(2, $ruleSet->count());
     }
 
     public function testRuleById(): void

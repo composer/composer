@@ -70,7 +70,7 @@ class ArrayLoaderTest extends TestCase
 
         $package = $this->loader->load($config);
         $replaces = $package->getReplaces();
-        self::assertEquals('== 1.2.3.4', (string) $replaces['foo']->getConstraint());
+        self::assertSame('== 1.2.3.4', (string) $replaces['foo']->getConstraint());
     }
 
     public function testReleaseAndPublishedDates(): void

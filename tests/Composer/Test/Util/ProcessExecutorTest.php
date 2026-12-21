@@ -62,7 +62,7 @@ class ProcessExecutorTest extends TestCase
     {
         ProcessExecutor::setTimeout(1);
         $process = new ProcessExecutor;
-        self::assertEquals(1, $process->getTimeout());
+        self::assertSame(1, $process->getTimeout());
         ProcessExecutor::setTimeout(60);
     }
 
@@ -151,9 +151,9 @@ class ProcessExecutorTest extends TestCase
         $process->enableAsync();
         $start = microtime(true);
         $promise = $process->executeAsync('sleep 2');
-        self::assertEquals(1, $process->countActiveJobs());
+        self::assertSame(1, $process->countActiveJobs());
         $promise->cancel();
-        self::assertEquals(0, $process->countActiveJobs());
+        self::assertSame(0, $process->countActiveJobs());
         $process->wait();
         $end = microtime(true);
         self::assertTrue($end - $start < 2, 'Canceling took longer than it should, lasted '.($end - $start));

@@ -105,7 +105,7 @@ class InitCommandTest extends TestCase
     {
         $command = new InitCommand;
         $namespace = $command->namespaceFromPackageName('new_projects.acme-extra/package-name');
-        self::assertEquals('NewProjectsAcmeExtra\PackageName', $namespace);
+        self::assertSame('NewProjectsAcmeExtra\PackageName', $namespace);
     }
 
     public function testNamespaceFromInvalidPackageName(): void

@@ -737,6 +737,6 @@ composer https://github.com/old/url (push)
     {
         $downloader = $this->getDownloaderMock();
 
-        self::assertEquals('source', $downloader->getInstallationSource());
+        self::assertSame('source', $downloader->getInstallationSource());
     }
 }

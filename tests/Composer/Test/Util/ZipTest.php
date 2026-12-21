@@ -86,7 +86,7 @@ class ZipTest extends TestCase
 
         $result = Zip::getComposerJson(__DIR__.'/Fixtures/Zip/root.zip');
 
-        self::assertEquals("{\n    \"name\": \"foo/bar\"\n}\n", $result);
+        self::assertSame("{\n    \"name\": \"foo/bar\"\n}\n", $result);
     }
 
     public function testReturnsComposerJsonInFirstFolder(): void
@@ -96,7 +96,7 @@ class ZipTest extends TestCase
         }
 
         $result = Zip::getComposerJson(__DIR__.'/Fixtures/Zip/folder.zip');
-        self::assertEquals("{\n    \"name\": \"foo/bar\"\n}\n", $result);
+        self::assertSame("{\n    \"name\": \"foo/bar\"\n}\n", $result);
     }
 
     public function testMultipleTopLevelDirsIsInvalid(): void
@@ -119,7 +119,7 @@ class ZipTest extends TestCase
 
         $result = Zip::getComposerJson(__DIR__.'/Fixtures/Zip/single-sub.zip');
 
-        self::assertEquals("{\n    \"name\": \"foo/bar\"\n}\n", $result);
+        self::assertSame("{\n    \"name\": \"foo/bar\"\n}\n", $result);
     }
 
     public function testReturnsComposerJsonIgnoringOsMetadataEntries(): void
@@ -133,6 +133,6 @@ class ZipTest extends TestCase
         // These must not be mistaken for additional top-level directories.
         $result = Zip::getComposerJson(__DIR__.'/Fixtures/Zip/metadata.zip');
 
-        self::assertEquals("{\n    \"name\": \"foo/bar\"\n}\n", $result);
+        self::assertSame("{\n    \"name\": \"foo/bar\"\n}\n", $result);
     }
 }

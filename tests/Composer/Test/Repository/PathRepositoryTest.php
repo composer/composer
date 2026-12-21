@@ -99,7 +99,7 @@ class PathRepositoryTest extends TestCase
 
         $versions = [];
 
-        self::assertEquals(3, $repository->count());
+        self::assertSame(3, $repository->count());
 
         foreach ($packages as $package) {
             $versions[$package->getName()] = $package->getVersion();

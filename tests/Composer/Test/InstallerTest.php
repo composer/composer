@@ -141,7 +141,7 @@ class InstallerTest extends TestCase
         $result = $installer->run();
 
         $output = str_replace("\r", '', $io->getOutput());
-        self::assertEquals(0, $result, $output);
+        self::assertSame(0, $result, $output);
 
         $expectedInstalled = $options['install'] ?? [];
         $expectedUpdated = $options['update'] ?? [];

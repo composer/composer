@@ -106,7 +106,7 @@ class RuleTest extends TestCase
 
         $rule = new GenericRule([$p1->getId(), -$p2->getId()], Rule::RULE_PACKAGE_REQUIRES, new Link('baz', 'foo', $emptyConstraint));
 
-        self::assertEquals('baz 1.1 relates to foo * -> satisfiable by foo[2.1].', $rule->getPrettyString($repositorySetMock, $requestMock, $pool, false));
+        self::assertSame('baz 1.1 relates to foo * -> satisfiable by foo[2.1].', $rule->getPrettyString($repositorySetMock, $requestMock, $pool, false));
     }
 
     public function testGetRequiredPackageForLockedFilterListRemovedRule(): void
@@ -126,7 +126,7 @@ class RuleTest extends TestCase
 
         $rule = new GenericRule([], Rule::RULE_LOCKED_FILTER_LIST_REMOVED, ['package' => $package]);
 
-        self::assertEquals(
+        self::assertSame(
             'vendor/malware 1.0 was removed by a dependency policy (e.g. malware) and cannot be installed.',
             $rule->getPrettyString($repositorySetMock, $requestMock, $pool, false)
         );

@@ -25,7 +25,7 @@ class JsonManipulatorTest extends TestCase
     {
         $manipulator = new JsonManipulator($json);
         self::assertTrue($manipulator->addLink($type, $package, $constraint));
-        self::assertEquals($expected, $manipulator->getContents());
+        self::assertSame($expected, $manipulator->getContents());
     }
 
     public static function linkProvider(): array
@@ -1312,7 +1312,7 @@ class JsonManipulatorTest extends TestCase
     {
         $manipulator = new JsonManipulator($json);
         self::assertTrue($manipulator->addLink($type, $package, $constraint, $sortPackages));
-        self::assertEquals($expected, $manipulator->getContents());
+        self::assertSame($expected, $manipulator->getContents());
     }
 
     public static function providerAddLinkAndSortPackages(): array
@@ -1392,7 +1392,7 @@ class JsonManipulatorTest extends TestCase
     {
         $manipulator = new JsonManipulator($json);
 
-        self::assertEquals($expected, $manipulator->removeSubNode('repositories', $name));
+        self::assertSame($expected, $manipulator->removeSubNode('repositories', $name));
         if (null !== $expectedContent) {
             self::assertEquals($expectedContent, $manipulator->getContents());
         }
@@ -1716,7 +1716,7 @@ class JsonManipulatorTest extends TestCase
 
         self::assertTrue($manipulator->removeSubNode('require', 'package/c'));
         self::assertTrue($manipulator->removeSubNode('require-dev', 'package/d'));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": [
         {
             "package": {
@@ -1746,7 +1746,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeSubNode('test', '0'));
-        self::assertEquals('{
+        self::assertSame('{
     "test": {
     }
 }
@@ -1762,7 +1762,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeConfigSetting('preferred-install.foo/*'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "preferred-install": {
         }
@@ -1797,7 +1797,7 @@ class JsonManipulatorTest extends TestCase
 
         self::assertTrue($manipulator->addSubNode('require', 'package/c', '*'));
         self::assertTrue($manipulator->addSubNode('require-dev', 'package/e', '*'));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": [
         {
             "package": {
@@ -1844,7 +1844,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addProperty('extra.foo-bar', true));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": [
         {
             "type": "package",
@@ -1886,7 +1886,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addConfigSetting('preferred-install.my-organization/stable-package', 'dist'));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": [
         {
             "type": "package",
@@ -1930,7 +1930,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addProperty('suggest.new-package', 'new-description'));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": [
         {
             "type": "package",
@@ -1958,7 +1958,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addRepository('bar', ['type' => 'composer']));
-        self::assertEquals('{
+        self::assertSame('{
   "repositories": [
     {
       "name": "bar",
@@ -1976,7 +1976,7 @@ class JsonManipulatorTest extends TestCase
 }");
 
         self::assertTrue($manipulator->addRepository('bar2', ['type' => 'composer']));
-        self::assertEquals("{
+        self::assertSame("{
 \t\"a\": \"b\",
 \t\"repositories\": [{
 \t\t\"name\": \"bar2\",
@@ -1999,7 +1999,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addRepository('bar', ['type' => 'composer'], true));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": [
         {
             "name": "foo",
@@ -2028,7 +2028,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addRepository('bar', ['type' => 'composer'], false));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": [
         {
             "name": "bar",
@@ -2320,7 +2320,7 @@ class JsonManipulatorTest extends TestCase
         $manipulator = new JsonManipulator($from);
 
         self::assertTrue($manipulator->addRepository($name, $config, $append));
-        self::assertEquals($to, $manipulator->getContents());
+        self::assertSame($to, $manipulator->getContents());
     }
 
     public function testAddRepositoryCanOverrideDeepRepos(): void
@@ -2335,7 +2335,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addRepository('baz', ['type' => 'composer']));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": [
         {
             "name": "baz",
@@ -2354,7 +2354,7 @@ class JsonManipulatorTest extends TestCase
         $manipulator = new JsonManipulator($from);
 
         self::assertTrue($manipulator->setRepositoryUrl($name, $url));
-        self::assertEquals($to, $manipulator->getContents());
+        self::assertSame($to, $manipulator->getContents());
     }
 
     /**
@@ -2561,7 +2561,7 @@ class JsonManipulatorTest extends TestCase
         self::assertTrue($manipulator->insertRepository('beta', ['type' => 'vcs', 'url' => 'https://example.org/b'], 'omega', 0));
         self::assertTrue($manipulator->insertRepository('gamma', ['type' => 'vcs', 'url' => 'https://example.org/g'], 'alpha', 1));
         self::assertTrue($manipulator->insertRepository('alpha', ['type' => 'vcs', 'url' => 'https://example.org/alpha'], 'gamma', 0));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": [
         {
             "name": "alpha",
@@ -2604,7 +2604,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeRepository('baz'));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": {
         "packagist.org": false
     }
@@ -2629,7 +2629,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeRepository('baz'));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": [
         {
             "packagist.org": false
@@ -2652,7 +2652,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addRepository('foo', ['type' => 'composer']));
-        self::assertEquals('{
+        self::assertSame('{
     "repositories": [
         {
             "name": "baz",
@@ -2681,7 +2681,7 @@ class JsonManipulatorTest extends TestCase
 
         self::assertTrue($manipulator->addConfigSetting('test', 'a\b'));
         self::assertTrue($manipulator->addConfigSetting('test2', "a\nb\fa"));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "test": "a\\\\b",
         "test2": "a\nb\fa"
@@ -2696,7 +2696,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addConfigSetting('foo.bar', 'baz'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "foo": {
             "bar": "baz"
@@ -2715,7 +2715,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addConfigSetting('bar', 'baz'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "foo": "bar",
         "bar": "baz"
@@ -2735,7 +2735,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addConfigSetting('php', '8.2'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "platform": {
             "php": "8.1"
@@ -2758,7 +2758,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addSubNode('extra', 'allow-contrib', false));
-        self::assertEquals('{
+        self::assertSame('{
     "extra": {
         "symfony": {
             "allow-contrib": true
@@ -2780,7 +2780,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addProperty('extra.allow-contrib', false));
-        self::assertEquals('{
+        self::assertSame('{
     "extra": {
         "symfony": {
             "allow-contrib": true
@@ -2825,7 +2825,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addSubNode('scripts', 'my script', 'bar'));
-        self::assertEquals('{
+        self::assertSame('{
     "scripts": {
         "my script": "bar"
     }
@@ -2842,7 +2842,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addSubNode('extra', 'foo/bar', 2));
-        self::assertEquals('{
+        self::assertSame('{
     "extra": {
         "foo\\/bar": 2
     }
@@ -2862,7 +2862,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeSubNode('extra', 'allow-contrib'));
-        self::assertEquals('{
+        self::assertSame('{
     "extra": {
         "symfony": {
             "allow-contrib": false
@@ -2882,7 +2882,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addConfigSetting('foo', 'zomg'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "foo": "zomg",
         "bar": "baz"
@@ -2900,7 +2900,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addConfigSetting('foo', 50));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "foo": 50
     }
@@ -2920,7 +2920,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addConfigSetting('github-protocols', ['https', 'http']));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "github-oauth": {
             "github.com": "foo"
@@ -2931,7 +2931,7 @@ class JsonManipulatorTest extends TestCase
 ', $manipulator->getContents());
 
         self::assertTrue($manipulator->addConfigSetting('github-oauth', ['github.com' => 'bar', 'alt.example.org' => 'baz']));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "github-oauth": {
             "github.com": "bar",
@@ -2951,7 +2951,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addConfigSetting('github-oauth.bar', 'baz'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "github-oauth": {
             "bar": "baz"
@@ -2974,7 +2974,7 @@ class JsonManipulatorTest extends TestCase
         self::assertTrue($manipulator->addConfigSetting('github-oauth.bar', 'baz'));
         self::assertTrue($manipulator->addConfigSetting('github-oauth2.a.bar', 'baz2'));
         self::assertTrue($manipulator->addConfigSetting('github-oauth3.b', 'c'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "github-oauth": {
             "bar": "baz"
@@ -3001,7 +3001,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addConfigSetting('github-oauth.bar', 'baz'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "github-oauth": {
             "github.com": "foo",
@@ -3021,7 +3021,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addSubNode('github-oauth', 'bar', 'baz'));
-        self::assertEquals('{
+        self::assertSame('{
     "github-oauth": {
         "github.com": "foo",
         "bar": "baz"
@@ -3049,7 +3049,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addConfigSetting('policy.advisories.block', true));
-        self::assertEquals('{
+        self::assertSame('{
     "name": "vendor/pkg",
     "config": {
         "vendor-dir": "vendor",
@@ -3078,7 +3078,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addConfigSetting('policy.advisories.block', false));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "policy": {
             "advisories": {
@@ -3104,7 +3104,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeConfigSetting('policy.advisories.audit'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "policy": {
             "advisories": {
@@ -3143,7 +3143,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeConfigSetting('github-oauth.bar'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "github-oauth": {
             "github.com": "foo"
@@ -3166,7 +3166,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeConfigSetting('github-oauth.bar'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "foo": "bar",
         "github-oauth": {
@@ -3192,7 +3192,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeConfigSetting('platform.php'));
-        self::assertEquals('{
+        self::assertSame('{
     "config": {
         "platform": {
         },
@@ -3219,7 +3219,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeProperty('extra.foo.bar'));
-        self::assertEquals('{
+        self::assertSame('{
     "extra": {
         "foo": {
             "map": {
@@ -3245,7 +3245,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addProperty('extra.foo.bar', 'baz'));
-        self::assertEquals('{
+        self::assertSame('{
     "extra": {
         "foo": {
             "map": {
@@ -3364,7 +3364,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addMainKey('bar', 'baz'));
-        self::assertEquals('{
+        self::assertSame('{
     "foo": "bar",
     "bar": "baz"
 }
@@ -3378,7 +3378,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addMainKey('bar', '$1baz'));
-        self::assertEquals('{
+        self::assertSame('{
     "foo": "bar",
     "bar": "$1baz"
 }
@@ -3390,7 +3390,7 @@ class JsonManipulatorTest extends TestCase
         $manipulator = new JsonManipulator('{}');
 
         self::assertTrue($manipulator->addMainKey('foo', '$1bar'));
-        self::assertEquals('{
+        self::assertSame('{
     "foo": "$1bar"
 }
 ', $manipulator->getContents());
@@ -3403,7 +3403,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addMainKey('foo', 'baz'));
-        self::assertEquals('{
+        self::assertSame('{
     "foo": "baz"
 }
 ', $manipulator->getContents());
@@ -3422,7 +3422,7 @@ class JsonManipulatorTest extends TestCase
 
         self::assertTrue($manipulator->addMainKey('foo', 'baz'));
         self::assertTrue($manipulator->addMainKey('baz', 'quux'));
-        self::assertEquals('{
+        self::assertSame('{
     "a": {
         "foo": "bar",
         "baz": "qux"
@@ -3445,7 +3445,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addMainKey('require-dev', ['foo' => 'qux']));
-        self::assertEquals('{
+        self::assertSame('{
     "require": {
         "php": "5.*"
     },
@@ -3463,7 +3463,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addMainKey('foo', '$1bar'));
-        self::assertEquals('{
+        self::assertSame('{
     "foo": "$1bar"
 }
 ', $manipulator->getContents());
@@ -3496,7 +3496,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeMainKey('repositories'));
-        self::assertEquals('{
+        self::assertSame('{
     "require": {
         "package/a": "*",
         "package/b": "*",
@@ -3510,7 +3510,7 @@ class JsonManipulatorTest extends TestCase
 ', $manipulator->getContents());
 
         self::assertTrue($manipulator->removeMainKey('foo'));
-        self::assertEquals('{
+        self::assertSame('{
     "require": {
         "package/a": "*",
         "package/b": "*",
@@ -3524,7 +3524,7 @@ class JsonManipulatorTest extends TestCase
 
         self::assertTrue($manipulator->removeMainKey('require'));
         self::assertTrue($manipulator->removeMainKey('require-dev'));
-        self::assertEquals('{
+        self::assertSame('{
 }
 ', $manipulator->getContents());
     }
@@ -3616,7 +3616,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->removeMainKeyIfEmpty('repositories'));
-        self::assertEquals('{
+        self::assertSame('{
     "require": {
         "package/a": "*",
         "package/b": "*",
@@ -3631,7 +3631,7 @@ class JsonManipulatorTest extends TestCase
         self::assertTrue($manipulator->removeMainKeyIfEmpty('foo'));
         self::assertTrue($manipulator->removeMainKeyIfEmpty('require'));
         self::assertTrue($manipulator->removeMainKeyIfEmpty('require-dev'));
-        self::assertEquals('{
+        self::assertSame('{
     "require": {
         "package/a": "*",
         "package/b": "*",
@@ -3729,7 +3729,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addMainKey('require-dev', ['foo' => 'qux']));
-        self::assertEquals('{
+        self::assertSame('{
 
   "require": {
     "php": "5.*"
@@ -3751,7 +3751,7 @@ class JsonManipulatorTest extends TestCase
 ');
         self::assertTrue($manipulator->addMainKey('homepage', 'http...'));
         self::assertTrue($manipulator->addMainKey('license', 'mit'));
-        self::assertEquals('{
+        self::assertSame('{
     "require": {
         "package/a": "*"
     },
@@ -3762,7 +3762,7 @@ class JsonManipulatorTest extends TestCase
 
         self::assertTrue($manipulator->removeMainKey('homepage'));
         self::assertTrue($manipulator->removeMainKey('license'));
-        self::assertEquals('{
+        self::assertSame('{
     "require": {
         "package/a": "*"
     }
@@ -3779,7 +3779,7 @@ class JsonManipulatorTest extends TestCase
         $manipulator = new JsonManipulator($from);
 
         self::assertTrue($manipulator->addListItem($mainNode, $value, $append));
-        self::assertEquals($to, $manipulator->getContents());
+        self::assertSame($to, $manipulator->getContents());
     }
 
     /**
@@ -4100,7 +4100,7 @@ class JsonManipulatorTest extends TestCase
         $manipulator = new JsonManipulator($from);
 
         self::assertTrue($manipulator->removeListItem($mainNode, $indexToRemove));
-        self::assertEquals($to, $manipulator->getContents());
+        self::assertSame($to, $manipulator->getContents());
     }
 
     /**
@@ -4234,7 +4234,7 @@ class JsonManipulatorTest extends TestCase
         $manipulator = new JsonManipulator($from);
 
         self::assertTrue($manipulator->insertListItem($mainNode, $value, $indexToInsertAt));
-        self::assertEquals($to, $manipulator->getContents());
+        self::assertSame($to, $manipulator->getContents());
     }
 
     /**
@@ -4376,7 +4376,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addLink('require', 'foo/baz', '^1.0'));
-        self::assertEquals('{
+        self::assertSame('{
   "description": "Some U\u00F1icode",
   "require": {
     "foo/bar": "^1.0",
@@ -5039,7 +5039,7 @@ class JsonManipulatorTest extends TestCase
 }');
 
         self::assertTrue($manipulator->addSubNode('config', 'platform-check', false));
-        self::assertEquals('{
+        self::assertSame('{
     "name": "leoloso/pop",
     "require": {
         "php": "^7.4|^8.0",

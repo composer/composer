@@ -118,10 +118,10 @@ JSON;
         $driver = new GitLabDriver(['url' => $url], $this->io, $this->config, $this->httpDownloader, $this->process);
         $driver->initialize();
 
-        self::assertEquals($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
-        self::assertEquals('mymaster', $driver->getRootIdentifier(), 'Root identifier is the default branch in GitLab');
-        self::assertEquals('git@gitlab.com:mygroup/myproject.git', $driver->getRepositoryUrl(), 'The repository URL is the SSH one by default');
-        self::assertEquals('https://gitlab.com/mygroup/myproject', $driver->getUrl());
+        self::assertSame($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
+        self::assertSame('mymaster', $driver->getRootIdentifier(), 'Root identifier is the default branch in GitLab');
+        self::assertSame('git@gitlab.com:mygroup/myproject.git', $driver->getRepositoryUrl(), 'The repository URL is the SSH one by default');
+        self::assertSame('https://gitlab.com/mygroup/myproject', $driver->getUrl());
 
         return $driver;
     }
@@ -158,10 +158,10 @@ JSON;
         $driver = new GitLabDriver(['url' => $url], $this->io, $this->config, $this->httpDownloader, $this->process);
         $driver->initialize();
 
-        self::assertEquals($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
-        self::assertEquals('mymaster', $driver->getRootIdentifier(), 'Root identifier is the default branch in GitLab');
-        self::assertEquals('https://gitlab.com/mygroup/myproject.git', $driver->getRepositoryUrl(), 'The repository URL is the SSH one by default');
-        self::assertEquals('https://gitlab.com/mygroup/myproject', $driver->getUrl());
+        self::assertSame($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
+        self::assertSame('mymaster', $driver->getRootIdentifier(), 'Root identifier is the default branch in GitLab');
+        self::assertSame('https://gitlab.com/mygroup/myproject.git', $driver->getRepositoryUrl(), 'The repository URL is the SSH one by default');
+        self::assertSame('https://gitlab.com/mygroup/myproject', $driver->getUrl());
 
         return $driver;
     }
@@ -197,10 +197,10 @@ JSON;
         $driver = new GitLabDriver(['url' => $url], $this->io, $this->config, $this->httpDownloader, $this->process);
         $driver->initialize();
 
-        self::assertEquals($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
-        self::assertEquals('mymaster', $driver->getRootIdentifier(), 'Root identifier is the default branch in GitLab');
-        self::assertEquals('https://gitlab.com/mygroup/myproject.git', $driver->getRepositoryUrl(), 'The repository URL is the SSH one by default');
-        self::assertEquals('https://gitlab.com/mygroup/myproject', $driver->getUrl());
+        self::assertSame($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
+        self::assertSame('mymaster', $driver->getRootIdentifier(), 'Root identifier is the default branch in GitLab');
+        self::assertSame('https://gitlab.com/mygroup/myproject.git', $driver->getRepositoryUrl(), 'The repository URL is the SSH one by default');
+        self::assertSame('https://gitlab.com/mygroup/myproject', $driver->getUrl());
 
         return $driver;
     }
@@ -239,8 +239,8 @@ JSON;
         $driver->initialize();
 
         self::assertEquals($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
-        self::assertEquals('1.0.x', $driver->getRootIdentifier(), 'Root identifier is the default branch in GitLab');
-        self::assertEquals($url.'.git', $driver->getRepositoryUrl(), 'The repository URL is the SSH one by default');
+        self::assertSame('1.0.x', $driver->getRootIdentifier(), 'Root identifier is the default branch in GitLab');
+        self::assertSame($url.'.git', $driver->getRepositoryUrl(), 'The repository URL is the SSH one by default');
         self::assertEquals($url, $driver->getUrl());
     }
 
@@ -510,7 +510,7 @@ JSON;
         $driver = new GitLabDriver(['url' => $url], $this->io, $this->config, $this->httpDownloader, $this->process);
         $driver->initialize();
 
-        self::assertEquals($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
+        self::assertSame($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
     }
 
     public function testGitlabSubGroup(): void
@@ -542,7 +542,7 @@ JSON;
         $driver = new GitLabDriver(['url' => $url], $this->io, $this->config, $this->httpDownloader, $this->process);
         $driver->initialize();
 
-        self::assertEquals($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
+        self::assertSame($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
     }
 
     public function testGitlabSubDirectorySubGroup(): void
@@ -574,7 +574,7 @@ JSON;
         $driver = new GitLabDriver(['url' => $url], $this->io, $this->config, $this->httpDownloader, $this->process);
         $driver->initialize();
 
-        self::assertEquals($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
+        self::assertSame($apiUrl, $driver->getApiUrl(), 'API URL is derived from the repository URL');
     }
 
     public function testForwardsOptions(): void
@@ -645,7 +645,7 @@ JSON;
         $config->merge(['config' => ['gitlab-protocol' => 'http']]);
         $driver = new GitLabDriver(['url' => $url], $this->io, $config, $this->httpDownloader, $this->process);
         $driver->initialize();
-        self::assertEquals('https://gitlab.com/mygroup/myproject.git', $driver->getRepositoryUrl(), 'Repository URL matches config request for http not git');
+        self::assertSame('https://gitlab.com/mygroup/myproject.git', $driver->getRepositoryUrl(), 'Repository URL matches config request for http not git');
     }
 
     /**

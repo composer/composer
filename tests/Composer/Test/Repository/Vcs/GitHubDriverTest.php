@@ -91,7 +91,7 @@ class GitHubDriverTest extends TestCase
         $gitHubDriver->initialize();
         $this->setAttribute($gitHubDriver, 'tags', [$identifier => $sha]);
 
-        self::assertEquals('test_master', $gitHubDriver->getRootIdentifier());
+        self::assertSame('test_master', $gitHubDriver->getRootIdentifier());
 
         $dist = $gitHubDriver->getDist($sha);
         self::assertIsArray($dist);
@@ -134,7 +134,7 @@ class GitHubDriverTest extends TestCase
         $gitHubDriver->initialize();
         $this->setAttribute($gitHubDriver, 'tags', [$identifier => $sha]);
 
-        self::assertEquals('test_master', $gitHubDriver->getRootIdentifier());
+        self::assertSame('test_master', $gitHubDriver->getRootIdentifier());
 
         $dist = $gitHubDriver->getDist($sha);
         self::assertIsArray($dist);
@@ -180,7 +180,7 @@ class GitHubDriverTest extends TestCase
         $gitHubDriver->initialize();
         $this->setAttribute($gitHubDriver, 'tags', [$identifier => $sha]);
 
-        self::assertEquals('test_master', $gitHubDriver->getRootIdentifier());
+        self::assertSame('test_master', $gitHubDriver->getRootIdentifier());
 
         $dist = $gitHubDriver->getDist($sha);
         self::assertIsArray($dist);
@@ -514,7 +514,7 @@ FUNDING;
         $gitHubDriver = new GitHubDriver($repoConfig, $io, $this->config, $httpDownloader, $process);
         $gitHubDriver->initialize();
 
-        self::assertEquals('test_master', $gitHubDriver->getRootIdentifier());
+        self::assertSame('test_master', $gitHubDriver->getRootIdentifier());
 
         $dist = $gitHubDriver->getDist($sha);
         self::assertIsArray($dist);

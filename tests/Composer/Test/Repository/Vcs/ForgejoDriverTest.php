@@ -73,7 +73,7 @@ class ForgejoDriverTest extends TestCase
         );
 
         $driver = $this->initializeDriver('https://codeberg.org/acme/repo.git');
-        self::assertEquals('main', $driver->getRootIdentifier());
+        self::assertSame('main', $driver->getRootIdentifier());
 
         $sha = 'SOMESHA';
         $dist = $driver->getDist($sha);
