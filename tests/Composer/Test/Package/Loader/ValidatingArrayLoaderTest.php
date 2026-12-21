@@ -995,7 +995,7 @@ class ValidatingArrayLoaderTest extends TestCase
         $runtime = $this->getMockBuilder(Runtime::class)->getMock();
         $runtime->method('getExtensions')->willReturn(['Acme Corp - Some Extension']);
         $runtime->method('getExtensionVersion')->willReturn('1.0.0');
-        $runtime->method('getConstant')->willReturnMap([
+        $runtime->expects($this->exactly(3))->method('getConstant')->willReturnMap([
             ['PHP_VERSION', null, '8.2.0'],
             ['PHP_DEBUG', null, false],
         ]);

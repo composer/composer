@@ -1407,7 +1407,7 @@ Linked Version => 1.2.11',
         $runtime
             ->method('getExtensions')
             ->willReturn([]);
-        $runtime
+        $runtime->expects($this->exactly(3))
             ->method('getConstant')
             ->willReturnMap(
                 [

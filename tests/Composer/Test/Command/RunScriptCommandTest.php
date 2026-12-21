@@ -43,7 +43,7 @@ class RunScriptCommandTest extends TestCase
         $scriptName = 'testScript';
 
         $input = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $input
+        $input->expects($this->atLeast(3))
             ->method('getOption')
             ->willReturnMap([
                 ['list', false],
@@ -51,7 +51,7 @@ class RunScriptCommandTest extends TestCase
                 ['no-dev', $noDev],
             ]);
 
-        $input
+        $input->expects($this->exactly(2))
             ->method('getArgument')
             ->willReturnMap([
                 ['script', $scriptName],
