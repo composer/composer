@@ -480,13 +480,13 @@ class ConfigTest extends TestCase
         $result = $config->get('audit');
         Platform::clearEnv('COMPOSER_SECURITY_BLOCKING_ABANDONED');
         self::assertArrayHasKey('block-abandoned', $result);
-        self::assertSame(true, $result['block-abandoned']);
+        self::assertTrue($result['block-abandoned']);
 
         Platform::putEnv('COMPOSER_SECURITY_BLOCKING_ABANDONED', '0');
         $result = $config->get('audit');
         Platform::clearEnv('COMPOSER_SECURITY_BLOCKING_ABANDONED');
         self::assertArrayHasKey('block-abandoned', $result);
-        self::assertSame(false, $result['block-abandoned']);
+        self::assertFalse($result['block-abandoned']);
     }
 
     public function testPolicy(): void

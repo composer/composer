@@ -249,7 +249,7 @@ class StreamContextFactoryTest extends TestCase
         $options = StreamContextFactory::initOptions('https://example.org', $options);
         $headers = implode(' ', $options['http']['header']);
 
-        self::assertNotSame(false, stripos($headers, 'Proxy-Authorization'));
+        self::assertNotFalse(stripos($headers, 'Proxy-Authorization'));
     }
 
     public function testInitOptionsForCurlDoesNotIncludeProxyAuthHeaders(): void
