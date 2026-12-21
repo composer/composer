@@ -295,6 +295,41 @@ PHP;
         }
     }
 
+    public function testAbsolutePathsAreNormalized(): void
+    {
+        $this->configValueMap['autoloader-absolute-paths'] = true;
+
+        $projectDir = $this->workingDir.'/project';
+        $sharedDir = $this->workingDir.'/shared';
+        $this->vendorDir = $projectDir.'/vendor';
+        $this->fs->ensureDirectoryExists($this->vendorDir);
+        $this->fs->ensureDirectoryExists($sharedDir.'/src');
+        $this->fs->ensureDirectoryExists($sharedDir.'/lib');
+        file_put_contents($sharedDir.'/lib/lib.php', '<?php class NormalizedPathsLib {}');
+        file_put_contents($sharedDir.'/functions.php', '<?php');
+        chdir($projectDir);
+
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $package->setAutoload([
+            'psr-4' => ['Acme\\' => '', 'Shared\\' => '../shared/src'],
+            'psr-0' => ['Legacy_' => '.'],
+            'classmap' => ['../shared/lib'],
+            'files' => ['../shared/functions.php'],
+        ]);
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', false, '_NormalizedPaths');
+
+        require $this->vendorDir.'/composer/autoload_static.php';
+        $static = 'Composer\Autoload\ComposerStaticInit_NormalizedPaths';
+        // opcache uses a single key only if the paths are identical to the resolved ones
+        self::assertSame([realpath($projectDir)], $static::$prefixDirsPsr4['Acme\\']);
+        self::assertSame([realpath($sharedDir.'/src')], $static::$prefixDirsPsr4['Shared\\']);
+        self::assertSame([realpath($projectDir)], $static::$prefixesPsr0['L']['Legacy_']);
+        self::assertSame(realpath($sharedDir.'/lib/lib.php'), $static::$classMap['NormalizedPathsLib']);
+        self::assertSame([realpath($sharedDir.'/functions.php')], array_values($static::$files));
+    }
+
     public function testRootPackageAutoloading(): void
     {
         $package = new RootPackage('root/a', '1.0', '1.0');

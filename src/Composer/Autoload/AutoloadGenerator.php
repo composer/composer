@@ -1265,7 +1265,15 @@ HEADER;
             $maps[substr($prop, $prefixLen)] = $value;
         }
 
-        // absolute paths have no /.. segment, which lets opcache store a single key per included file instead of two
+        if ($absolutePaths) {
+            // opcache only stores a single key per included file if the path is identical to the resolved one
+            array_walk_recursive($maps, static function (&$path) use ($filesystem): void {
+                if (is_string($path)) {
+                    $path = $filesystem->normalizePath($path);
+                }
+            });
+        }
+
         $relativePathCodes = $absolutePaths ? [] : [
             $absoluteVendorDirCode => $vendorDirCode,
             $absoluteVendorPathCode => $vendorPathCode,
