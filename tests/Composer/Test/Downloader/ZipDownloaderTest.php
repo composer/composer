@@ -191,7 +191,7 @@ class ZipDownloaderTest extends TestCase
         $loop = new Loop($this->httpDownloader);
         $loop->wait([$promise]);
 
-        self::assertFalse(file_exists($outsideDir.'/evil.txt'), 'nothing must be written through the directory symlink to outside the extraction directory');
+        self::assertFileDoesNotExist($outsideDir.'/evil.txt', 'nothing must be written through the directory symlink to outside the extraction directory');
         self::assertFalse(is_link($extractDir.'/sub'), 'the pre-existing directory symlink must be removed before extraction');
         self::assertSame('OWNED', file_get_contents($extractDir.'/sub/evil.txt'));
     }
