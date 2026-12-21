@@ -25,18 +25,14 @@ class MetapackageInstallerTest extends TestCase
      * @var MetapackageInstaller
      */
     private $installer;
-    /**
-     * @var \Composer\IO\IOInterface&\PHPUnit\Framework\MockObject\MockObject
-     */
-    private $io;
 
     protected function setUp(): void
     {
         $this->repository = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
 
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
 
-        $this->installer = new MetapackageInstaller($this->io);
+        $this->installer = new MetapackageInstaller($io);
     }
 
     public function testInstall(): void
