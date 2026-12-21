@@ -73,6 +73,11 @@ class AutoloadGenerator
     private $apcuPrefix;
 
     /**
+     * @var bool|null
+     */
+    private $absolutePaths;
+
+    /**
      * @var bool
      */
     private $dryRun = false;
@@ -122,6 +127,16 @@ class AutoloadGenerator
     {
         $this->apcu = $apcu;
         $this->apcuPrefix = $apcuPrefix;
+    }
+
+    /**
+     * Whether generated autoloader contains absolute paths, null to use the autoloader-absolute-paths config value
+     *
+     * @return void
+     */
+    public function setAbsolutePaths(?bool $absolutePaths)
+    {
+        $this->absolutePaths = $absolutePaths;
     }
 
     /**
@@ -454,7 +469,7 @@ EOF;
         } elseif (file_exists($includeFilesFilePath)) {
             unlink($includeFilesFilePath);
         }
-        $filesystem->filePutContentsIfModified($targetDir.'/autoload_static.php', $this->getStaticFile($suffix, $targetDir, $vendorPath, $basePath, $config->get('autoloader-absolute-paths') === true));
+        $filesystem->filePutContentsIfModified($targetDir.'/autoload_static.php', $this->getStaticFile($suffix, $targetDir, $vendorPath, $basePath, $this->absolutePaths ?? ($config->get('autoloader-absolute-paths') === true)));
         $checkPlatform = $config->get('platform-check') !== false && !($this->platformRequirementFilter instanceof IgnoreAllPlatformRequirementFilter);
         $platformCheckContent = null;
         if ($checkPlatform) {

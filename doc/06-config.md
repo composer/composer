@@ -1382,6 +1382,9 @@ be moved or built in another directory than the one it runs in without running
 `dump-autoload` again. See the [autoloader optimization](articles/autoloader-optimization.md#opcache-optimization-absolute-paths)
 guide for details.
 
+The `COMPOSER_AUTOLOADER_ABSOLUTE_PATHS` environment variable overrides this
+value, and `dump-autoload --absolute-paths` enables it for a single run.
+
 ## github-domains
 
 Defaults to `["github.com"]`. A list of domains to use in github mode. This is

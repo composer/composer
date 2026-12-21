@@ -114,8 +114,15 @@ optimization above.
 
 ### How to run it?
 
-Set `"autoloader-absolute-paths": true` inside the config key of composer.json,
-then run `dump-autoload`, `install` or `update`.
+There are a few options to enable this:
+
+- Set `"autoloader-absolute-paths": true` inside the config key of composer.json
+- Set the `COMPOSER_AUTOLOADER_ABSOLUTE_PATHS=1` environment variable when
+  running `install`, `update` or `dump-autoload`
+- Call `dump-autoload` with `--absolute-paths`
+
+The environment variable and the flag let you enable it for production builds
+only, without affecting other environments.
 
 ### What does it do?
 
