@@ -314,7 +314,7 @@ class ZipDownloaderTest extends TestCase
             ->willReturn(true);
         $zipArchive->expects($this->once())
             ->method('extractTo')
-            ->will($this->throwException(new \ErrorException('Not a directory')));
+            ->willThrowException(new \ErrorException('Not a directory'));
 
         $this->setPrivateProperty('zipArchiveObject', $zipArchive, $downloader);
         $promise = $downloader->extract($this->package, $this->filename, 'vendor/dir');

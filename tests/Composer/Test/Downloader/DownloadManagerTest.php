@@ -672,7 +672,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('prepare')
             ->with('uninstall', $initial, 'vendor/bundles/FOS/UserBundle')
-            ->will($this->throwException(new \RuntimeException('Source directory has uncommitted changes.')));
+            ->willThrowException(new \RuntimeException('Source directory has uncommitted changes.'));
         $sourceDownloader
             ->expects($this->never())
             ->method('remove');
@@ -1212,7 +1212,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->throwException(new \RuntimeException("Foo")));
+            ->willThrowException(new \RuntimeException("Foo"));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -1271,7 +1271,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->throwException(new \RuntimeException("Foo")));
+            ->willThrowException(new \RuntimeException("Foo"));
 
         $downloaderSuccess = $this->createDownloaderMock();
         $downloaderSuccess
