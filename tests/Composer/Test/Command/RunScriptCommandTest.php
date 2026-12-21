@@ -18,7 +18,7 @@ use Composer\Script\Event as ScriptEvent;
 use Composer\Test\TestCase;
 use Symfony\Component\Process\Process;
 
-class RunScriptCommandTest extends TestCase
+final class RunScriptCommandTest extends TestCase
 {
     public function testCliScriptInheritsEnvironment(): void
     {

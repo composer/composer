@@ -16,7 +16,7 @@ use Composer\Console\Osc7501ProgramStatusEncoder;
 use Composer\Console\ProgramStatus;
 use Composer\Test\TestCase;
 
-class Osc7501ProgramStatusEncoderTest extends TestCase
+final class Osc7501ProgramStatusEncoderTest extends TestCase
 {
     public function testCommandStartReportsWorking(): void
     {

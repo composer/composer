@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use Generator;
 
-class FundCommandTest extends TestCase
+final class FundCommandTest extends TestCase
 {
     /**
      * @dataProvider useCaseProvider

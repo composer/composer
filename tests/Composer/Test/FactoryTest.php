@@ -16,7 +16,7 @@ use Composer\Factory;
 use Composer\IO\BufferIO;
 use Composer\Util\Platform;
 
-class FactoryTest extends TestCase
+final class FactoryTest extends TestCase
 {
     public function tearDown(): void
     {

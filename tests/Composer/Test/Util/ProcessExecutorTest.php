@@ -22,7 +22,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Output\StreamOutput;
 
-class ProcessExecutorTest extends TestCase
+final class ProcessExecutorTest extends TestCase
 {
     public function testExecuteCapturesOutput(): void
     {

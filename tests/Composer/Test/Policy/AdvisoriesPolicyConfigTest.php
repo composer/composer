@@ -23,7 +23,7 @@ use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
 
-class AdvisoriesPolicyConfigTest extends TestCase
+final class AdvisoriesPolicyConfigTest extends TestCase
 {
     /**
      * @return iterable<array<mixed>>

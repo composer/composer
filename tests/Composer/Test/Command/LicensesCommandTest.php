@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 
-class LicensesCommandTest extends TestCase
+final class LicensesCommandTest extends TestCase
 {
     protected function setUp(): void
     {

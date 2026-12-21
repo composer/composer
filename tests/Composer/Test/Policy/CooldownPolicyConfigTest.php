@@ -20,7 +20,7 @@ use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
 use Composer\Util\Platform;
 
-class CooldownPolicyConfigTest extends TestCase
+final class CooldownPolicyConfigTest extends TestCase
 {
     protected function tearDown(): void
     {

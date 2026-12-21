@@ -17,7 +17,7 @@ use Composer\Package\Link;
 use Composer\Test\TestCase;
 use Symfony\Component\Console\Command\Command;
 
-class SuggestsCommandTest extends TestCase
+final class SuggestsCommandTest extends TestCase
 {
     public function testInstalledPackagesWithNoSuggestions(): void
     {

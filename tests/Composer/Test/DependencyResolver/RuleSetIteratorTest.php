@@ -20,7 +20,7 @@ use Composer\DependencyResolver\Pool;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
 
-class RuleSetIteratorTest extends TestCase
+final class RuleSetIteratorTest extends TestCase
 {
     /** @var array<RuleSet::TYPE_*, Rule[]> */
     protected $rules;

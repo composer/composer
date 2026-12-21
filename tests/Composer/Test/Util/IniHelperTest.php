@@ -19,7 +19,7 @@ use Composer\Test\TestCase;
 /**
  * @author John Stevenson <john-stevenson@blueyonder.co.uk>
  */
-class IniHelperTest extends TestCase
+final class IniHelperTest extends TestCase
 {
     /**
      * @var string|false

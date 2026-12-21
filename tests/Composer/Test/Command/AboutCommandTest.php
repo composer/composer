@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Composer;
 use Composer\Test\TestCase;
 
-class AboutCommandTest extends TestCase
+final class AboutCommandTest extends TestCase
 {
     public function testAbout(): void
     {

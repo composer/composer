@@ -19,7 +19,7 @@ use Composer\Util\Platform;
 use Composer\Util\Loop;
 use Composer\Util\HttpDownloader;
 
-class XzDownloaderTest extends TestCase
+final class XzDownloaderTest extends TestCase
 {
     /**
      * @var Filesystem

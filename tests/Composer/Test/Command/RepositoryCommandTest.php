@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use RuntimeException;
 
-class RepositoryCommandTest extends TestCase
+final class RepositoryCommandTest extends TestCase
 {
     public function testListWithNoRepositories(): void
     {

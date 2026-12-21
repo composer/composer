@@ -21,7 +21,7 @@ use PharData;
 /**
  * @author Wissem Riahi <wissemr@gmail.com>
  */
-class TarTest extends TestCase
+final class TarTest extends TestCase
 {
     public function testReturnsNullifTheTarIsNotFound(): void
     {

@@ -22,7 +22,7 @@ use Composer\Factory;
 /**
  * @author Matt Whittom <Matt.Whittom@veteransunited.com>
  */
-class PerforceDownloaderTest extends TestCase
+final class PerforceDownloaderTest extends TestCase
 {
     /** @var Config */
     protected $config;

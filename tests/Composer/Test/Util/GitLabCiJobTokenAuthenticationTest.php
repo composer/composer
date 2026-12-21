@@ -18,7 +18,7 @@ use Composer\Test\TestCase;
 use Composer\Util\AuthHelper;
 use Composer\Util\GitLab;
 
-class GitLabCiJobTokenAuthenticationTest extends TestCase
+final class GitLabCiJobTokenAuthenticationTest extends TestCase
 {
     private const ORIGIN = 'gitlab.example.com';
     private const JOB_TOKEN = 'job-token-value';

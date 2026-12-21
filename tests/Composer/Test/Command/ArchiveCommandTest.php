@@ -26,7 +26,7 @@ use Composer\Command\ArchiveCommand;
 use Composer\EventDispatcher\EventDispatcher;
 use Symfony\Component\Console\Output\OutputInterface;
 
-class ArchiveCommandTest extends TestCase
+final class ArchiveCommandTest extends TestCase
 {
     public function testUsesConfigFromComposerObject(): void
     {

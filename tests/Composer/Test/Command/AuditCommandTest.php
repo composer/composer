@@ -20,7 +20,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Platform;
 use UnexpectedValueException;
 
-class AuditCommandTest extends TestCase
+final class AuditCommandTest extends TestCase
 {
     public function testSuccessfulResponseCodeWhenNoPackagesAreRequired(): void
     {

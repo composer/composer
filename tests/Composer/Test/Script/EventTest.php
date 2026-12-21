@@ -17,7 +17,7 @@ use Composer\Config;
 use Composer\Script\Event;
 use Composer\Test\TestCase;
 
-class EventTest extends TestCase
+final class EventTest extends TestCase
 {
     public function testEventSetsOriginatingEvent(): void
     {

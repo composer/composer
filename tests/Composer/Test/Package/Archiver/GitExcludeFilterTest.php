@@ -16,7 +16,7 @@ use Composer\Package\Archiver\GitExcludeFilter;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 
-class GitExcludeFilterTest extends TestCase
+final class GitExcludeFilterTest extends TestCase
 {
     /**
      * @dataProvider providePatterns

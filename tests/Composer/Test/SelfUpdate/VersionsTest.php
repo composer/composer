@@ -17,7 +17,7 @@ use Composer\SelfUpdate\Versions;
 use Composer\Test\Mock\HttpDownloaderMock;
 use Composer\Test\TestCase;
 
-class VersionsTest extends TestCase
+final class VersionsTest extends TestCase
 {
     /**
      * @param  array{version: string, maintenance?: string, maintenance-until?: string|null, lts?: bool} $entry

@@ -17,7 +17,7 @@ use Composer\IO\NullIO;
 use Composer\Test\TestCase;
 use Symfony\Component\Process\Process;
 
-class ExecCommandTest extends TestCase
+final class ExecCommandTest extends TestCase
 {
     public function testExecFindsInstalledBinaryOnPath(): void
     {

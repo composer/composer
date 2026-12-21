@@ -30,7 +30,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 use Composer\Util\Platform;
 
-class PluginInstallerTest extends TestCase
+final class PluginInstallerTest extends TestCase
 {
     /**
      * @var Composer

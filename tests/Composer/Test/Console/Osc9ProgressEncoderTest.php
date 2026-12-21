@@ -16,7 +16,7 @@ use Composer\Console\Osc9ProgressEncoder;
 use Composer\Console\ProgramStatus;
 use Composer\Test\TestCase;
 
-class Osc9ProgressEncoderTest extends TestCase
+final class Osc9ProgressEncoderTest extends TestCase
 {
     public function testCommandStartDoesNotActivateProgress(): void
     {

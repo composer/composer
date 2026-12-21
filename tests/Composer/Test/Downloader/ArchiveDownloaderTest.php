@@ -22,7 +22,7 @@ use Composer\Util\Loop;
 use Composer\Util\ProcessExecutor;
 use React\Promise\PromiseInterface;
 
-class ArchiveDownloaderTest extends TestCase
+final class ArchiveDownloaderTest extends TestCase
 {
     /** @var \Composer\Config&\PHPUnit\Framework\MockObject\MockObject */
     protected $config;

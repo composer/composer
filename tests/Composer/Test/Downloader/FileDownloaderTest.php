@@ -24,7 +24,7 @@ use Composer\Util\Loop;
 use Composer\Config;
 use Composer\PartialComposer;
 
-class FileDownloaderTest extends TestCase
+final class FileDownloaderTest extends TestCase
 {
     /** @var \Composer\Util\HttpDownloader&\PHPUnit\Framework\MockObject\MockObject */
     private $httpDownloader;

@@ -20,7 +20,7 @@ use Composer\Repository\FilterListProviderInterface;
 use Composer\Repository\PackageRepository;
 use Composer\Test\TestCase;
 
-class FilterListProviderSetTest extends TestCase
+final class FilterListProviderSetTest extends TestCase
 {
     public function testGetMatchingFilterListsOnlyReturnsConfiguredLists(): void
     {
