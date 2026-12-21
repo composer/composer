@@ -1555,7 +1555,7 @@ EOF;
                     [ScriptEvents::POST_AUTOLOAD_DUMP, false],
                 ];
 
-                self::assertSame(array_shift($series), [$type, $dev]);
+                self::assertSame([$type, $dev], array_shift($series));
 
                 return 0;
             });
