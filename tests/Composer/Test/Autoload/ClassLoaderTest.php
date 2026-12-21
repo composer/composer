@@ -18,7 +18,7 @@ use Composer\Test\TestCase;
 /**
  * Tests the Composer\Autoload\ClassLoader class.
  */
-class ClassLoaderTest extends TestCase
+final class ClassLoaderTest extends TestCase
 {
     /**
      * Tests regular PSR-0 and PSR-4 class loading.

@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use InvalidArgumentException;
 
-class SearchCommandTest extends TestCase
+final class SearchCommandTest extends TestCase
 {
     /**
      * @dataProvider provideSearch

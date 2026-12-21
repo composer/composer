@@ -18,7 +18,7 @@ use Composer\Json\JsonManipulator;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 
-class JsonConfigSourceTest extends TestCase
+final class JsonConfigSourceTest extends TestCase
 {
     /** @var Filesystem */
     private $fs;

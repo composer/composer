@@ -15,7 +15,7 @@ namespace Composer\Test\Util;
 use Composer\Test\TestCase;
 use Composer\Util\ForgejoUrl;
 
-class ForgejoUrlTest extends TestCase
+final class ForgejoUrlTest extends TestCase
 {
     /**
      * @dataProvider createProvider

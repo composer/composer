@@ -18,7 +18,7 @@ use Composer\Util\Platform;
 use Composer\Util\StreamContextFactory;
 use Composer\Test\TestCase;
 
-class StreamContextFactoryTest extends TestCase
+final class StreamContextFactoryTest extends TestCase
 {
     /** @var array<string, string|false> */
     private $originalCodingAgentEnv = [];

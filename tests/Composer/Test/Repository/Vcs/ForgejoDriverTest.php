@@ -20,7 +20,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 use PHPUnit\Framework\MockObject\MockObject;
 
-class ForgejoDriverTest extends TestCase
+final class ForgejoDriverTest extends TestCase
 {
     /** @var string */
     private $home;

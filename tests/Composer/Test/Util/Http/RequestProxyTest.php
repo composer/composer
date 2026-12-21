@@ -15,7 +15,7 @@ namespace Composer\Test\Util\Http;
 use Composer\Util\Http\RequestProxy;
 use Composer\Test\TestCase;
 
-class RequestProxyTest extends TestCase
+final class RequestProxyTest extends TestCase
 {
     public function testFactoryNone(): void
     {

@@ -18,7 +18,7 @@ use Composer\Package\Link;
 use Composer\Package\Version\VersionParser;
 use Composer\Test\TestCase;
 
-class ArrayLoaderTest extends TestCase
+final class ArrayLoaderTest extends TestCase
 {
     /**
      * @var ArrayLoader

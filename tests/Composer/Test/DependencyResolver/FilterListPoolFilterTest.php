@@ -30,7 +30,7 @@ use Composer\Semver\Constraint\Constraint;
 use Composer\Test\Mock\HttpDownloaderMock;
 use Composer\Test\TestCase;
 
-class FilterListPoolFilterTest extends TestCase
+final class FilterListPoolFilterTest extends TestCase
 {
     /** @var HttpDownloaderMock */
     private $httpDownloaderMock;

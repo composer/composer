@@ -16,7 +16,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Platform;
 use RuntimeException;
 
-class PolicyCommandTest extends TestCase
+final class PolicyCommandTest extends TestCase
 {
     public function testAddSourceCreatesNewList(): void
     {

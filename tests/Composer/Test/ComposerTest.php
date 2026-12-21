@@ -14,7 +14,7 @@ namespace Composer\Test;
 
 use Composer\Composer;
 
-class ComposerTest extends TestCase
+final class ComposerTest extends TestCase
 {
     public function testSetGetPackage(): void
     {

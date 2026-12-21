@@ -16,7 +16,7 @@ use Composer\Config;
 use Composer\IO\BufferIO;
 use Composer\Test\TestCase;
 
-class BaseIOTest extends TestCase
+final class BaseIOTest extends TestCase
 {
     /**
      * @dataProvider provideValidGithubTokens

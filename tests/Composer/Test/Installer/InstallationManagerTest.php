@@ -19,7 +19,7 @@ use Composer\DependencyResolver\Operation\UpdateOperation;
 use Composer\DependencyResolver\Operation\UninstallOperation;
 use Composer\Test\TestCase;
 
-class InstallationManagerTest extends TestCase
+final class InstallationManagerTest extends TestCase
 {
     /**
      * @var \Composer\Repository\InstalledRepositoryInterface&\PHPUnit\Framework\MockObject\MockObject

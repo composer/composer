@@ -22,7 +22,7 @@ use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
 use Composer\Util\ProcessExecutor;
 
-class RootPackageLoaderTest extends TestCase
+final class RootPackageLoaderTest extends TestCase
 {
     /**
      * @param array<string, mixed> $data

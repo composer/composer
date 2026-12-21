@@ -17,7 +17,7 @@ use Composer\Repository\CompositeRepository;
 use Composer\Repository\RepositorySet;
 use Composer\Test\TestCase;
 
-class RepositorySetTest extends TestCase
+final class RepositorySetTest extends TestCase
 {
     public function testPreloadPackagesDoesNotQueryLowerPriorityRepositoriesForFoundNames(): void
     {

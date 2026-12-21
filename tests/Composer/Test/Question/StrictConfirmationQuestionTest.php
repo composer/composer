@@ -23,7 +23,7 @@ use Symfony\Component\Console\Output\StreamOutput;
  *
  * @author Theo Tonge <theo@theotonge.co.uk>
  */
-class StrictConfirmationQuestionTest extends TestCase
+final class StrictConfirmationQuestionTest extends TestCase
 {
     /**
      * @return string[][]

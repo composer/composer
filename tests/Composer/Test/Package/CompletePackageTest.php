@@ -16,7 +16,7 @@ use Composer\Package\Package;
 use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
 
-class CompletePackageTest extends TestCase
+final class CompletePackageTest extends TestCase
 {
     /**
      * Memory package naming, versioning, and marshalling semantics provider

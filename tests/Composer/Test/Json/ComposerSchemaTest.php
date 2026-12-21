@@ -19,7 +19,7 @@ use Composer\Test\TestCase;
 /**
  * @author Rob Bast <rob.bast@gmail.com>
  */
-class ComposerSchemaTest extends TestCase
+final class ComposerSchemaTest extends TestCase
 {
     public function testNamePattern(): void
     {

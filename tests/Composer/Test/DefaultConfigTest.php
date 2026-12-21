@@ -14,7 +14,7 @@ namespace Composer\Test;
 
 use Composer\Config;
 
-class DefaultConfigTest extends TestCase
+final class DefaultConfigTest extends TestCase
 {
     /**
      * @group TLS

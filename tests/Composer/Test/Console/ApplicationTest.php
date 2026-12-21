@@ -26,7 +26,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
 
-class ApplicationTest extends TestCase
+final class ApplicationTest extends TestCase
 {
     /** @var string|false */
     private $originalTerminalStatus;

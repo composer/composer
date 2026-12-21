@@ -16,7 +16,7 @@ use Composer\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Descriptor\ApplicationDescription;
 
-class DocumentationTest extends TestCase
+final class DocumentationTest extends TestCase
 {
     /**
      * @dataProvider provideCommandCases

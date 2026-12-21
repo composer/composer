@@ -17,7 +17,7 @@ use Composer\Config;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 
-class SvnDriverTest extends TestCase
+final class SvnDriverTest extends TestCase
 {
     /**
      * @var string

@@ -16,7 +16,7 @@ use Composer\Console\AbstractOscProgramStatusEncoder;
 use Composer\Console\TerminalStatusPolicy;
 use Composer\Test\TestCase;
 
-class TerminalStatusPolicyTest extends TestCase
+final class TerminalStatusPolicyTest extends TestCase
 {
     /**
      * @dataProvider provideEnvironments

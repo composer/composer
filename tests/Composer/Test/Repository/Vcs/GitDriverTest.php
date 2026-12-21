@@ -19,7 +19,7 @@ use Composer\Util\Filesystem;
 use Composer\Util\Git as GitUtil;
 use Composer\Util\Platform;
 
-class GitDriverTest extends TestCase
+final class GitDriverTest extends TestCase
 {
     /** @var Config */
     private $config;

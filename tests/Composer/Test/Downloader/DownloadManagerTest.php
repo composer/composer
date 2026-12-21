@@ -16,7 +16,7 @@ use Composer\Downloader\DownloadManager;
 use Composer\Package\PackageInterface;
 use Composer\Test\TestCase;
 
-class DownloadManagerTest extends TestCase
+final class DownloadManagerTest extends TestCase
 {
     /** @var \Composer\Util\Filesystem&\PHPUnit\Framework\MockObject\MockObject */
     protected $filesystem;

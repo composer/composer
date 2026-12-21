@@ -43,7 +43,7 @@ use Symfony\Component\Console\Output\StreamOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
-class InstallerTest extends TestCase
+final class InstallerTest extends TestCase
 {
     /** @var string */
     private $prevCwd;

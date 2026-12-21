@@ -20,7 +20,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 use Composer\Util\Platform;
 
-class GitDownloaderTest extends TestCase
+final class GitDownloaderTest extends TestCase
 {
     /** @var Filesystem */
     private $fs;

@@ -16,7 +16,7 @@ use Composer\Util\Platform;
 use ZipArchive;
 use Composer\Package\Archiver\ZipArchiver;
 
-class ZipArchiverTest extends ArchiverTestCase
+final class ZipArchiverTest extends ArchiverTestCase
 {
     /** @var list<string> */
     private $filesToCleanup = [];

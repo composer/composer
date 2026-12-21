@@ -17,7 +17,7 @@ use Composer\Json\JsonFile;
 use Composer\Test\TestCase;
 use InvalidArgumentException;
 
-class InitCommandTest extends TestCase
+final class InitCommandTest extends TestCase
 {
     private const DEFAULT_AUTHORS = [
         'name' => 'John Smith',

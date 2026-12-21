@@ -17,7 +17,7 @@ use Composer\Test\TestCase;
 use Composer\IO\NullIO;
 use Composer\Package\BasePackage;
 
-class ArtifactRepositoryTest extends TestCase
+final class ArtifactRepositoryTest extends TestCase
 {
     public function setUp(): void
     {

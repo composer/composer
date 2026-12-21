@@ -33,7 +33,7 @@ use Composer\Util\ProcessExecutor;
 use Composer\Util\Platform;
 use Symfony\Component\Console\Output\OutputInterface;
 
-class EventDispatcherTest extends TestCase
+final class EventDispatcherTest extends TestCase
 {
     public function tearDown(): void
     {

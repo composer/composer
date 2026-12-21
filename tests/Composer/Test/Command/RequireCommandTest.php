@@ -18,7 +18,7 @@ use Composer\Json\JsonManipulator;
 use Composer\Test\TestCase;
 use InvalidArgumentException;
 
-class RequireCommandTest extends TestCase
+final class RequireCommandTest extends TestCase
 {
     public function testRequireThrowsIfNoneMatches(): void
     {

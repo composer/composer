@@ -26,7 +26,7 @@ use Composer\Pcre\Preg;
 use Composer\Repository\LockArrayRepository;
 use Composer\Test\TestCase;
 
-class PoolOptimizerTest extends TestCase
+final class PoolOptimizerTest extends TestCase
 {
     /**
      * When a package replaces another name, it appears in identical-dependency groups for both

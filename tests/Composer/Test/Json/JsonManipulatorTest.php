@@ -16,7 +16,7 @@ use Composer\Json\JsonFile;
 use Composer\Json\JsonManipulator;
 use Composer\Test\TestCase;
 
-class JsonManipulatorTest extends TestCase
+final class JsonManipulatorTest extends TestCase
 {
     /**
      * @dataProvider linkProvider

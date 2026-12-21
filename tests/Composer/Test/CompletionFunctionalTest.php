@@ -20,7 +20,7 @@ use Symfony\Component\Console\Tester\CommandCompletionTester;
  *
  * @author Jérôme Tamarelle <jerome@tamarelle.net>
  */
-class CompletionFunctionalTest extends TestCase
+final class CompletionFunctionalTest extends TestCase
 {
     /**
      * @return iterable<array<string|string[]|null>>
