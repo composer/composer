@@ -68,6 +68,46 @@ class ConfigCommandTest extends TestCase
             ['setting-key' => 'github-protocols', 'setting-value' => ['https', 'git']],
             ['config' => ['github-protocols' => ['https', 'git']]],
         ];
+        yield 'set cache-read-only' => [
+            [],
+            ['setting-key' => 'cache-read-only', 'setting-value' => ['true']],
+            ['config' => ['cache-read-only' => true]],
+        ];
+        yield 'unset cache-read-only' => [
+            ['config' => ['cache-read-only' => true, 'sort-packages' => true]],
+            ['setting-key' => 'cache-read-only', '--unset' => true],
+            ['config' => ['sort-packages' => true]],
+        ];
+        yield 'set allow-missing-requirements' => [
+            [],
+            ['setting-key' => 'allow-missing-requirements', 'setting-value' => ['true']],
+            ['config' => ['allow-missing-requirements' => true]],
+        ];
+        yield 'unset allow-missing-requirements' => [
+            ['config' => ['allow-missing-requirements' => true, 'sort-packages' => true]],
+            ['setting-key' => 'allow-missing-requirements', '--unset' => true],
+            ['config' => ['sort-packages' => true]],
+        ];
+        yield 'set forgejo-domains' => [
+            [],
+            ['setting-key' => 'forgejo-domains', 'setting-value' => ['codeberg.org', 'git.example.org']],
+            ['config' => ['forgejo-domains' => ['codeberg.org', 'git.example.org']]],
+        ];
+        yield 'unset forgejo-domains' => [
+            ['config' => ['forgejo-domains' => ['git.example.org'], 'sort-packages' => true]],
+            ['setting-key' => 'forgejo-domains', '--unset' => true],
+            ['config' => ['sort-packages' => true]],
+        ];
+        yield 'set secure-svn-domains' => [
+            [],
+            ['setting-key' => 'secure-svn-domains', 'setting-value' => ['example.org']],
+            ['config' => ['secure-svn-domains' => ['example.org']]],
+        ];
+        yield 'unset secure-svn-domains' => [
+            ['config' => ['secure-svn-domains' => ['example.org'], 'sort-packages' => true]],
+            ['setting-key' => 'secure-svn-domains', '--unset' => true],
+            ['config' => ['sort-packages' => true]],
+        ];
         yield 'set version' => [
             [],
             ['setting-key' => 'version', 'setting-value' => ['1.0.0']],
