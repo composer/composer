@@ -1,0 +1,7 @@
+        if (!(extension_loaded('pdo'))) {
+            extension_loaded('pdo') || $missingExtensions[] = 'pdo';
+            if (isset($missingExtensions)) {
+                $issues[] = 'Your Composer dependencies require the following PHP extensions to be installed: ' . implode(', ', $missingExtensions) . '.';
+            }
+            self::reportPlatformIssues($issues);
+        }

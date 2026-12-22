@@ -1,0 +1,3 @@
+        if (!(PHP_VERSION_ID >= 70200)) {
+            self::reportPlatformIssues(array('Your Composer dependencies require a PHP version ">= 7.2.0". You are running ' . PHP_VERSION . '.'));
+        }
