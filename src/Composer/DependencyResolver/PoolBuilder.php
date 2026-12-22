@@ -709,7 +709,7 @@ class PoolBuilder
         if (isset($this->pathRepoUnlocked[$name])) {
             foreach ($this->packages as $index => $package) {
                 if ($package->getName() === $name) {
-                    $this->removeLoadedPackage($request, $repositories, $package, $index);
+                    $this->removeLoadedPackage($repositories, $package, $index);
                 }
             }
         }
@@ -721,7 +721,7 @@ class PoolBuilder
             if (!($lockedPackage instanceof AliasPackage) && $lockedPackage->getName() === $name) {
                 if (false !== $index = array_search($lockedPackage, $this->packages, true)) {
                     $request->unlockPackage($lockedPackage);
-                    $this->removeLoadedPackage($request, $repositories, $lockedPackage, $index);
+                    $this->removeLoadedPackage($repositories, $lockedPackage, $index);
 
                     // make sure that any requirements for this package by other locked or fixed packages are now
                     // also loaded, as they were previously ignored because the locked (now unlocked) package already
@@ -771,7 +771,7 @@ class PoolBuilder
     /**
      * @param RepositoryInterface[] $repositories
      */
-    private function removeLoadedPackage(Request $request, array $repositories, BasePackage $package, int $index): void
+    private function removeLoadedPackage(array $repositories, BasePackage $package, int $index): void
     {
         $repoIndex = array_search($package->getRepository(), $repositories, true);
 

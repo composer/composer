@@ -123,11 +123,11 @@ class PluginManager
     {
         if (!$this->arePluginsDisabled('local')) {
             $repo = $this->composer->getRepositoryManager()->getLocalRepository();
-            $this->deactivateRepository($repo, false);
+            $this->deactivateRepository($repo);
         }
 
         if ($this->globalComposer !== null && !$this->arePluginsDisabled('global')) {
-            $this->deactivateRepository($this->globalComposer->getRepositoryManager()->getLocalRepository(), true);
+            $this->deactivateRepository($this->globalComposer->getRepositoryManager()->getLocalRepository());
         }
     }
 
@@ -592,7 +592,7 @@ class PluginManager
      *
      * @param RepositoryInterface $repo Repository to scan for plugins to install
      */
-    private function deactivateRepository(RepositoryInterface $repo, bool $isGlobalRepo): void
+    private function deactivateRepository(RepositoryInterface $repo): void
     {
         $packages = $repo->getPackages();
         $sortedPackages = array_reverse(PackageSorter::sortPackages($packages));

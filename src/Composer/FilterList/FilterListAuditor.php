@@ -85,7 +85,7 @@ class FilterListAuditor
         }
 
         if (isset($activeListConfigs[MalwarePolicyConfig::NAME]) && $activeListConfigs[MalwarePolicyConfig::NAME] instanceof MalwarePolicyConfig) {
-            $filterListMap = $this->applyMalwareIgnoreSource($filterListMap, $activeListConfigs[MalwarePolicyConfig::NAME], $operation);
+            $filterListMap = $this->applyMalwareIgnoreSource($filterListMap, $activeListConfigs[MalwarePolicyConfig::NAME]);
         }
 
         $matchingEntries = [];
@@ -147,10 +147,9 @@ class FilterListAuditor
      * Drop malware-list entries whose `source` is listed in `policy.malware.ignore-source`.
      *
      * @param array<string, array<string, list<FilterListEntry>>> $filterListMap
-     * @param 'block'|'audit' $operation
      * @return array<string, array<string, list<FilterListEntry>>>
      */
-    private function applyMalwareIgnoreSource(array $filterListMap, MalwarePolicyConfig $malwarePolicyConfig, string $operation): array
+    private function applyMalwareIgnoreSource(array $filterListMap, MalwarePolicyConfig $malwarePolicyConfig): array
     {
         $ignoreSource = $malwarePolicyConfig->ignoreSource;
         if (count($ignoreSource) === 0) {

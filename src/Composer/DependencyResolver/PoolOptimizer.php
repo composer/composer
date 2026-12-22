@@ -72,7 +72,7 @@ class PoolOptimizer
     {
         $this->prepare($request, $pool);
 
-        $this->optimizeByIdenticalDependencies($request, $pool);
+        $this->optimizeByIdenticalDependencies($pool);
 
         $this->optimizeImpossiblePackagesAway($request, $pool);
 
@@ -176,7 +176,7 @@ class PoolOptimizer
         return new Pool($packages, $pool->getUnacceptableFixedOrLockedPackages(), $removedVersions, $this->removedVersionsByPackage, $pool->getAllPolicyRemovedVersions());
     }
 
-    private function optimizeByIdenticalDependencies(Request $request, Pool $pool): void
+    private function optimizeByIdenticalDependencies(Pool $pool): void
     {
         $identicalDefinitionsPerPackage = [];
 
