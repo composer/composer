@@ -192,10 +192,10 @@ class Transaction
             }
         }
 
-        foreach ($removeMap as $name => $package) {
+        foreach ($removeMap as $package) {
             array_unshift($operations, new Operation\UninstallOperation($package));
         }
-        foreach ($removeAliasMap as $nameVersion => $package) {
+        foreach ($removeAliasMap as $package) {
             $operations[] = new Operation\MarkAliasUninstalledOperation($package);
         }
 

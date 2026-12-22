@@ -101,7 +101,7 @@ class LockTransaction extends Transaction
     public function setResultPackages(Pool $pool, Decisions $decisions): void
     {
         $this->resultPackages = ['all' => [], 'non-dev' => [], 'dev' => []];
-        foreach ($decisions as $i => $decision) {
+        foreach ($decisions as $decision) {
             $literal = $decision[Decisions::DECISION_LITERAL];
 
             if ($literal > 0) {

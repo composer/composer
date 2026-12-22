@@ -1791,7 +1791,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         if (isset($data['packages'])) {
             foreach ($data['packages'] as $package => $versions) {
                 $packageName = strtolower((string) $package);
-                foreach ($versions as $version => $metadata) {
+                foreach ($versions as $metadata) {
                     $packages[] = $metadata;
                     if (!$this->displayedWarningAboutNonMatchingPackageIndex && $packageName !== strtolower((string) ($metadata['name'] ?? ''))) {
                         $this->displayedWarningAboutNonMatchingPackageIndex = true;

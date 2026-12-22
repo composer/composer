@@ -190,7 +190,7 @@ class PoolOptimizerTest extends TestCase
 
         $section = null;
         $data = [];
-        foreach ($tokens as $i => $token) {
+        foreach ($tokens as $token) {
             if (null === $section && empty($token)) {
                 continue; // skip leading blank
             }

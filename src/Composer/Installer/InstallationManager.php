@@ -101,7 +101,7 @@ class InstallationManager
      */
     public function disablePlugins(): void
     {
-        foreach ($this->installers as $i => $installer) {
+        foreach ($this->installers as $installer) {
             if (!$installer instanceof PluginInstaller) {
                 continue;
             }
