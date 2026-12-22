@@ -896,7 +896,7 @@ class Filesystem
         $stat = lstat($junction);
 
         // S_ISDIR test (S_IFDIR is 0x4000, S_IFMT is 0xF000 bitmask)
-        return is_array($stat) ? 0x4000 !== ($stat['mode'] & 0xF000) : false;
+        return is_array($stat) && 0x4000 !== ($stat['mode'] & 0xF000);
     }
 
     /**
