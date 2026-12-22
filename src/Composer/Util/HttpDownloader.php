@@ -209,6 +209,10 @@ class HttpDownloader
      */
     private function addJob(array $request, bool $sync = false): array
     {
+        if (!Preg::isMatch('{^https?://}i', $request['url'])) {
+            SafeMode::assertLocalUrlAllowed($request['url']);
+        }
+
         $request['options'] = array_replace_recursive($this->options, $request['options']);
 
         /** @var Job */

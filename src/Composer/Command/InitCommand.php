@@ -29,6 +29,7 @@ use Composer\Console\Input\InputOption;
 use Composer\Util\ProcessExecutor;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Helper\FormatterHelper;
+use Composer\Util\VcsAccess;
 
 /**
  * @author Justin Rainbow <justin.rainbow@gmail.com>
@@ -519,7 +520,7 @@ EOT
 
         $process = new ProcessExecutor($this->getIO());
 
-        if (0 === $process->execute(['git', 'config', '-l'], $output)) {
+        if (VcsAccess::isAllowed(Factory::createConfig($this->getIO()), 'git') && 0 === $process->execute(['git', 'config', '-l'], $output)) {
             $this->gitConfig = [];
             Preg::matchAllStrictGroups('{^([^=]+)=(.*)$}m', $output, $matches);
             foreach ($matches[1] as $key => $match) {

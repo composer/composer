@@ -48,6 +48,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\ExecutableFinder;
 use Composer\Util\Http\ProxyManager;
 use Composer\Util\Http\RequestProxy;
+use Composer\Util\VcsAccess;
 
 /**
  * @author Jordi Boggiano <j.boggiano@seld.be>
@@ -166,7 +167,7 @@ EOT
         $this->outputResult($this->checkPlatform());
 
         $io->write('Checking git settings: ', false);
-        $this->outputResult($this->checkGit());
+        $this->outputResult($this->checkGit($config));
 
         $io->write('Checking http connectivity to packagist: ', false);
         $this->outputResult($this->checkHttp('http', $config));
@@ -298,10 +299,14 @@ EOT
         return true;
     }
 
-    private function checkGit(): string
+    private function checkGit(Config $config): string
     {
         if (!function_exists('proc_open')) {
             return '<comment>proc_open is not available, git cannot be used</comment>';
+        }
+
+        if (!VcsAccess::isAllowed($config, 'git')) {
+            return '<info>SKIP</> <comment>'.VcsAccess::getDisabledMessage('git').'</>';
         }
 
         $this->process->execute(['git', 'config', 'color.ui'], $output);
