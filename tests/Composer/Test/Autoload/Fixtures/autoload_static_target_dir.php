@@ -30,13 +30,4 @@ class ComposerStaticInitTargetDir
         'ClassMapFoo' => __DIR__ . '/../../src/rootfoo.php',
         'Composer\\InstalledVersions' => __DIR__ . '/../composer/InstalledVersions.php',
     );
-
-    public static function getInitializer(ClassLoader $loader)
-    {
-        return \Closure::bind(function () use ($loader) {
-            $loader->prefixesPsr0 = ComposerStaticInitTargetDir::$prefixesPsr0;
-            $loader->classMap = ComposerStaticInitTargetDir::$classMap;
-
-        }, null, ClassLoader::class);
-    }
 }

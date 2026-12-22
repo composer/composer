@@ -21,7 +21,11 @@ class ComposerAutoloaderInitTargetDir
         self::$loader = $loader = new \Composer\Autoload\ClassLoader(\dirname(__DIR__));
 
         require __DIR__ . '/autoload_static.php';
-        call_user_func(\Composer\Autoload\ComposerStaticInitTargetDir::getInitializer($loader));
+        $initializer = \Closure::bind(static function ($loader) {
+            $loader->prefixesPsr0 = \Composer\Autoload\ComposerStaticInitTargetDir::$prefixesPsr0;
+            $loader->classMap = \Composer\Autoload\ComposerStaticInitTargetDir::$classMap;
+        }, null, \Composer\Autoload\ClassLoader::class);
+        $initializer($loader);
 
         spl_autoload_register(array('ComposerAutoloaderInitTargetDir', 'autoload'), true, true);
 

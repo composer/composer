@@ -21,7 +21,11 @@ class ComposerAutoloaderInitIncludePath
         self::$loader = $loader = new \Composer\Autoload\ClassLoader(\dirname(__DIR__));
 
         require __DIR__ . '/autoload_static.php';
-        call_user_func(\Composer\Autoload\ComposerStaticInitIncludePath::getInitializer($loader));
+        $initializer = \Closure::bind(static function ($loader) {
+            $loader->prefixesPsr0 = \Composer\Autoload\ComposerStaticInitIncludePath::$prefixesPsr0;
+            $loader->classMap = \Composer\Autoload\ComposerStaticInitIncludePath::$classMap;
+        }, null, \Composer\Autoload\ClassLoader::class);
+        $initializer($loader);
 
         $loader->setUseIncludePath(true);
         spl_autoload_register(array('ComposerAutoloaderInitIncludePath', 'autoload'), true, true);
