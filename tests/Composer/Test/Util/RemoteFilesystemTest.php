@@ -389,11 +389,7 @@ class RemoteFilesystemTest extends TestCase
         self::assertTrue($res['ssl']['SNI_enabled']);
         self::assertEquals(7, $res['ssl']['verify_depth']);
         self::assertEquals('/some/path/file.crt', $res['ssl']['cafile']);
-        if (version_compare(PHP_VERSION, '5.4.13') >= 0) {
-            self::assertTrue($res['ssl']['disable_compression']);
-        } else {
-            self::assertFalse(isset($res['ssl']['disable_compression']));
-        }
+        self::assertTrue($res['ssl']['disable_compression']);
     }
 
     /**
