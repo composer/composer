@@ -474,6 +474,7 @@ class VersionSelectorTest extends TestCase
         self::assertFalse($versionSelector->findBestCandidate('foo/bar'));
         $withheld = $versionSelector->getFirstClearingWithheldCandidate();
         self::assertNotNull($withheld);
+        self::assertArrayHasKey('package', $withheld);
         self::assertSame($older, $withheld['package']);
     }
 

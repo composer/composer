@@ -90,6 +90,7 @@ class GitLabCiJobTokenAuthenticationTest extends TestCase
         self::assertTrue($gitLab->authorizeOAuth(self::ORIGIN));
 
         $auth = $io->getAuthentication(self::ORIGIN);
+        self::assertArrayHasKey('password', $auth);
         self::assertSame('gitlab-ci-token', $auth['password'], 'authorizeOAuth should have swapped the credential slots');
 
         $options = $authHelper->addAuthenticationOptions([], self::ORIGIN, $url);

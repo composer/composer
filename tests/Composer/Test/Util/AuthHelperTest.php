@@ -132,6 +132,7 @@ class AuthHelperTest extends TestCase
         ];
         $this->expectsAuthentication($origin, $auth);
         $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+        self::assertArrayHasKey('ssl', $options);
 
         self::assertSame($certificateConfiguration, $options['ssl']);
     }

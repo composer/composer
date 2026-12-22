@@ -252,6 +252,7 @@ class LockerTest extends TestCase
         clearstatcache();
         $lock = json_decode((string) file_get_contents($lockPath), true);
         self::assertIsArray($lock);
+        self::assertArrayHasKey('content-hash', $lock);
         self::assertSame(Locker::getContentHash($composerJson), $lock['content-hash']);
         self::assertGreaterThan(time() - 20, filemtime($lockPath));
         self::assertGreaterThanOrEqual(filemtime($lockPath), filemtime($vendorDir));

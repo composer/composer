@@ -104,7 +104,9 @@ class VersionGuesserTest extends TestCase
         }
 
         self::assertIsArray($versionArray);
+        self::assertArrayHasKey('version', $versionArray);
         self::assertSame('1.5.9999999.9999999-dev', $versionArray['version']);
+        self::assertArrayHasKey('pretty_version', $versionArray);
         self::assertSame('1.5.x-dev', $versionArray['pretty_version']);
     }
 

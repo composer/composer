@@ -715,15 +715,19 @@ class ComposerRepositoryTest extends TestCase
         );
 
         $first = $repository->getSecurityAdvisories(['foo/bar' => new MatchAllConstraint(), 'nope/missing' => new MatchAllConstraint()]);
+        self::assertArrayHasKey('namesFound', $first);
         self::assertSame(['foo/bar'], $first['namesFound']);
         self::assertSame($fooAdvisory['advisoryId'], $first['advisories']['foo/bar'][0]->advisoryId);
 
         // different casing still hits the cache
         $second = $repository->getSecurityAdvisories(['Foo/Bar' => new Constraint('==', '0.9.0.0')]);
+        self::assertArrayHasKey('namesFound', $second);
         self::assertSame(['foo/bar'], $second['namesFound']);
+        self::assertArrayHasKey('advisories', $second);
         self::assertSame([], $second['advisories']);
 
         $third = $repository->getSecurityAdvisories(['foo/bar' => new MatchAllConstraint(), 'nope/missing' => new MatchAllConstraint(), 'baz/qux' => new MatchAllConstraint()]);
+        self::assertArrayHasKey('namesFound', $third);
         self::assertSame(['foo/bar', 'baz/qux'], $third['namesFound']);
         self::assertSame($fooAdvisory['advisoryId'], $third['advisories']['foo/bar'][0]->advisoryId);
         self::assertSame($bazAdvisory['advisoryId'], $third['advisories']['baz/qux'][0]->advisoryId);

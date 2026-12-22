@@ -35,6 +35,7 @@ class ShowCommandTest extends TestCase
 
         $appTester->assertCommandIsSuccessful();
         $json = JsonFile::parseJson($appTester->getDisplay(true));
+        self::assertArrayHasKey('licenses', $json);
         self::assertSame([
             ['name' => 'MIT License', 'osi' => 'MIT', 'url' => 'https://spdx.org/licenses/MIT.html#licenseText'],
         ], $json['licenses']);
@@ -1349,7 +1350,9 @@ vendor/longpackagename', trim($appTester->getDisplay(true))); // trim() is fine 
         $appTester = $this->getApplicationTester();
         $appTester->run(['command' => 'show', 'package' => 'vendor/package', '--latest' => true, '--format' => 'json']);
         $json = json_decode($appTester->getDisplay(true), true);
+        self::assertArrayHasKey('latest', $json);
         self::assertSame('2.0.0', $json['latest']);
+        self::assertArrayHasKey('latest-status', $json);
         self::assertSame('cooldown', $json['latest-status']);
         self::assertArrayHasKey('cooldown-available-in', $json);
     }
