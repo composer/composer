@@ -87,6 +87,11 @@ class AutoloadGenerator
      */
     private $platformRequirementFilter;
 
+    /**
+     * @var list<string> Non-empty loader maps emitted by getStaticFile for the current dump
+     */
+    private $classLoaderProperties = [];
+
     public function __construct(EventDispatcher $eventDispatcher, ?IOInterface $io = null)
     {
         $this->eventDispatcher = $eventDispatcher;
@@ -1081,10 +1086,18 @@ PLATFORM_CHECK;
 INCLUDE_PATH;
         }
 
-        // keeping PHP 5.6+ compatibility for the autoloader here by using call_user_func vs getInitializer()()
+        $assignments = '';
+
+        foreach ($this->classLoaderProperties as $prop) {
+            $assignments .= "            \$loader->$prop = \\Composer\\Autoload\\ComposerStaticInit$suffix::\$$prop;\n";
+        }
+
+        // Invoke the bound closure through a variable for PHP 5.6 compatibility
         $file .= <<<STATIC_INIT
         require __DIR__ . '/autoload_static.php';
-        call_user_func(\Composer\Autoload\ComposerStaticInit$suffix::getInitializer(\$loader));
+        \$initializer = \\Closure::bind(static function (\$loader) {
+{$assignments}        }, null, \\Composer\\Autoload\\ClassLoader::class);
+        \$initializer(\$loader);
 
 
 STATIC_INIT;
@@ -1252,7 +1265,7 @@ HEADER;
         $absoluteAppBaseDirCode = ' => ' . substr(var_export($baseDir . '/', true), 0, -1);
         $absoluteAppBaseDirPharCode = ' => ' . substr(var_export('phar://' . $baseDir . '/', true), 0, -1);
 
-        $initializer = '';
+        $this->classLoaderProperties = [];
         $prefix = "\0Composer\Autoload\ClassLoader\0";
         $prefixLen = strlen($prefix);
         if (file_exists($targetDir . '/autoload_files.php')) {
@@ -1265,7 +1278,9 @@ HEADER;
             if (!is_array($value) || \count($value) === 0 || !str_starts_with($prop, $prefix)) {
                 continue;
             }
-            $maps[substr($prop, $prefixLen)] = $value;
+            $name = substr($prop, $prefixLen);
+            $maps[$name] = $value;
+            $this->classLoaderProperties[] = $name;
         }
 
         foreach ($maps as $prop => $value) {
@@ -1283,21 +1298,9 @@ HEADER;
             $value = Preg::replace('/ +$/m', '', $value);
 
             $file .= sprintf("    public static $%s = %s;\n\n", $prop, $value);
-            if ('files' !== $prop) {
-                $initializer .= "            \$loader->$prop = ComposerStaticInit$suffix::\$$prop;\n";
-            }
         }
 
-        return $file . <<<INITIALIZER
-    public static function getInitializer(ClassLoader \$loader)
-    {
-        return \Closure::bind(function () use (\$loader) {
-$initializer
-        }, null, ClassLoader::class);
-    }
-}
-
-INITIALIZER;
+        return rtrim($file) . "\n}\n";
     }
 
     /**
