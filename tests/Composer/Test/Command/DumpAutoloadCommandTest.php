@@ -13,6 +13,7 @@
 namespace Composer\Test\Command;
 
 use Composer\Test\TestCase;
+use Composer\Util\Platform;
 use InvalidArgumentException;
 
 class DumpAutoloadCommandTest extends TestCase
@@ -125,6 +126,38 @@ class DumpAutoloadCommandTest extends TestCase
         self::assertSame(0, $appTester->run(['command' => 'dump-autoload']));
 
         self::assertStringContainsString('ComposerAutoloaderInitFoobar', (string) file_get_contents($dir . '/vendor/autoload.php'));
+    }
+
+    public function testAbsolutePathsFlag(): void
+    {
+        $dir = $this->initTempComposer(['autoload' => ['classmap' => ['src']]]);
+        mkdir($dir . '/src/');
+        file_put_contents($dir . '/src/Foo.php', '<?php class Foo {}');
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(0, $appTester->run(['command' => 'dump-autoload']));
+        self::assertStringContainsString('__DIR__', (string) file_get_contents($dir . '/vendor/composer/autoload_static.php'));
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(0, $appTester->run(['command' => 'dump-autoload', '--absolute-paths' => true]));
+        self::assertStringNotContainsString('__DIR__', (string) file_get_contents($dir . '/vendor/composer/autoload_static.php'));
+    }
+
+    public function testAbsolutePathsEnvVar(): void
+    {
+        $dir = $this->initTempComposer(['autoload' => ['classmap' => ['src']]]);
+        mkdir($dir . '/src/');
+        file_put_contents($dir . '/src/Foo.php', '<?php class Foo {}');
+
+        Platform::putEnv('COMPOSER_AUTOLOADER_ABSOLUTE_PATHS', '1');
+        try {
+            $appTester = $this->getApplicationTester();
+            self::assertSame(0, $appTester->run(['command' => 'dump-autoload']));
+        } finally {
+            Platform::clearEnv('COMPOSER_AUTOLOADER_ABSOLUTE_PATHS');
+        }
+
+        self::assertStringNotContainsString('__DIR__', (string) file_get_contents($dir . '/vendor/composer/autoload_static.php'));
     }
 
     public function testWithExistingComposerLockAndAutoloaderSuffix(): void

@@ -426,6 +426,23 @@ class ConfigTest extends TestCase
         self::assertEquals(0, $result);
     }
 
+    public function testAutoloaderAbsolutePathsEnv(): void
+    {
+        $config = new Config(true);
+        $config->merge(['config' => ['autoloader-absolute-paths' => true]]);
+
+        Platform::putEnv('COMPOSER_AUTOLOADER_ABSOLUTE_PATHS', '0');
+        $disabled = $config->get('autoloader-absolute-paths');
+        Platform::putEnv('COMPOSER_AUTOLOADER_ABSOLUTE_PATHS', '1');
+        $enabled = (new Config(true))->get('autoloader-absolute-paths');
+        Platform::clearEnv('COMPOSER_AUTOLOADER_ABSOLUTE_PATHS');
+
+        self::assertFalse($disabled);
+        self::assertTrue($enabled);
+        self::assertTrue($config->get('autoloader-absolute-paths'));
+        self::assertFalse((new Config(true))->get('autoloader-absolute-paths'));
+    }
+
     public function testGetSourceOfValue(): void
     {
         Platform::clearEnv('COMPOSER_PROCESS_TIMEOUT');

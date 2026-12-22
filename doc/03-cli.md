@@ -1138,6 +1138,9 @@ performance.
 * **--apcu:** Use APCu to cache found/not-found classes.
 * **--apcu-prefix:** Use a custom prefix for the APCu autoloader cache.
   Implicitly enables `--apcu`.
+* **--absolute-paths:** Dump absolute paths in the autoloader to reduce opcache key
+  usage. The project cannot be moved without dumping the autoloader again. See also the
+  [`autoloader-absolute-paths`](06-config.md#autoloader-absolute-paths) config option.
 * **--dry-run:** Outputs the operations but will not execute anything.
 * **--no-dev:** Disables autoload-dev rules. Composer will by default infer this
   automatically according to the last `install` or `update` `--no-dev` state.
@@ -1319,6 +1322,11 @@ and following the
 [spec from the config](06-config.md). Any other config setting found in there is
 ignored, except for `github-domains`, `gitlab-domains` and `forgejo-domains`. The
 same applies to a project's `auth.json` file.
+
+### COMPOSER_AUTOLOADER_ABSOLUTE_PATHS
+
+By setting this var to `1` or `0` you can override the value of the
+[`autoloader-absolute-paths`](06-config.md#autoloader-absolute-paths) config option.
 
 ### COMPOSER_BIN_COMPAT
 

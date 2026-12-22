@@ -65,6 +65,7 @@ class Config
         'strict-psr-autoloader' => false,
         'classmap-authoritative' => false,
         'apcu-autoloader' => false,
+        'autoloader-absolute-paths' => false,
         'prepend-autoloader' => true,
         'update-with-minimal-changes' => false,
         'github-domains' => ['github.com'],
@@ -400,6 +401,7 @@ class Config
             // booleans with env var support
             case 'cache-read-only':
             case 'htaccess-protect':
+            case 'autoloader-absolute-paths':
                 // convert foo-bar to COMPOSER_FOO_BAR and check if it exists since it overrides the local config
                 $env = 'COMPOSER_' . strtoupper(strtr($key, '-', '_'));
 

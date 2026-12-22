@@ -255,6 +255,81 @@ PHP;
         self::assertSame('ok', $process->getOutput());
     }
 
+    public function testAbsolutePaths(): void
+    {
+        $this->configValueMap['autoloader-absolute-paths'] = true;
+
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $package->setAutoload([
+            'psr-4' => ['Acme\\' => 'src/'],
+            'classmap' => ['lib/'],
+            'files' => ['functions.php'],
+        ]);
+        $package->setRequires([
+            'a/a' => new Link('root/a', 'a/a', new MatchAllConstraint()),
+        ]);
+        $a = new Package('a/a', '1.0', '1.0');
+        $a->setAutoload(['classmap' => ['src/']]);
+        $this->repository->method('getCanonicalPackages')->willReturn([$a]);
+
+        $this->fs->ensureDirectoryExists($this->workingDir.'/src');
+        $this->fs->ensureDirectoryExists($this->workingDir.'/lib');
+        $this->fs->ensureDirectoryExists($this->vendorDir.'/a/a/src');
+        file_put_contents($this->workingDir.'/lib/root.php', '<?php class AbsolutePathsRoot {}');
+        file_put_contents($this->workingDir.'/functions.php', '<?php');
+        file_put_contents($this->vendorDir.'/a/a/src/a.php', '<?php class AbsolutePathsA {}');
+
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, '_AbsolutePaths');
+
+        self::assertStringNotContainsString('__DIR__', (string) file_get_contents($this->vendorDir.'/composer/autoload_static.php'));
+
+        require $this->vendorDir.'/composer/autoload_static.php';
+        $static = 'Composer\Autoload\ComposerStaticInit_AbsolutePaths';
+        self::assertSame(realpath($this->workingDir.'/lib/root.php'), realpath($static::$classMap['AbsolutePathsRoot']));
+        self::assertSame(realpath($this->vendorDir.'/a/a/src/a.php'), realpath($static::$classMap['AbsolutePathsA']));
+        self::assertSame(realpath($this->vendorDir.'/composer/InstalledVersions.php'), realpath($static::$classMap['Composer\InstalledVersions']));
+        self::assertSame(realpath($this->workingDir.'/src'), realpath($static::$prefixDirsPsr4['Acme\\'][0]));
+        self::assertSame([realpath($this->workingDir.'/functions.php')], array_map('realpath', array_values($static::$files)));
+        foreach ($static::$classMap as $path) {
+            self::assertStringNotContainsString('..', $path);
+        }
+    }
+
+    public function testAbsolutePathsAreNormalized(): void
+    {
+        $this->configValueMap['autoloader-absolute-paths'] = true;
+
+        $projectDir = $this->workingDir.'/project';
+        $sharedDir = $this->workingDir.'/shared';
+        $this->vendorDir = $projectDir.'/vendor';
+        $this->fs->ensureDirectoryExists($this->vendorDir);
+        $this->fs->ensureDirectoryExists($sharedDir.'/src');
+        $this->fs->ensureDirectoryExists($sharedDir.'/lib');
+        file_put_contents($sharedDir.'/lib/lib.php', '<?php class NormalizedPathsLib {}');
+        file_put_contents($sharedDir.'/functions.php', '<?php');
+        chdir($projectDir);
+
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $package->setAutoload([
+            'psr-4' => ['Acme\\' => '', 'Shared\\' => '../shared/src'],
+            'psr-0' => ['Legacy_' => '.'],
+            'classmap' => ['../shared/lib'],
+            'files' => ['../shared/functions.php'],
+        ]);
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', false, '_NormalizedPaths');
+
+        require $this->vendorDir.'/composer/autoload_static.php';
+        $static = 'Composer\Autoload\ComposerStaticInit_NormalizedPaths';
+        // opcache uses a single key only if the paths are identical to the resolved ones
+        self::assertSame([realpath($projectDir)], $static::$prefixDirsPsr4['Acme\\']);
+        self::assertSame([realpath($sharedDir.'/src')], $static::$prefixDirsPsr4['Shared\\']);
+        self::assertSame([realpath($projectDir)], $static::$prefixesPsr0['L']['Legacy_']);
+        self::assertSame(realpath($sharedDir.'/lib/lib.php'), $static::$classMap['NormalizedPathsLib']);
+        self::assertSame([realpath($sharedDir.'/functions.php')], array_values($static::$files));
+    }
+
     public function testRootPackageAutoloading(): void
     {
         $package = new RootPackage('root/a', '1.0', '1.0');

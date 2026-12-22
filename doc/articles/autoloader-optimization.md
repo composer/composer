@@ -109,3 +109,60 @@ optimization above.
 
 > Note: This cannot be combined with Level 2/A optimizations. You have to choose one as
 > they address the same issue in different ways.
+
+## Opcache optimization: Absolute paths
+
+### How to run it?
+
+There are a few options to enable this:
+
+- Set `"autoloader-absolute-paths": true` inside the config key of composer.json
+- Set the `COMPOSER_AUTOLOADER_ABSOLUTE_PATHS=1` environment variable when
+  running `install`, `update` or `dump-autoload`
+- Call `dump-autoload` with `--absolute-paths`
+
+The environment variable and the flag let you enable it for production only,
+without affecting other environments.
+
+The autoloader has to be dumped in the directory the project runs from. If
+you run `install` on the production server as part of your deployment, the first
+two options are enough. If the project is built elsewhere, run
+`dump-autoload --absolute-paths` on the production server as a deployment step,
+once the files are in their final location, together with the other autoloader
+optimization flags you use, e.g. `composer dump-autoload -a --absolute-paths`.
+
+### What does it do?
+
+By default the paths in the generated autoloader are relative to the vendor
+directory, e.g. `__DIR__ . '/../acme/package/src/Foo.php'`, so that a project
+keeps working when it is moved to another directory. Opcache stores every script
+under its resolved path, and when a script is included using another path,
+like the one above which contains `/..`, it stores that path as a second key
+pointing to the same script.
+
+Every file included by the autoloader therefore uses two of the keys available,
+the amount of which is defined by the `opcache.max_accelerated_files` ini
+setting. Once all keys are used, opcache cannot cache any more scripts and they
+get compiled again on every request. With a few thousand classes in use, this
+can happen with the default value of that setting.
+
+With this option enabled, the autoloader contains the absolute paths of the
+files as they are when it is dumped, and opcache needs only one key per file.
+This does not make the autoloader itself any faster.
+
+### Trade-offs
+
+The directory the project is in when the autoloader is dumped is hardcoded in
+the autoloader. If you move the project, or if you run Composer in another
+directory than the one the project is deployed to, for example on a build
+server or in a build container using a different path, the autoloader will not
+find any file until you run `dump-autoload` again in the final location.
+
+Deployments switching a symlink between release directories work fine, as
+symlinks are resolved when the autoloader is dumped. Every release then
+contains the paths of its own directory, so the autoloader has to be dumped
+in each release directory, and a release directory cannot be renamed afterwards.
+
+If you do not want this constraint, increasing `opcache.max_accelerated_files`
+is the alternative. You can compare `num_cached_keys` and `max_cached_keys` in
+the output of `opcache_get_status()` to see how close you are to the limit.

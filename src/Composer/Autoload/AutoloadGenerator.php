@@ -73,6 +73,11 @@ class AutoloadGenerator
     private $apcuPrefix;
 
     /**
+     * @var bool|null
+     */
+    private $absolutePaths;
+
+    /**
      * @var bool
      */
     private $dryRun = false;
@@ -122,6 +127,16 @@ class AutoloadGenerator
     {
         $this->apcu = $apcu;
         $this->apcuPrefix = $apcuPrefix;
+    }
+
+    /**
+     * Whether generated autoloader contains absolute paths, null to use the autoloader-absolute-paths config value
+     *
+     * @return void
+     */
+    public function setAbsolutePaths(?bool $absolutePaths)
+    {
+        $this->absolutePaths = $absolutePaths;
     }
 
     /**
@@ -454,7 +469,7 @@ EOF;
         } elseif (file_exists($includeFilesFilePath)) {
             unlink($includeFilesFilePath);
         }
-        $filesystem->filePutContentsIfModified($targetDir.'/autoload_static.php', $this->getStaticFile($suffix, $targetDir, $vendorPath, $basePath));
+        $filesystem->filePutContentsIfModified($targetDir.'/autoload_static.php', $this->getStaticFile($suffix, $targetDir, $vendorPath, $basePath, $this->absolutePaths ?? ($config->get('autoloader-absolute-paths') === true)));
         $checkPlatform = $config->get('platform-check') !== false && !($this->platformRequirementFilter instanceof IgnoreAllPlatformRequirementFilter);
         $platformCheckContent = null;
         if ($checkPlatform) {
@@ -1195,9 +1210,10 @@ PHP;
     /**
      * @param string $vendorPath input for findShortestPathCode
      * @param string $basePath input for findShortestPathCode
+     * @param bool $absolutePaths whether to keep the paths absolute instead of making them relative to __DIR__
      * @return string
      */
-    protected function getStaticFile(string $suffix, string $targetDir, string $vendorPath, string $basePath)
+    protected function getStaticFile(string $suffix, string $targetDir, string $vendorPath, string $basePath, bool $absolutePaths = false)
     {
         $file = <<<HEADER
 <?php
@@ -1268,17 +1284,28 @@ HEADER;
             $maps[substr($prop, $prefixLen)] = $value;
         }
 
+        if ($absolutePaths) {
+            // opcache only stores a single key per included file if the path is identical to the resolved one
+            array_walk_recursive($maps, static function (&$path) use ($filesystem): void {
+                if (is_string($path)) {
+                    $path = $filesystem->normalizePath($path);
+                    if (!str_starts_with($path, 'phar://')) {
+                        $path = strtr($path, '/', DIRECTORY_SEPARATOR);
+                    }
+                }
+            });
+        }
+
+        $relativePathCodes = $absolutePaths ? [] : [
+            $absoluteVendorDirCode => $vendorDirCode,
+            $absoluteVendorPathCode => $vendorPathCode,
+            $absoluteVendorPharPathCode => $vendorPharPathCode,
+            $absoluteAppBaseDirCode => $appBaseDirCode,
+            $absoluteAppBaseDirPharCode => $appBaseDirPharCode,
+        ];
+
         foreach ($maps as $prop => $value) {
-            $value = strtr(
-                var_export($value, true),
-                [
-                    $absoluteVendorDirCode => $vendorDirCode,
-                    $absoluteVendorPathCode => $vendorPathCode,
-                    $absoluteVendorPharPathCode => $vendorPharPathCode,
-                    $absoluteAppBaseDirCode => $appBaseDirCode,
-                    $absoluteAppBaseDirPharCode => $appBaseDirPharCode,
-                ]
-            );
+            $value = strtr(var_export($value, true), $relativePathCodes);
             $value = ltrim(Preg::replace('/^ */m', '    $0$0', $value));
             $value = Preg::replace('/ +$/m', '', $value);
 
