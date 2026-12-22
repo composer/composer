@@ -108,8 +108,6 @@ class ArrayLoader implements LoaderInterface
      * @param mixed[] $config package data
      * @param string  $class  FQCN to be instantiated
      *
-     * @return CompletePackage|RootPackage
-     *
      * @phpstan-param class-string<PackageClass> $class
      */
     private function createObject(array $config, string $class): CompletePackage

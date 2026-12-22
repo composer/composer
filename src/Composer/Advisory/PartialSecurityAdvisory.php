@@ -40,7 +40,6 @@ class PartialSecurityAdvisory implements JsonSerializable
 
     /**
      * @param array<mixed> $data
-     * @return SecurityAdvisory|PartialSecurityAdvisory
      */
     public static function create(string $packageName, array $data, VersionParser $parser): self
     {

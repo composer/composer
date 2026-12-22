@@ -650,9 +650,6 @@ class Perforce
         return false;
     }
 
-    /**
-     * @return mixed|null
-     */
     protected function getChangeList(string $reference): mixed
     {
         $index = strpos($reference, '@');
@@ -671,9 +668,6 @@ class Perforce
         return $fields[1];
     }
 
-    /**
-     * @return mixed|null
-     */
     public function getCommitLogs(string $fromReference, string $toReference): mixed
     {
         $fromChangeList = $this->getChangeList($fromReference);
