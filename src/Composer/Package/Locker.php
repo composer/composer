@@ -153,7 +153,8 @@ class Locker
      */
     public function isFresh(): bool
     {
-        $lock = $this->lockFile->read();
+        // lock data which was not written to the file (dry-run or disabled lock file) only exists in memory
+        $lock = $this->virtualFileWritten ? $this->getLockData() : $this->lockFile->read();
 
         if (!empty($lock['content-hash'])) {
             // There is a content hash key, use that instead of the file hash

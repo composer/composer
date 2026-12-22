@@ -33,6 +33,26 @@ class UpdateCommandTest extends TestCase
         self::assertSame($expectedHash, (new JsonFile($dir.'/composer.lock'))->read()['content-hash']);
     }
 
+    public function testUpdateDryRunBumpAfterUpdateWithOutdatedLock(): void
+    {
+        $composerJson = [
+            'repositories' => ['packages' => ['type' => 'package', 'package' => [['name' => 'root/req', 'version' => '1.0.0']]]],
+            'require' => ['root/req' => '1.*'],
+        ];
+        $dir = $this->initTempComposer($composerJson);
+        $this->createComposerLock();
+        // composer.json changes after the lock file was written
+        $composerJson['require']['root/req'] = '>=1';
+        file_put_contents($dir.'/composer.json', json_encode($composerJson));
+
+        $appTester = $this->getApplicationTester();
+        $exitCode = $appTester->run(['command' => 'update', '--dry-run' => true, '--no-audit' => true, '--bump-after-update' => true]);
+
+        self::assertSame(0, $exitCode, $appTester->getDisplay(true));
+        self::assertStringContainsString('Bumping dependencies', $appTester->getDisplay(true));
+        self::assertStringNotContainsString('not up to date', $appTester->getDisplay(true));
+    }
+
     /**
      * @dataProvider provideUpdates
      * @param array<mixed>   $composerJson
@@ -170,6 +190,28 @@ No requirements to update in ./composer.json.
 OUTPUT
             ,
             [],
+        ];
+
+        yield 'update & bump without an existing lock file' => [
+            $rootDepAndTransitiveDep,
+            ['--bump-after-update' => true],
+            <<<OUTPUT
+Loading composer repositories with package information
+Updating dependencies
+Lock file operations: 2 installs, 0 updates, 0 removals
+  - Locking dep/pkg (1.0.2)
+  - Locking root/req (1.0.0)
+Installing dependencies from lock file (including require-dev)
+Package operations: 2 installs, 0 updates, 0 removals
+  - Installing dep/pkg (1.0.2)
+  - Installing root/req (1.0.0)
+Bumping dependencies
+<warning>Warning: Bumping dependency constraints is not recommended for libraries as it will narrow down your dependencies and may cause problems for your users.</warning>
+<warning>If your package is not a library, you can explicitly specify the "type" by using "composer config type project".</warning>
+<warning>Alternatively you can use --bump-after-update=dev to only bump dependencies within "require-dev".</warning>
+No requirements to update in ./composer.json.
+OUTPUT
+            ,
         ];
 
         yield 'update & bump with lock' => [
