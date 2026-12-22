@@ -70,7 +70,7 @@ class EventDispatcher
     /** @var list<string> */
     private $skipScripts;
     /** @var string|null */
-    private $previousHash = null;
+    private $previousHash;
     /** @var array<string, true> */
     private $previousListeners = [];
 

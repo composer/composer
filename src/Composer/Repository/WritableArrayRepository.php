@@ -29,7 +29,7 @@ class WritableArrayRepository extends ArrayRepository implements WritableReposit
     protected $devPackageNames = [];
 
     /** @var bool|null */
-    private $devMode = null;
+    private $devMode;
 
     /**
      * @return bool|null true if dev requirements were installed, false if --no-dev was used, null if yet unknown

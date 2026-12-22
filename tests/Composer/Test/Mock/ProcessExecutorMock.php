@@ -29,7 +29,7 @@ class ProcessExecutorMock extends ProcessExecutor
     /**
      * @var array<array{cmd: string|list<string>, return: int, stdout: string, stderr: string, callback: callable|null, cwd: string|null}>|null
      */
-    private $expectations = null;
+    private $expectations;
     /**
      * @var bool
      */

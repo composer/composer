@@ -46,7 +46,7 @@ class RepositoryManager
     /** @var ProcessExecutor */
     private $process;
     /** @var list<ComposerRepository>|null empty if none of them have http headers configured */
-    private $headerRepositories = null;
+    private $headerRepositories;
 
     public function __construct(IOInterface $io, Config $config, HttpDownloader $httpDownloader, ?EventDispatcher $eventDispatcher = null, ?ProcessExecutor $process = null)
     {

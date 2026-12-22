@@ -55,7 +55,7 @@ class GitHubDriver extends VcsDriver
      *
      * @var ?GitDriver
      */
-    protected $gitDriver = null;
+    protected $gitDriver;
 
     /**
      * @inheritDoc

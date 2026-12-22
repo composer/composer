@@ -54,11 +54,11 @@ class Request
     /** @var array<string> */
     protected $updateAllowList = [];
     /** @var non-empty-string|null */
-    private $updateAllowListRegex = null;
+    private $updateAllowListRegex;
     /** @var false|self::UPDATE_* */
     protected $updateAllowTransitiveDependencies = false;
     /** @var non-empty-list<string>|null */
-    private $restrictedPackages = null;
+    private $restrictedPackages;
 
     public function __construct(?LockArrayRepository $lockedRepository = null)
     {

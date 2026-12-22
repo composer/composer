@@ -74,9 +74,9 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
     /** @var array<'tags'|'branches', array<string, TransportException>> */
     private $versionTransportExceptions = [];
     /** @var ?non-empty-string */
-    private $onlyBranchesRegex = null;
+    private $onlyBranchesRegex;
     /** @var ?non-empty-string */
-    private $excludeBranchesRegex = null;
+    private $excludeBranchesRegex;
     /** @var array<string, list<string>> */
     private $rootRequiredBranches = [];
 

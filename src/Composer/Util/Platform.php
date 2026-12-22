@@ -146,13 +146,13 @@ class Platform
     ];
 
     /** @var ?bool */
-    private static $isVirtualBoxGuest = null;
+    private static $isVirtualBoxGuest;
     /** @var ?bool */
-    private static $isWindowsSubsystemForLinux = null;
+    private static $isWindowsSubsystemForLinux;
     /** @var ?bool */
-    private static $isDocker = null;
+    private static $isDocker;
     /** @var non-empty-string|false|null */
-    private static $aiAgent = null;
+    private static $aiAgent;
 
     /**
      * getcwd() equivalent which always returns a string

@@ -27,13 +27,13 @@ use Symfony\Component\Finder\Finder;
 class Cache
 {
     /** @var bool|null */
-    private static $cacheCollected = null;
+    private static $cacheCollected;
     /** @var IOInterface */
     private $io;
     /** @var string */
     private $root;
     /** @var ?bool */
-    private $enabled = null;
+    private $enabled;
     /** @var string */
     private $allowlist;
     /** @var Filesystem */

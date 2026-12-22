@@ -43,7 +43,7 @@ class PolicyRemovalReason
     /** @var list<FilterListEntry> */
     private $filterListEntries = [];
     /** @var array{releaseDate: string, availableIn: string, source: string}|null */
-    private $cooldown = null;
+    private $cooldown;
 
     /**
      * @param self::* $type

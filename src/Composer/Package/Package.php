@@ -111,7 +111,7 @@ class Package extends BasePackage
      * @var array|null
      * @phpstan-var PhpExtConfig|null
      */
-    protected $phpExt = null;
+    protected $phpExt;
 
     /**
      * Creates a new in memory package.

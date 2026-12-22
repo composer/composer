@@ -54,11 +54,11 @@ class Locker
     /** @var ProcessExecutor */
     private $process;
     /** @var mixed[]|null */
-    private $lockDataCache = null;
+    private $lockDataCache;
     /** @var bool */
     private $virtualFileWritten = false;
     /** @var ?RepositoryManager */
-    private $repositoryManager = null;
+    private $repositoryManager;
 
     /**
      * Initializes packages locker.

@@ -55,7 +55,7 @@ class GitBitbucketDriver extends VcsDriver
     /**
      * @var ?VcsDriver
      */
-    protected $fallbackDriver = null;
+    protected $fallbackDriver;
     /** @var string|null if set either git or hg */
     private $vcsType;
 

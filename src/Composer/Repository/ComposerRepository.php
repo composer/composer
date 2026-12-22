@@ -80,25 +80,25 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
     /** @var Cache */
     protected $cache;
     /** @var ?non-empty-string */
-    protected $notifyUrl = null;
+    protected $notifyUrl;
     /** @var ?non-empty-string */
-    protected $searchUrl = null;
+    protected $searchUrl;
     /** @var ?non-empty-string a URL containing %package% which can be queried to get providers of a given name */
-    protected $providersApiUrl = null;
+    protected $providersApiUrl;
     /** @var bool */
     protected $hasProviders = false;
     /** @var ?non-empty-string */
-    protected $providersUrl = null;
+    protected $providersUrl;
     /** @var ?non-empty-string */
-    protected $listUrl = null;
+    protected $listUrl;
     /** @var bool Indicates whether a comprehensive list of packages this repository might provide is expressed in the repository root. **/
     protected $hasAvailablePackageList = false;
     /** @var ?array<string> */
-    protected $availablePackages = null;
+    protected $availablePackages;
     /** @var ?array<non-empty-string> */
-    protected $availablePackagePatterns = null;
+    protected $availablePackagePatterns;
     /** @var ?non-empty-string */
-    protected $lazyProvidersUrl = null;
+    protected $lazyProvidersUrl;
     /** @var ?array<string, array{sha256: string}> */
     protected $providerListing;
     /** @var ArrayLoader */
@@ -120,13 +120,13 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
     /** @var bool */
     private $hasPartialPackages = false;
     /** @var ?array<string, mixed[]> */
-    private $partialPackagesByName = null;
+    private $partialPackagesByName;
     /** @var bool */
     private $displayedWarningAboutNonMatchingPackageIndex = false;
     /** @var array{metadata: bool, api-url: string|null}|null */
-    private $securityAdvisoryConfig = null;
+    private $securityAdvisoryConfig;
     /** @var ComposerRepositoryFilterInformation|null */
-    private $filterConfig = null;
+    private $filterConfig;
     /**
      * Per-repo user filter config from the composer.json:
      * - `false` disables every advertised list from this repo entirely.
@@ -164,12 +164,12 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
     /**
      * @var ?FilterListApiClient
      */
-    private $filterApiClient = null;
+    private $filterApiClient;
 
     /**
      * @var ?FilterListEntryBuilder
      */
-    private $filterEntryBuilder = null;
+    private $filterEntryBuilder;
 
     /**
      * @param array<string, mixed> $repoConfig

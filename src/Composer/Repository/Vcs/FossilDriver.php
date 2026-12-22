@@ -30,9 +30,9 @@ class FossilDriver extends VcsDriver
     /** @var array<int|string, string> Map of branch name to identifier */
     protected $branches;
     /** @var ?string */
-    protected $rootIdentifier = null;
+    protected $rootIdentifier;
     /** @var ?string */
-    protected $repoFile = null;
+    protected $repoFile;
     /** @var string */
     protected $checkoutDir;
 

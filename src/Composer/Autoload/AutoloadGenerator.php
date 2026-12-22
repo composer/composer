@@ -55,7 +55,7 @@ class AutoloadGenerator
     /**
      * @var ?bool
      */
-    private $devMode = null;
+    private $devMode;
 
     /**
      * @var bool

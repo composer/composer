@@ -28,7 +28,7 @@ class HttpDownloaderMock extends HttpDownloader
     /**
      * @var array<array{url: non-empty-string, options: array<mixed>|null, status: int, body: string, headers: list<string>}>|null
      */
-    private $expectations = null;
+    private $expectations;
     /**
      * @var bool
      */

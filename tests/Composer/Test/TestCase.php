@@ -70,7 +70,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
      */
     private $tempComposerDirs = [];
     /** @var string|null */
-    private $prevCwd = null;
+    private $prevCwd;
 
     protected function tearDown(): void
     {

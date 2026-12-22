@@ -67,7 +67,7 @@ abstract class BasePackage implements PackageInterface
     /** @var string */
     protected $prettyName;
     /** @var ?RepositoryInterface */
-    protected $repository = null;
+    protected $repository;
 
     /**
      * All descendants' constructors should call this parent constructor

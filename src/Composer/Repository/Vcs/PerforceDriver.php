@@ -30,7 +30,7 @@ class PerforceDriver extends VcsDriver
     /** @var string */
     protected $branch;
     /** @var ?Perforce */
-    protected $perforce = null;
+    protected $perforce;
 
     /**
      * @inheritDoc

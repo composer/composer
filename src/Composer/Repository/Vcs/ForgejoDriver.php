@@ -32,7 +32,7 @@ class ForgejoDriver extends VcsDriver
     private $repositoryData;
 
     /** @var ?GitDriver */
-    protected $gitDriver = null;
+    protected $gitDriver;
     /** @var array<int|string, string> Map of tag name to identifier */
     private $tags;
     /** @var array<int|string, string> Map of branch name to identifier */

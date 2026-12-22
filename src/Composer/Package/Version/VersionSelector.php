@@ -52,7 +52,7 @@ class VersionSelector
     private $cooldown;
 
     /** @var ?array{package: PackageInterface, releaseDate: \DateTimeInterface} */
-    private $firstClearingWithheldCandidate = null;
+    private $firstClearingWithheldCandidate;
 
     /** @var list<array{package: PackageInterface, releaseDate: \DateTimeInterface}> */
     private $withheldCandidates = [];

@@ -27,7 +27,7 @@ class IOMock extends BufferIO
     /**
      * @var list<array{text: string, verbosity?: IOInterface::*}|array{ask: string, reply?: string}|array{auth: array{string, string, string|null}}>|null
      */
-    private $expectations = null;
+    private $expectations;
     /**
      * @var bool
      */

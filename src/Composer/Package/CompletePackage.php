@@ -28,9 +28,9 @@ class CompletePackage extends Package implements CompletePackageInterface
     /** @var array<array{name?: string, homepage?: string, email?: string, role?: string}> */
     protected $authors = [];
     /** @var ?string */
-    protected $description = null;
+    protected $description;
     /** @var ?string */
-    protected $homepage = null;
+    protected $homepage;
     /** @var array<string, string[]> Map of script name to array of handlers */
     protected $scripts = [];
     /** @var array{issues?: string, forum?: string, wiki?: string, source?: string, email?: string, irc?: string, docs?: string, rss?: string, chat?: string, security?: string} */
@@ -40,7 +40,7 @@ class CompletePackage extends Package implements CompletePackageInterface
     /** @var bool|string */
     protected $abandoned = false;
     /** @var ?string */
-    protected $archiveName = null;
+    protected $archiveName;
     /** @var string[] */
     protected $archiveExcludes = [];
 

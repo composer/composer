@@ -111,7 +111,7 @@ class PoolBuilder
     /** @var list<string> */
     private $ignoredTypes = [];
     /** @var list<string>|null */
-    private $allowedTypes = null;
+    private $allowedTypes;
 
     /**
      * If provided, only these package names are loaded
@@ -121,7 +121,7 @@ class PoolBuilder
      *
      * @var array<string, int>|null
      */
-    private $restrictedPackagesList = null;
+    private $restrictedPackagesList;
 
     /**
      * Keeps a list of dependencies which are locked but were auto-unlocked as they are path repositories

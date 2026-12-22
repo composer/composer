@@ -25,9 +25,9 @@ use Composer\Pcre\Preg;
 class FilterRepository implements RepositoryInterface, AdvisoryProviderInterface, FilterListProviderInterface
 {
     /** @var ?string */
-    private $only = null;
+    private $only;
     /** @var ?non-empty-string */
-    private $exclude = null;
+    private $exclude;
     /** @var bool */
     private $canonical = true;
     /** @var RepositoryInterface */

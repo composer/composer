@@ -39,7 +39,7 @@ class VcsRepositoryTest extends TestCase
     /**
      * @var ?string
      */
-    private $skipped = null;
+    private $skipped;
 
     protected function initialize(): void
     {

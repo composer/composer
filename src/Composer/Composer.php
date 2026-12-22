@@ -85,12 +85,12 @@ class Composer extends PartialComposer
     /**
      * @var non-empty-string|null Name of the command currently being executed, used for telemetry in outgoing requests
      */
-    private static $runningCommand = null;
+    private static $runningCommand;
 
     /**
      * @var non-empty-string|null 'install' or 'update' — the operation the Installer is currently running, used for telemetry
      */
-    private static $runningOperation = null;
+    private static $runningOperation;
 
     /**
      * @internal

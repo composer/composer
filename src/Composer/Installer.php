@@ -158,7 +158,7 @@ class Installer
     /** @var bool */
     protected $apcuAutoloader = false;
     /** @var string|null */
-    protected $apcuAutoloaderPrefix = null;
+    protected $apcuAutoloaderPrefix;
     /** @var bool */
     protected $devMode = false;
     /** @var bool */
@@ -192,13 +192,13 @@ class Installer
     /** @var Auditor::FORMAT_* */
     protected $auditFormat = Auditor::FORMAT_SUMMARY;
     /** @var AuditConfig|null */
-    private $auditConfig = null;
+    private $auditConfig;
     /** @var PolicyConfig|null */
-    private $policyConfig = null;
+    private $policyConfig;
     /** @var list<string> */
     private $ignoredTypes = ['php-ext', 'php-ext-zend'];
     /** @var list<string>|null */
-    private $allowedTypes = null;
+    private $allowedTypes;
 
     /** @var bool */
     protected $updateMirrors = false;
@@ -207,7 +207,7 @@ class Installer
      *
      * @var non-empty-list<string>|null
      */
-    protected $updateAllowList = null;
+    protected $updateAllowList;
     /** @var Request::UPDATE_* */
     protected $updateAllowTransitiveDependencies = Request::UPDATE_ONLY_LISTED;
 
@@ -230,7 +230,7 @@ class Installer
     protected $temporaryConstraints = [];
 
     /** @var LockTransaction|null */
-    protected $lockTransaction = null;
+    protected $lockTransaction;
 
     /**
      * Constructor

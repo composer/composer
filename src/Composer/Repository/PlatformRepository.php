@@ -41,7 +41,7 @@ class PlatformRepository extends ArrayRepository
     /**
      * @var ?string
      */
-    private static $lastSeenPlatformPhp = null;
+    private static $lastSeenPlatformPhp;
 
     /**
      * @var VersionParser

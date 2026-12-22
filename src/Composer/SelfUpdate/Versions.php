@@ -37,7 +37,7 @@ class Versions
     /** @var string */
     private $channel;
     /** @var array<string, array<int, array{path: string, version: string, min-php: int, eol?: bool, lts?: bool, maintenance?: string, maintenance-until?: string|null}>>|null */
-    private $versionsData = null;
+    private $versionsData;
 
     public function __construct(Config $config, HttpDownloader $httpDownloader)
     {

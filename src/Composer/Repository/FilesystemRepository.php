@@ -41,9 +41,9 @@ class FilesystemRepository extends WritableArrayRepository
     /** @var Filesystem */
     private $filesystem;
     /** @var bool|null */
-    private $devMode = null;
+    private $devMode;
     /** @var ?RepositoryManager */
-    private $repositoryManager = null;
+    private $repositoryManager;
 
     /**
      * Initializes filesystem repository.

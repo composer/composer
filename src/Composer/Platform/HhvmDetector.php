@@ -19,7 +19,7 @@ use Symfony\Component\Process\ExecutableFinder;
 class HhvmDetector
 {
     /** @var string|false|null */
-    private static $hhvmVersion = null;
+    private static $hhvmVersion;
     /** @var ?ExecutableFinder */
     private $executableFinder;
     /** @var ?ProcessExecutor */

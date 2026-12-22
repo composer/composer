@@ -22,16 +22,16 @@ use Composer\Util\NoProxyPattern;
 class ProxyManager
 {
     /** @var ?string */
-    private $error = null;
+    private $error;
     /** @var ?ProxyItem */
-    private $httpProxy = null;
+    private $httpProxy;
     /** @var ?ProxyItem */
-    private $httpsProxy = null;
+    private $httpsProxy;
     /** @var ?NoProxyPattern */
-    private $noProxyHandler = null;
+    private $noProxyHandler;
 
     /** @var ?self */
-    private static $instance = null;
+    private static $instance;
 
     private function __construct()
     {

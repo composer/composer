@@ -118,7 +118,7 @@ class Config
     /** @var ConfigSourceInterface */
     private $authConfigSource;
     /** @var ConfigSourceInterface|null */
-    private $localAuthConfigSource = null;
+    private $localAuthConfigSource;
     /** @var bool */
     private $useEnvironment;
     /** @var array<string, true> */

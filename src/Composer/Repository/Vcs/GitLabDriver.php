@@ -44,7 +44,7 @@ class GitLabDriver extends VcsDriver
     /**
      * @var mixed[] Project data returned by GitLab API
      */
-    private $project = null;
+    private $project;
 
     /**
      * @var array<string|int, mixed[]> Keeps commits returned by GitLab API as commit id => info
@@ -62,7 +62,7 @@ class GitLabDriver extends VcsDriver
      *
      * @var ?GitDriver
      */
-    protected $gitDriver = null;
+    protected $gitDriver;
 
     /**
      * Protocol to force use of for repository URLs.

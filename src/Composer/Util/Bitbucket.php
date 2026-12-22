@@ -31,7 +31,7 @@ class Bitbucket
     /** @var HttpDownloader */
     private $httpDownloader;
     /** @var array{access_token: string, expires_in?: int}|null */
-    private $token = null;
+    private $token;
     /** @var int|null */
     private $time;
 

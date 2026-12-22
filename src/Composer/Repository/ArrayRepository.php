@@ -32,12 +32,12 @@ use Composer\Semver\Constraint\Constraint;
 class ArrayRepository implements RepositoryInterface
 {
     /** @var ?array<BasePackage> */
-    protected $packages = null;
+    protected $packages;
 
     /**
      * @var ?array<BasePackage> indexed by package unique name and used to cache hasPackage calls
      */
-    protected $packageMap = null;
+    protected $packageMap;
 
     /**
      * @param array<PackageInterface> $packages
