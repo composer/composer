@@ -218,9 +218,8 @@ abstract class Rule
 
             case self::RULE_PACKAGE_REQUIRES:
                 $sourceLiteral = $literals[0];
-                $sourcePackage = $this->deduplicateDefaultBranchAlias($pool->literalToPackage($sourceLiteral));
 
-                return $sourcePackage;
+                return $this->deduplicateDefaultBranchAlias($pool->literalToPackage($sourceLiteral));
 
             default:
                 throw new \LogicException('Not implemented');

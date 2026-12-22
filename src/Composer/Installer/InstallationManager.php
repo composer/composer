@@ -460,9 +460,8 @@ class InstallationManager
     public function download(PackageInterface $package): ?PromiseInterface
     {
         $installer = $this->getInstaller($package->getType());
-        $promise = $installer->cleanup("install", $package);
 
-        return $promise;
+        return $installer->cleanup("install", $package);
     }
 
     /**

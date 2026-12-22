@@ -512,9 +512,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         $cacheKey = 'vendor-list.txt';
         $cacheAge = $this->cache->getAge($cacheKey);
         if (false !== $cacheAge && $cacheAge < 600 && ($cachedData = $this->cache->read($cacheKey)) !== false) {
-            $cachedData = explode("\n", $cachedData);
-
-            return $cachedData;
+            return explode("\n", $cachedData);
         }
 
         $names = $this->getPackageNames();
@@ -555,9 +553,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         $cacheKey = 'package-list.txt';
         $cacheAge = $this->cache->getAge($cacheKey);
         if (false !== $cacheAge && $cacheAge < 600 && ($cachedData = $this->cache->read($cacheKey)) !== false) {
-            $cachedData = explode("\n", $cachedData);
-
-            return $cachedData;
+            return explode("\n", $cachedData);
         }
 
         $result = $this->httpDownloader->get($url, $this->options)->decodeJson();

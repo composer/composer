@@ -111,9 +111,7 @@ class HttpDownloader
         });
         $this->wait($job['id']);
 
-        $response = $this->getResponse($job['id']);
-
-        return $response;
+        return $this->getResponse($job['id']);
     }
 
     /**

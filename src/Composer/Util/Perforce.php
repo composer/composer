@@ -301,9 +301,8 @@ class Perforce
                     } else {
                         $value = substr($fields[1], 0, $index);
                     }
-                    $value = trim($value);
 
-                    return $value;
+                    return trim($value);
                 }
             }
 
@@ -312,9 +311,8 @@ class Perforce
 
         $command = 'echo $' . $name;
         $this->executeCommand($command);
-        $result = trim($this->commandResult);
 
-        return $result;
+        return trim($this->commandResult);
     }
 
     public function queryP4Password(): ?string

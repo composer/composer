@@ -472,7 +472,7 @@ REGEX;
             $installPath = $installPaths[$package->getName()];
         }
 
-        $data = [
+        return [
             'pretty_version' => $package->getPrettyVersion(),
             'version' => $package->getVersion(),
             'reference' => $reference,
@@ -481,8 +481,6 @@ REGEX;
             'aliases' => [],
             'dev_requirement' => isset($devPackages[$package->getName()]),
         ];
-
-        return $data;
     }
 
     /**

@@ -77,9 +77,7 @@ class ArrayLoader implements LoaderInterface
             );
         }
 
-        $package = $this->configureObject($package, $config);
-
-        return $package;
+        return $this->configureObject($package, $config);
     }
 
     /**

@@ -338,9 +338,8 @@ class ConsoleIOTest extends TestCase
             ->with(
                 $this->callback(static function ($messages): bool {
                     $result = Preg::isMatch("[(.*)/(.*) First line]", $messages[0]);
-                    $result = $result && Preg::isMatch("[(.*)/(.*) Second line]", $messages[1]);
 
-                    return $result;
+                    return $result && Preg::isMatch("[(.*)/(.*) Second line]", $messages[1]);
                 }),
                 false
             );

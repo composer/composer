@@ -49,9 +49,8 @@ final class GithubActionError
         // see https://github.com/actions/toolkit/blob/4f7fb6513a355689f69f0849edeb369a4dc81729/packages/core/src/command.ts#L80-L85
         $data = str_replace("%", '%25', $data);
         $data = str_replace("\r", '%0D', $data);
-        $data = str_replace("\n", '%0A', $data);
 
-        return $data;
+        return str_replace("\n", '%0A', $data);
     }
 
     private function escapeProperty(string $property): string
@@ -61,8 +60,7 @@ final class GithubActionError
         $property = str_replace("\r", '%0D', $property);
         $property = str_replace("\n", '%0A', $property);
         $property = str_replace(":", '%3A', $property);
-        $property = str_replace(",", '%2C', $property);
 
-        return $property;
+        return str_replace(",", '%2C', $property);
     }
 }

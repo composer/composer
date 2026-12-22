@@ -230,11 +230,9 @@ class DownloadManager
                 return $handleError($e);
             }
 
-            $res = $result->then(static function ($res) {
+            return $result->then(static function ($res) {
                 return $res;
             }, $handleError);
-
-            return $res;
         };
 
         return $download();

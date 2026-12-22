@@ -1315,7 +1315,7 @@ Affected versions: <1.0.1', trim(str_replace("\r", '', $io->getOutput())));
      */
     public static function getMockAdvisories(): array
     {
-        $advisories = [
+        return [
             'vendor1/package1' => [
                 [
                     'advisoryId' => 'ID1',
@@ -1482,8 +1482,6 @@ Affected versions: <1.0.1', trim(str_replace("\r", '', $io->getOutput())));
                 ],
             ],
         ];
-
-        return $advisories;
     }
 
     /**

@@ -307,9 +307,7 @@ class InstallationManagerTest extends TestCase
      */
     private function createPackageMock()
     {
-        $mock = $this->getMockBuilder('Composer\Package\PackageInterface')
+        return $this->getMockBuilder('Composer\Package\PackageInterface')
             ->getMock();
-
-        return $mock;
     }
 }
