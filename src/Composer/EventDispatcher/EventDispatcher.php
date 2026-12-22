@@ -215,7 +215,7 @@ class EventDispatcher
 
                 $additionalArgs = $event->getArguments();
                 if (is_string($callable) && str_contains($callable, '@no_additional_args')) {
-                    $callable = Preg::replace('{ ?@no_additional_args}', '', $callable);
+                    $callable = ltrim(Preg::replace('{ ?@no_additional_args}', '', $callable));
                     $additionalArgs = [];
                 }
                 $formattedEventNameWithArgs = $event->getName() . ($additionalArgs !== [] ? ' (' . implode(', ', $additionalArgs) . ')' : '');

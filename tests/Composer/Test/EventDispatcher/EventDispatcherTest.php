@@ -346,12 +346,14 @@ class EventDispatcherTest extends TestCase
         $args = ProcessExecutor::escape('ARG').' '.ProcessExecutor::escape('ARG2').' '.ProcessExecutor::escape('--arg');
         $process->expects([
             'echo -n foo',
+            $phpCmd.' no-args.php',
             $phpCmd.' foo.php '.$args.' then the rest',
             'echo -n bar '.$args,
         ], true);
 
         $listeners = [
             'echo -n foo @no_additional_args',
+            '@no_additional_args @php no-args.php',
             '@php foo.php @additional_args then the rest',
             'echo -n bar',
         ];
@@ -363,6 +365,7 @@ class EventDispatcherTest extends TestCase
         $dispatcher->dispatchScript(ScriptEvents::POST_INSTALL_CMD, false, ['ARG', 'ARG2', '--arg']);
 
         $expected = '> post-install-cmd: echo -n foo'.PHP_EOL.
+            '> post-install-cmd: @php no-args.php'.PHP_EOL.
             '> post-install-cmd: @php foo.php '.$args.' then the rest'.PHP_EOL.
             '> post-install-cmd: echo -n bar '.$args.PHP_EOL;
         self::assertEquals($expected, $io->getOutput());
