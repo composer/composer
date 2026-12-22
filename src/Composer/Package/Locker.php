@@ -628,7 +628,7 @@ class Locker
         $missingRequirementInfo = [];
         $missingRequirements = false;
         $sets = [['repo' => $this->getLockedRepository(false), 'method' => 'getRequires', 'description' => 'Required']];
-        if ($includeDev === true) {
+        if ($includeDev) {
             $sets[] = ['repo' => $this->getLockedRepository(true), 'method' => 'getDevRequires', 'description' => 'Required (in require-dev)'];
         }
         $rootRepo = new RootPackageRepository(clone $package);

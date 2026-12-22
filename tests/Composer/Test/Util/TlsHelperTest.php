@@ -30,7 +30,7 @@ class TlsHelperTest extends TestCase
         // @phpstan-ignore staticMethod.deprecatedClass
         $result = TlsHelper::checkCertificateHost($certificate, $hostname, $foundCn);
 
-        if (true === $expectedResult) {
+        if ($expectedResult) {
             self::assertTrue($result);
             self::assertSame($expectedCn, $foundCn);
         } else {

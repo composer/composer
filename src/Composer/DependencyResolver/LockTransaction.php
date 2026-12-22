@@ -146,7 +146,7 @@ class LockTransaction extends Transaction
             }
 
             // if we're just updating mirrors we need to reset everything to the same as currently "present" packages' references to keep the lock file as-is
-            if ($updateMirrors === true && !array_key_exists(spl_object_id($package), $this->presentMap)) {
+            if ($updateMirrors && !array_key_exists(spl_object_id($package), $this->presentMap)) {
                 $package = $this->updateMirrorAndUrls($package);
             }
 

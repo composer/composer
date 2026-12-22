@@ -260,7 +260,7 @@ class ConsoleIO extends BaseIO
             }, (array) $messages);
         }
 
-        if (true === $stderr && $this->output instanceof ConsoleOutputInterface) {
+        if ($stderr && $this->output instanceof ConsoleOutputInterface) {
             $this->output->getErrorOutput()->write($messages, $newline, $sfVerbosity);
             $this->lastMessageErr = implode($newline ? "\n" : '', (array) $messages);
 

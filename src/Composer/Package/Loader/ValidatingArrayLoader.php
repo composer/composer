@@ -57,7 +57,7 @@ class ValidatingArrayLoader implements LoaderInterface
         $this->versionParser = $parser ?? new VersionParser();
         $this->flags = $flags;
 
-        if ($strictName !== true) { // @phpstan-ignore-line
+        if (!$strictName) { // @phpstan-ignore-line
             trigger_error('$strictName must be set to true in ValidatingArrayLoader\'s constructor as of 2.2, and it will be removed in 3.0', E_USER_DEPRECATED);
         }
     }

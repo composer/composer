@@ -105,7 +105,7 @@ class JsonManipulator
             }
         }
 
-        if (true === $sortPackages) {
+        if ($sortPackages) {
             $requirements = json_decode($links, true);
             $this->sortPackages($requirements);
             $links = $this->format($requirements);
