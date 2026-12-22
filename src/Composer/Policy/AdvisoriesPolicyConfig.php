@@ -34,17 +34,26 @@ class AdvisoriesPolicyConfig extends ListPolicyConfig
     public $ignoreSeverity;
 
     /**
+     * How composer audit treats dev packages pinned to a commit in the root package whose branch overlaps an advisory
+     *
+     * @var self::AUDIT_*
+     */
+    public $auditPinnedDevVersions;
+
+    /**
      * @param array<string, list<IgnorePackageRule>> $ignore
      * @param array<string, IgnoreIdRule> $ignoreId
      * @param array<string, IgnoreSeverityRule> $ignoreSeverity
      * @param self::AUDIT_* $audit
+     * @param self::AUDIT_* $auditPinnedDevVersions
      */
     public function __construct(
         bool $block,
         string $audit,
         array $ignore,
         array $ignoreId,
-        array $ignoreSeverity
+        array $ignoreSeverity,
+        string $auditPinnedDevVersions
     ) {
         parent::__construct(
             self::NAME,
@@ -54,6 +63,7 @@ class AdvisoriesPolicyConfig extends ListPolicyConfig
         );
         $this->ignoreId = $ignoreId;
         $this->ignoreSeverity = $ignoreSeverity;
+        $this->auditPinnedDevVersions = $auditPinnedDevVersions;
     }
 
     /**
@@ -121,7 +131,8 @@ class AdvisoriesPolicyConfig extends ListPolicyConfig
             $this->audit,
             $this->ignore,
             $this->ignoreId,
-            $this->ignoreSeverity
+            $this->ignoreSeverity,
+            $this->auditPinnedDevVersions
         );
     }
 
@@ -132,7 +143,8 @@ class AdvisoriesPolicyConfig extends ListPolicyConfig
             $audit,
             $this->ignore,
             $this->ignoreId,
-            $this->ignoreSeverity
+            $this->ignoreSeverity,
+            $this->auditPinnedDevVersions
         );
     }
 
@@ -158,7 +170,8 @@ class AdvisoriesPolicyConfig extends ListPolicyConfig
             $this->audit,
             $this->ignore,
             $this->ignoreId,
-            $ignoreSeverity
+            $ignoreSeverity,
+            $this->auditPinnedDevVersions
         );
     }
 
@@ -176,7 +189,8 @@ class AdvisoriesPolicyConfig extends ListPolicyConfig
                     self::AUDIT_FAIL,
                 $legacyIgnore['packages'] ?? [],
                 $legacyIgnore['ids'] ?? [],
-                self::parseLegacySeverityWithApply($auditConfig['ignore-severity'] ?? [])
+                self::parseLegacySeverityWithApply($auditConfig['ignore-severity'] ?? []),
+                self::AUDIT_REPORT
             );
         }
 
@@ -194,7 +208,8 @@ class AdvisoriesPolicyConfig extends ListPolicyConfig
             $advisoryConfig['audit'] ?? self::AUDIT_FAIL,
             IgnorePackageRule::parseIgnoreMap($advisoryConfig['ignore'] ?? [], $parser),
             IgnoreIdRule::parseIgnoreIdMap($advisoryConfig['ignore-id'] ?? []),
-            IgnoreSeverityRule::parseIgnoreSeverityMap($advisoryConfig['ignore-severity'] ?? [])
+            IgnoreSeverityRule::parseIgnoreSeverityMap($advisoryConfig['ignore-severity'] ?? []),
+            $advisoryConfig['audit-pinned-dev-versions'] ?? self::AUDIT_REPORT
         );
     }
 
@@ -205,7 +220,8 @@ class AdvisoriesPolicyConfig extends ListPolicyConfig
             self::AUDIT_IGNORE,
             [],
             [],
-            []
+            [],
+            self::AUDIT_IGNORE
         );
     }
 

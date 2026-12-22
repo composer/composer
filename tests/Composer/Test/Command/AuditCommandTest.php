@@ -305,6 +305,66 @@ class AuditCommandTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{ListPolicyConfig::AUDIT_*, int}>
+     */
+    public static function pinnedDevVersionAuditProvider(): iterable
+    {
+        yield 'report' => [ListPolicyConfig::AUDIT_REPORT, Auditor::STATUS_OK];
+        yield 'fail' => [ListPolicyConfig::AUDIT_FAIL, Auditor::STATUS_FAILED];
+    }
+
+    /**
+     * @dataProvider pinnedDevVersionAuditProvider
+     * @param ListPolicyConfig::AUDIT_* $pinnedAudit
+     */
+    public function testAuditLockedReportsPinnedDevVersion(string $pinnedAudit, int $expectedExitCode): void
+    {
+        $this->initTempComposer([
+            'require' => ['acme/lib' => '5.6.x-dev#abc1234'],
+            'repositories' => [
+                'packages' => [
+                    'type' => 'package',
+                    'package' => [
+                        ['name' => 'acme/lib', 'version' => '5.6.x-dev', 'source' => ['type' => 'git', 'url' => 'https://example.org/acme/lib.git', 'reference' => 'abc1234']],
+                    ],
+                    'security-advisories' => [
+                        'acme/lib' => [[
+                            'advisoryId' => 'PKSA-test-pinned',
+                            'packageName' => 'acme/lib',
+                            'remoteId' => 'PKSA-test-pinned',
+                            'title' => 'Test Security Vulnerability',
+                            'link' => null,
+                            'cve' => null,
+                            'affectedVersions' => '<=5.6.1',
+                            'source' => 'test',
+                            'reportedAt' => '2026-11-19 19:49:13',
+                            'composerRepository' => 'Package Repository',
+                            'severity' => 'high',
+                            'sources' => [['name' => 'test', 'remoteId' => 'PKSA-test-pinned']],
+                        ]],
+                    ],
+                ],
+            ],
+            'config' => ['policy' => ['advisories' => ['audit-pinned-dev-versions' => $pinnedAudit]]],
+        ]);
+
+        $package = self::getPackage('acme/lib', '5.6.x-dev');
+        $package->setSourceType('git');
+        $package->setSourceUrl('https://example.org/acme/lib.git');
+        $package->setSourceReference('abc1234');
+        $this->createInstalledJson([$package]);
+        $this->createComposerLock([$package]);
+
+        $appTester = $this->getApplicationTester();
+        $exitCode = $appTester->run(['command' => 'audit', '--locked' => true]);
+
+        $display = $appTester->getDisplay(true);
+        self::assertStringContainsString('Could not verify 1 pinned dev package against security advisories:', $display);
+        self::assertStringContainsString('acme/lib 5.6.x-dev#abc1234: 1 advisory (PKSA-test-pinned)', $display);
+        self::assertSame($expectedExitCode, $exitCode);
+    }
+
+    /**
      * @param list<array{name: string, version: string}> $packages
      * @param array<string, mixed> $extraConfig
      */

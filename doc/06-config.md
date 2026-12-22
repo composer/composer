@@ -236,6 +236,20 @@ Defaults to `fail`. How `composer audit` treats packages with security advisorie
 
 Setting `policy.advisories` or the whole `policy` config to `false` implies `ignore`.
 
+#### audit-pinned-dev-versions
+
+Defaults to `report`. Dev branches are checked against advisories as their latest commit, so a
+package pinned to an older commit in `composer.json`, like `"acme/lib": "1.x-dev#abc1234"`, may be
+vulnerable without being reported. When an advisory overlaps the pinned branch (`>=1.0.0 <2.0.0-dev`
+for `1.x-dev`) but does not match the branch itself, the package is listed as one that could not be
+verified, and `fail` makes `composer audit` exit with a non-zero code. Once reviewed, silence the
+listed advisories with [ignore-id](#ignore-id).
+
+The `ignore` rules apply to these advisories too, and setting `policy.advisories.audit` to `ignore`
+disables the check. Not covered are dev packages that are not pinned in the root `composer.json`,
+and `dev-*` branches without a numeric branch alias. A pinned `dev-*` branch with a branch alias is
+checked against the alias range from the last update, which may be newer than the pinned commit.
+
 #### ignore-id
 
 A list of advisory IDs (CVE, GHSA, PKSA, …) to ignore. Each entry can optionally include a reason

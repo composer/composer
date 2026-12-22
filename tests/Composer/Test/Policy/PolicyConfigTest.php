@@ -112,11 +112,12 @@ class PolicyConfigTest extends TestCase
         Platform::putEnv('COMPOSER_POLICY_ADVISORIES_BLOCK', $envVar);
 
         $config = new Config();
-        $config->merge(['config' => ['policy' => ['advisories' => ['block' => $blockConfig, 'audit' => 'report']]]]);
+        $config->merge(['config' => ['policy' => ['advisories' => ['block' => $blockConfig, 'audit' => 'report', 'audit-pinned-dev-versions' => 'fail']]]]);
         $policyConfig = PolicyConfig::fromConfig($config);
 
         $this->assertSame($expected, $policyConfig->advisories->block);
         $this->assertSame(ListPolicyConfig::AUDIT_REPORT, $policyConfig->advisories->audit);
+        $this->assertSame(ListPolicyConfig::AUDIT_FAIL, $policyConfig->advisories->auditPinnedDevVersions);
     }
 
     /**

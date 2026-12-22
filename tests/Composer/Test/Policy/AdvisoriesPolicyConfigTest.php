@@ -42,7 +42,7 @@ class AdvisoriesPolicyConfigTest extends TestCase
     public function testDefaultConfig(array $policyConfig): void
     {
         $this->assertEquals(
-            new AdvisoriesPolicyConfig(true, ListPolicyConfig::AUDIT_FAIL, [], [], []),
+            new AdvisoriesPolicyConfig(true, ListPolicyConfig::AUDIT_FAIL, [], [], [], ListPolicyConfig::AUDIT_REPORT),
             AdvisoriesPolicyConfig::fromRawConfig($policyConfig, [], new VersionParser())
         );
     }
@@ -77,14 +77,14 @@ class AdvisoriesPolicyConfigTest extends TestCase
             ], [
                 'low' => new IgnoreSeverityRule('low', 'reason', false, false),
                 'high' => new IgnoreSeverityRule('high', 'ignore', true, true)
-            ]),
+            ], ListPolicyConfig::AUDIT_REPORT),
             AdvisoriesPolicyConfig::fromRawConfig($rawConfig, [], new VersionParser())
         );
     }
 
     public function testShouldBlockNeverAppliesToInstallScope(): void
     {
-        $advisories = new AdvisoriesPolicyConfig(true, ListPolicyConfig::AUDIT_FAIL, [], [], []);
+        $advisories = new AdvisoriesPolicyConfig(true, ListPolicyConfig::AUDIT_FAIL, [], [], [], ListPolicyConfig::AUDIT_REPORT);
 
         self::assertTrue($advisories->shouldBlock(ListPolicyConfig::BLOCK_SCOPE_UPDATE));
         self::assertFalse($advisories->shouldBlock(ListPolicyConfig::BLOCK_SCOPE_INSTALL));
@@ -92,7 +92,7 @@ class AdvisoriesPolicyConfigTest extends TestCase
 
     public function testShouldBlockReturnsFalseWhenBlockIsOff(): void
     {
-        $advisories = new AdvisoriesPolicyConfig(false, ListPolicyConfig::AUDIT_FAIL, [], [], []);
+        $advisories = new AdvisoriesPolicyConfig(false, ListPolicyConfig::AUDIT_FAIL, [], [], [], ListPolicyConfig::AUDIT_REPORT);
 
         self::assertFalse($advisories->shouldBlock(ListPolicyConfig::BLOCK_SCOPE_UPDATE));
         self::assertFalse($advisories->shouldBlock(ListPolicyConfig::BLOCK_SCOPE_INSTALL));
@@ -121,7 +121,7 @@ class AdvisoriesPolicyConfigTest extends TestCase
                 'CVE-2024-1235' => new IgnoreIdRule('CVE-2024-1235', null, false, true),
             ], [
                 'low' => new IgnoreSeverityRule('low', null, true, false),
-            ]),
+            ], ListPolicyConfig::AUDIT_REPORT),
             AdvisoriesPolicyConfig::fromRawConfig([], $auditConfig, new VersionParser())
         );
     }
@@ -349,5 +349,39 @@ class AdvisoriesPolicyConfigTest extends TestCase
         self::assertArrayHasKey('low', $auditRules);
         self::assertSame('configured low', $auditRules['low']);
         self::assertNull($auditRules['medium']);
+    }
+
+    public function testPinnedDevVersionsDefaultsToReport(): void
+    {
+        self::assertSame(ListPolicyConfig::AUDIT_REPORT, AdvisoriesPolicyConfig::fromRawConfig([], [], new VersionParser())->auditPinnedDevVersions);
+        self::assertSame(ListPolicyConfig::AUDIT_REPORT, AdvisoriesPolicyConfig::fromRawConfig(['advisories' => ['audit' => 'fail']], [], new VersionParser())->auditPinnedDevVersions);
+    }
+
+    public function testPinnedDevVersionsFromRawConfig(): void
+    {
+        $config = AdvisoriesPolicyConfig::fromRawConfig(['advisories' => ['audit-pinned-dev-versions' => 'fail']], [], new VersionParser());
+
+        self::assertSame(ListPolicyConfig::AUDIT_FAIL, $config->auditPinnedDevVersions);
+    }
+
+    public function testPinnedDevVersionsWithLegacyAuditConfig(): void
+    {
+        $config = AdvisoriesPolicyConfig::fromRawConfig([], ['ignore' => ['X']], new VersionParser());
+
+        self::assertSame(ListPolicyConfig::AUDIT_REPORT, $config->auditPinnedDevVersions);
+    }
+
+    public function testPinnedDevVersionsDisabled(): void
+    {
+        self::assertSame(ListPolicyConfig::AUDIT_IGNORE, AdvisoriesPolicyConfig::disabled()->auditPinnedDevVersions);
+    }
+
+    public function testWithersKeepPinnedDevVersions(): void
+    {
+        $config = new AdvisoriesPolicyConfig(true, ListPolicyConfig::AUDIT_FAIL, [], [], [], ListPolicyConfig::AUDIT_FAIL);
+
+        self::assertSame(ListPolicyConfig::AUDIT_FAIL, $config->withBlockingDisabled()->auditPinnedDevVersions);
+        self::assertSame(ListPolicyConfig::AUDIT_FAIL, $config->withAudit(ListPolicyConfig::AUDIT_REPORT)->auditPinnedDevVersions);
+        self::assertSame(ListPolicyConfig::AUDIT_FAIL, $config->withIgnoreSeverity(['low'])->auditPinnedDevVersions);
     }
 }

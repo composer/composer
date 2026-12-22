@@ -53,7 +53,7 @@ class SecurityAdvisoryPoolFilterTest extends TestCase
     ): PolicyConfig {
         return new PolicyConfig(
             true,
-            new AdvisoriesPolicyConfig($advisoriesBlock, ListPolicyConfig::AUDIT_FAIL, $advisoriesIgnore, [], []),
+            new AdvisoriesPolicyConfig($advisoriesBlock, ListPolicyConfig::AUDIT_FAIL, $advisoriesIgnore, [], [], ListPolicyConfig::AUDIT_REPORT),
             MalwarePolicyConfig::disabled(),
             new AbandonedPolicyConfig($abandonedBlock, ListPolicyConfig::AUDIT_FAIL, $abandonedIgnore),
             CooldownPolicyConfig::disabled(),
@@ -102,7 +102,8 @@ class SecurityAdvisoryPoolFilterTest extends TestCase
                 ListPolicyConfig::AUDIT_FAIL,
                 [],
                 ['CVE-2024-1234' => new IgnoreIdRule('CVE-2024-1234')],
-                []
+                [],
+                ListPolicyConfig::AUDIT_REPORT
             ),
             MalwarePolicyConfig::disabled(),
             new AbandonedPolicyConfig(true, ListPolicyConfig::AUDIT_FAIL, []),
@@ -138,7 +139,8 @@ class SecurityAdvisoryPoolFilterTest extends TestCase
                 ListPolicyConfig::AUDIT_FAIL,
                 [],
                 [],
-                ['high' => new IgnoreSeverityRule('high')]
+                ['high' => new IgnoreSeverityRule('high')],
+                ListPolicyConfig::AUDIT_REPORT
             ),
             MalwarePolicyConfig::disabled(),
             new AbandonedPolicyConfig(true, ListPolicyConfig::AUDIT_FAIL, []),
@@ -290,7 +292,7 @@ class SecurityAdvisoryPoolFilterTest extends TestCase
 
         $policyConfig = new PolicyConfig(
             true,
-            new AdvisoriesPolicyConfig(true, ListPolicyConfig::AUDIT_FAIL, [], [], []),
+            new AdvisoriesPolicyConfig(true, ListPolicyConfig::AUDIT_FAIL, [], [], [], ListPolicyConfig::AUDIT_REPORT),
             MalwarePolicyConfig::disabled(),
             new AbandonedPolicyConfig(true, ListPolicyConfig::AUDIT_FAIL, []),
             CooldownPolicyConfig::disabled(),
