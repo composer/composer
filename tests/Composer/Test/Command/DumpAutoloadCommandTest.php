@@ -12,6 +12,7 @@
 
 namespace Composer\Test\Command;
 
+use Composer\Json\JsonFile;
 use Composer\Test\TestCase;
 use InvalidArgumentException;
 
@@ -230,5 +231,51 @@ class DumpAutoloadCommandTest extends TestCase
 
         self::assertStringNotContainsString('merge conflict detected', $autoload);
         self::assertMatchesRegularExpression('{ComposerAutoloaderInit[a-f0-9]{32}::getLoader\(\);}', $autoload);
+    }
+
+    /**
+     * @dataProvider provideUnoptimizedNoDevWarningCases
+     *
+     * @param array<string, bool> $options
+     * @param array<string, bool> $config
+     * @param array<string, string> $psr4
+     */
+    public function testUnoptimizedNoDevWarning(bool $expectWarning, array $options, array $config = [], ?bool $installedDev = null, array $psr4 = ['App\\' => 'src']): void
+    {
+        $dir = $this->initTempComposer(['autoload' => ['psr-4' => (object) $psr4], 'config' => (object) $config]);
+        mkdir($dir.'/src');
+        if ($installedDev !== null) {
+            mkdir($dir.'/vendor/composer', 0777, true);
+            file_put_contents($dir.'/vendor/composer/installed.json', JsonFile::encode(['packages' => [], 'dev' => $installedDev, 'dev-package-names' => []]));
+        }
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(0, $appTester->run(array_merge(['command' => 'dump-autoload'], $options)));
+
+        $warning = 'The autoloader is not optimized although dev dependencies are disabled.';
+        if ($expectWarning) {
+            self::assertStringContainsString($warning, $appTester->getDisplay(true));
+        } else {
+            self::assertStringNotContainsString($warning, $appTester->getDisplay(true));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{0: bool, 1: array<string, bool>, 2?: array<string, bool>, 3?: ?bool, 4?: array<string, string>}>
+     */
+    public static function provideUnoptimizedNoDevWarningCases(): iterable
+    {
+        yield 'no-dev' => [true, ['--no-dev' => true]];
+        yield 'no-dev install dumped without flag' => [true, [], [], false];
+        yield 'no-dev with apcu' => [true, ['--no-dev' => true, '--apcu' => true]];
+        yield 'dev install' => [false, [], [], true];
+        yield 'dev flag on a no-dev install' => [false, ['--dev' => true], [], false];
+        yield 'nothing installed' => [false, []];
+        yield 'optimize flag' => [false, ['--no-dev' => true, '--optimize' => true]];
+        yield 'authoritative flag' => [false, ['--no-dev' => true, '--classmap-authoritative' => true]];
+        yield 'optimize config' => [false, ['--no-dev' => true], ['optimize-autoloader' => true]];
+        yield 'authoritative config' => [false, ['--no-dev' => true], ['classmap-authoritative' => true]];
+        yield 'explicitly disabled in config' => [false, ['--no-dev' => true], ['optimize-autoloader' => false]];
+        yield 'nothing to optimize' => [false, ['--no-dev' => true], [], null, []];
     }
 }
