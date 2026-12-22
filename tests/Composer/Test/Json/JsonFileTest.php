@@ -246,7 +246,7 @@ class JsonFileTest extends TestCase
     public function testAuthSchemaValidationWithCustomDataSource(): void
     {
         $json = json_decode('{"github-oauth": "foo"}');
-        $expectedMessage = sprintf('"COMPOSER_AUTH" does not match the expected JSON schema');
+        $expectedMessage = '"COMPOSER_AUTH" does not match the expected JSON schema';
         $expectedError = 'github-oauth : String value found, but an object is required';
         try {
             JsonFile::validateJsonSchema('COMPOSER_AUTH', $json, JsonFile::AUTH_SCHEMA);
