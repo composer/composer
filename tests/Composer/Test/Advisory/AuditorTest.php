@@ -1277,7 +1277,6 @@ Affected versions: <1.0.1', trim(str_replace("\r", '', $io->getOutput())));
                 $parser = new VersionParser();
                 /**
                  * @param array<mixed> $data
-                 * @param string $name
                  * @return ($allowPartialAdvisories is false ? SecurityAdvisory|null : PartialSecurityAdvisory|SecurityAdvisory|null)
                  */
                 $create = static function (array $data, string $name) use ($parser, $allowPartialAdvisories, $packageConstraintMap): ?PartialSecurityAdvisory {

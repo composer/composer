@@ -766,7 +766,6 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         $parser = new VersionParser();
         /**
          * @param array<mixed> $data
-         * @param string $name
          */
         $create = static function (array $data, string $name) use ($parser, &$packageConstraintMap): ?PartialSecurityAdvisory {
             $advisory = PartialSecurityAdvisory::create($name, $data, $parser);

@@ -115,7 +115,6 @@ abstract class ArchiveDownloader extends FileDownloader
              * Returns the folder content, optionally excluding OS metadata entries
              *
              * @param  string         $dir          Directory
-             * @param  bool           $skipMetadata
              * @return \SplFileInfo[]
              */
             $getFolderContent = static function ($dir, bool $skipMetadata = false): array {
