@@ -478,7 +478,7 @@ class PluginInstallerTest extends TestCase
             ->expects($this->any())
             ->method('getPackages')
             ->willReturn([$this->packages[7]]);
-        $installer = new PluginInstaller($this->io, $this->composer);
+        new PluginInstaller($this->io, $this->composer);
         $this->pm->loadInstalledPlugins();
 
         /** @var \Composer\Plugin\Capability\CommandProvider[] $caps */

@@ -362,7 +362,7 @@ class ApplicationTest extends TestCase
      */
     public function testNoPluginsDisablesPluginsWhenScriptCommandsExist(): void
     {
-        $dir = $this->initTempComposer([
+        $this->initTempComposer([
             'scripts' => [
                 'my-script' => 'echo hello',
             ],

@@ -76,7 +76,7 @@ class IniHelperTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         // Register our name with XdebugHandler
-        $xdebug = new XdebugHandler('composer');
+        new XdebugHandler('composer');
         // Save current state
         self::$envOriginal = getenv('COMPOSER_ORIGINAL_INIS');
     }

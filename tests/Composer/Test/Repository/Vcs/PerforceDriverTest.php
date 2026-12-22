@@ -123,8 +123,6 @@ class PerforceDriverTest extends TestCase
      */
     protected function getMockPerforce()
     {
-        $methods = ['p4login', 'checkStream', 'writeP4ClientSpec', 'connectClient', 'getComposerInformation', 'cleanupClientSpec'];
-
         return $this->getMockBuilder('Composer\Util\Perforce')->disableOriginalConstructor()->getMock();
     }
 

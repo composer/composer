@@ -75,7 +75,7 @@ class RepositoryCommandTest extends TestCase
         $this->initTempComposer([]);
 
         $appTester = $this->getApplicationTester();
-        $result = $appTester->run([
+        $appTester->run([
             'command' => 'repo',
             'action' => 'add',
             'name' => 'foo',

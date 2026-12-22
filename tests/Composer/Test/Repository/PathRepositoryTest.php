@@ -217,7 +217,7 @@ class PathRepositoryTest extends TestCase
 
         $config = new \Composer\Config();
         $proc = new ProcessExecutor();
-        $loop = new Loop(new HttpDownloader($io, $config), $proc);
+        new Loop(new HttpDownloader($io, $config), $proc);
 
         return new PathRepository($options, $io, $config, null, null, $proc);
     }

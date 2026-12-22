@@ -180,7 +180,7 @@ class StreamContextFactoryTest extends TestCase
 
         // Pointless test replaced by ProxyHelperTest.php
         self::expectException('Composer\Downloader\TransportException');
-        $context = StreamContextFactory::getContext('https://example.org', ['http' => ['method' => 'GET', 'header' => 'User-Agent: foo']]);
+        StreamContextFactory::getContext('https://example.org', ['http' => ['method' => 'GET', 'header' => 'User-Agent: foo']]);
     }
 
     /**

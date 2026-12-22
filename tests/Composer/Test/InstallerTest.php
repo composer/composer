@@ -131,7 +131,6 @@ class InstallerTest extends TestCase
                 $lockData = json_encode($value, JSON_PRETTY_PRINT);
             });
 
-        $tempLockData = null;
         $locker = new Locker($io, $lockJsonMock, $installationManager, '{}');
 
         $autoloadGenerator = $this->getMockBuilder('Composer\Autoload\AutoloadGenerator')->disableOriginalConstructor()->getMock();

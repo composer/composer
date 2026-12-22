@@ -23,7 +23,7 @@ class ProxyItemTest extends TestCase
     public function testThrowsOnMalformedUrl(string $url): void
     {
         self::expectException('RuntimeException');
-        $proxyItem = new ProxyItem($url, 'http_proxy');
+        new ProxyItem($url, 'http_proxy');
     }
 
     /**

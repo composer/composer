@@ -520,7 +520,7 @@ class FileDownloaderTest extends TestCase
             ->method('gc')
             ->with($expectedTtl, $this->anything());
 
-        $downloader = $this->getDownloader(null, $config, null, $cacheMock, null, null);
+        $this->getDownloader(null, $config, null, $cacheMock, null, null);
     }
 
     public function testDownloadFileWithInvalidChecksum(): void

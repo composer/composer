@@ -414,7 +414,7 @@ class InitCommandTest extends TestCase
 
     public function testRunGuessNameFromDirSanitizesDir(): void
     {
-        $dir = $this->initTempComposer();
+        $this->initTempComposer();
         mkdir($dirName = '_foo_--bar__baz.--..qux__');
         chdir($dirName);
 
