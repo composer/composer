@@ -856,69 +856,67 @@ EOT
             $output .= PHP_EOL;
         }
 
-        if (!empty($warnings)) {
-            foreach ($warnings as $warning => $current) {
-                switch ($warning) {
-                    case 'apc_cli':
-                        $text = "The apc.enable_cli setting is incorrect.".PHP_EOL;
-                        $text .= "Add the following to the end of your `php.ini`:".PHP_EOL;
-                        $text .= "  apc.enable_cli = Off";
-                        $displayIniMessage = true;
-                        break;
+        foreach ($warnings as $warning => $current) {
+            switch ($warning) {
+                case 'apc_cli':
+                    $text = "The apc.enable_cli setting is incorrect.".PHP_EOL;
+                    $text .= "Add the following to the end of your `php.ini`:".PHP_EOL;
+                    $text .= "  apc.enable_cli = Off";
+                    $displayIniMessage = true;
+                    break;
 
-                    case 'zlib':
-                        $text = 'The zlib extension is not loaded, this can slow down Composer a lot.'.PHP_EOL;
-                        $text .= 'If possible, enable it or recompile php with --with-zlib'.PHP_EOL;
-                        $displayIniMessage = true;
-                        break;
+                case 'zlib':
+                    $text = 'The zlib extension is not loaded, this can slow down Composer a lot.'.PHP_EOL;
+                    $text .= 'If possible, enable it or recompile php with --with-zlib'.PHP_EOL;
+                    $displayIniMessage = true;
+                    break;
 
-                    case 'sigchild':
-                        $text = "PHP was compiled with --enable-sigchild which can cause issues on some platforms.".PHP_EOL;
-                        $text .= "Recompile it without this flag if possible, see also:".PHP_EOL;
-                        $text .= "  https://bugs.php.net/bug.php?id=22999";
-                        break;
+                case 'sigchild':
+                    $text = "PHP was compiled with --enable-sigchild which can cause issues on some platforms.".PHP_EOL;
+                    $text .= "Recompile it without this flag if possible, see also:".PHP_EOL;
+                    $text .= "  https://bugs.php.net/bug.php?id=22999";
+                    break;
 
-                    case 'curlwrappers':
-                        $text = "PHP was compiled with --with-curlwrappers which will cause issues with HTTP authentication and GitHub.".PHP_EOL;
-                        $text .= " Recompile it without this flag if possible";
-                        break;
+                case 'curlwrappers':
+                    $text = "PHP was compiled with --with-curlwrappers which will cause issues with HTTP authentication and GitHub.".PHP_EOL;
+                    $text .= " Recompile it without this flag if possible";
+                    break;
 
-                    case 'openssl_version':
-                        // Attempt to parse version number out, fallback to whole string value.
-                        $opensslVersion = strstr(trim(strstr(OPENSSL_VERSION_TEXT, ' ')), ' ', true);
-                        $opensslVersion = $opensslVersion ?: OPENSSL_VERSION_TEXT;
+                case 'openssl_version':
+                    // Attempt to parse version number out, fallback to whole string value.
+                    $opensslVersion = strstr(trim(strstr(OPENSSL_VERSION_TEXT, ' ')), ' ', true);
+                    $opensslVersion = $opensslVersion ?: OPENSSL_VERSION_TEXT;
 
-                        $text = "The OpenSSL library ({$opensslVersion}) used by PHP does not support TLSv1.2 or TLSv1.1.".PHP_EOL;
-                        $text .= "If possible you should upgrade OpenSSL to version 1.0.1 or above.";
-                        break;
+                    $text = "The OpenSSL library ({$opensslVersion}) used by PHP does not support TLSv1.2 or TLSv1.1.".PHP_EOL;
+                    $text .= "If possible you should upgrade OpenSSL to version 1.0.1 or above.";
+                    break;
 
-                    case 'xdebug_loaded':
-                        $text = "The xdebug extension is loaded, this can slow down Composer a little.".PHP_EOL;
-                        $text .= " Disabling it when using Composer is recommended.";
-                        break;
+                case 'xdebug_loaded':
+                    $text = "The xdebug extension is loaded, this can slow down Composer a little.".PHP_EOL;
+                    $text .= " Disabling it when using Composer is recommended.";
+                    break;
 
-                    case 'xdebug_profile':
-                        $text = "The xdebug.profiler_enabled setting is enabled, this can slow down Composer a lot.".PHP_EOL;
-                        $text .= "Add the following to the end of your `php.ini` to disable it:".PHP_EOL;
-                        $text .= "  xdebug.profiler_enabled = 0";
-                        $displayIniMessage = true;
-                        break;
+                case 'xdebug_profile':
+                    $text = "The xdebug.profiler_enabled setting is enabled, this can slow down Composer a lot.".PHP_EOL;
+                    $text .= "Add the following to the end of your `php.ini` to disable it:".PHP_EOL;
+                    $text .= "  xdebug.profiler_enabled = 0";
+                    $displayIniMessage = true;
+                    break;
 
-                    case 'onedrive':
-                        $text = "The Windows OneDrive folder is not supported on PHP versions below 7.2.23 and 7.3.10.".PHP_EOL;
-                        $text .= "Upgrade your PHP ({$current}) to use this location with Composer.".PHP_EOL;
-                        break;
+                case 'onedrive':
+                    $text = "The Windows OneDrive folder is not supported on PHP versions below 7.2.23 and 7.3.10.".PHP_EOL;
+                    $text .= "Upgrade your PHP ({$current}) to use this location with Composer.".PHP_EOL;
+                    break;
 
-                    case 'uopz':
-                        $text = "The uopz extension ignores exit calls and may not work with all Composer commands.".PHP_EOL;
-                        $text .= "Disabling it when using Composer is recommended.";
-                        break;
+                case 'uopz':
+                    $text = "The uopz extension ignores exit calls and may not work with all Composer commands.".PHP_EOL;
+                    $text .= "Disabling it when using Composer is recommended.";
+                    break;
 
-                    default:
-                        throw new \InvalidArgumentException(sprintf("DiagnoseCommand: Unknown warning type \"%s\". Please report at https://github.com/composer/composer/issues/new.", $warning));
-                }
-                $out($text, 'comment');
+                default:
+                    throw new \InvalidArgumentException(sprintf("DiagnoseCommand: Unknown warning type \"%s\". Please report at https://github.com/composer/composer/issues/new.", $warning));
             }
+            $out($text, 'comment');
         }
 
         if ($displayIniMessage) {
