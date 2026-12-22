@@ -169,7 +169,7 @@ class ArrayRepository implements RepositoryInterface
             }
 
             if (Preg::isMatch($regex, $name)
-                || ($mode === self::SEARCH_FULLTEXT && $package instanceof CompletePackageInterface && Preg::isMatch($regex, implode(' ', (array) $package->getKeywords()) . ' ' . $package->getDescription()))
+                || ($mode === self::SEARCH_FULLTEXT && $package instanceof CompletePackageInterface && Preg::isMatch($regex, implode(' ', $package->getKeywords()) . ' ' . $package->getDescription()))
             ) {
                 if ($mode === self::SEARCH_VENDOR) {
                     $matches[$name] = [

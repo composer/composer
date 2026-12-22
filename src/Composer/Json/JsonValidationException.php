@@ -30,7 +30,7 @@ class JsonValidationException extends Exception
     public function __construct(string $message, array $errors = [], ?Exception $previous = null)
     {
         $this->errors = $errors;
-        parent::__construct((string) $message, 0, $previous);
+        parent::__construct($message, 0, $previous);
     }
 
     /**

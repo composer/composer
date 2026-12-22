@@ -209,13 +209,13 @@ class PoolBuilderTest extends TestCase
 
             if ($package instanceof AliasPackage) {
                 if ($id = array_search($package->getAliasOf(), $packageIds, true)) {
-                    return (string) $package->getName().'-'.$package->getVersion() . $suffix . ' (alias of '.$id . ')';
+                    return $package->getName().'-'.$package->getVersion() . $suffix . ' (alias of '.$id . ')';
                 }
 
-                return (string) $package->getName().'-'.$package->getVersion() . $suffix . ' (alias of '.$package->getAliasOf()->getVersion().')';
+                return $package->getName().'-'.$package->getVersion() . $suffix . ' (alias of '.$package->getAliasOf()->getVersion().')';
             }
 
-            return (string) $package->getName().'-'.$package->getVersion() . $suffix;
+            return $package->getName().'-'.$package->getVersion() . $suffix;
         }, $result);
     }
 
