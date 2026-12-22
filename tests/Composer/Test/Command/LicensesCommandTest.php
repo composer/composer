@@ -288,4 +288,49 @@ class LicensesCommandTest extends TestCase
         self::assertStringContainsString('<fg=foo>MIT</>', $output);
         self::assertStringNotContainsString("\x1B", $output);
     }
+
+    /**
+     * @dataProvider aliasedPackageProvider
+     */
+    public function testAliasedPackageIsListedOnce(bool $locked, bool $noDev): void
+    {
+        // start over with a single aliased dependency instead of the packages of setUp()
+        (new Filesystem())->removeDirectory('vendor');
+        unlink('composer.lock');
+        file_put_contents('composer.json', json_encode([
+            'name' => 'test/pkg',
+            'version' => '1.2.3',
+            'require' => ['aliased/pkg' => 'dev-main'],
+        ]));
+
+        $aliased = self::getPackage('aliased/pkg', 'dev-main');
+        $aliased->setLicense(['MIT']);
+        $aliased->setExtra(['branch-alias' => ['dev-main' => '2.0.x-dev']]);
+
+        $this->createInstalledJson([$aliased]);
+        $this->createComposerLock([$aliased]);
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(0, $appTester->run(['command' => 'license', '--format' => 'summary', '--locked' => $locked, '--no-dev' => $noDev]));
+
+        self::assertMatchesRegularExpression('/MIT\s+1\s/', $appTester->getDisplay());
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(0, $appTester->run(['command' => 'license', '--locked' => $locked, '--no-dev' => $noDev]));
+
+        self::assertSame(1, substr_count($appTester->getDisplay(), 'aliased/pkg'));
+    }
+
+    /**
+     * @return array<string, array{bool, bool}>
+     */
+    public static function aliasedPackageProvider(): array
+    {
+        return [
+            'installed' => [false, false],
+            'installed no-dev' => [false, true],
+            'locked' => [true, false],
+            'locked no-dev' => [true, true],
+        ];
+    }
 }
