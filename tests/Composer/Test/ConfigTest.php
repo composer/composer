@@ -234,6 +234,15 @@ class ConfigTest extends TestCase
         self::assertEquals($home.'/foo', $config->get('cache-dir'));
     }
 
+    public function testVarReplacementWithSeveralReferences(): void
+    {
+        $config = new Config(false);
+        $config->merge(['config' => ['a' => 'x', 'b' => 'y', 'c' => '{$a}/{$b}', 'vendor-dir' => 'vendor', 'cache-dir' => '{$vendor-dir}/{$a}/{$b}']]);
+
+        self::assertSame('x/y', $config->get('c'));
+        self::assertSame('vendor/x/y', $config->get('cache-dir', Config::RELATIVE_PATHS));
+    }
+
     public function testRealpathReplacement(): void
     {
         $config = new Config(false, '/foo/bar');
