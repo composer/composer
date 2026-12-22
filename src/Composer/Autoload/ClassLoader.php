@@ -101,6 +101,15 @@ class ClassLoader
     private static $registeredLoaders = array();
 
     /**
+     * Autoload closures of the loaders registered with an authoritative class map
+     *
+     * Not stored on the instances to keep them serializable.
+     *
+     * @var \SplObjectStorage<self, \Closure(string):void>|null
+     */
+    private static $classMapLoaders;
+
+    /**
      * @param string|null $vendorDir
      */
     public function __construct($vendorDir = null)
@@ -165,6 +174,8 @@ class ClassLoader
         } else {
             $this->classMap = $classMap;
         }
+
+        $this->refreshClassMapLoader();
     }
 
     /**
@@ -343,6 +354,8 @@ class ClassLoader
     public function setClassMapAuthoritative($classMapAuthoritative)
     {
         $this->classMapAuthoritative = $classMapAuthoritative;
+
+        $this->refreshClassMapLoader();
     }
 
     /**
@@ -386,7 +399,7 @@ class ClassLoader
      */
     public function register($prepend = false)
     {
-        spl_autoload_register(array($this, 'loadClass'), true, $prepend);
+        $this->registerAutoloadFunction($prepend);
 
         if (null === $this->vendorDir) {
             return;
@@ -407,6 +420,10 @@ class ClassLoader
      */
     public function unregister()
     {
+        if (isset(self::$classMapLoaders[$this])) {
+            spl_autoload_unregister(self::$classMapLoaders[$this]);
+            unset(self::$classMapLoaders[$this]);
+        }
         spl_autoload_unregister(array($this, 'loadClass'));
 
         if (null !== $this->vendorDir) {
@@ -553,6 +570,64 @@ class ClassLoader
         }
 
         return false;
+    }
+
+    /**
+     * With an authoritative class map, a closure doing nothing but the class map lookup is registered
+     * instead of loadClass(), which saves two function calls per class.
+     *
+     * It is bound to no object and no class, and only sees copies of the class name and the class map,
+     * so included files have no access to the loader.
+     *
+     * @param bool $prepend
+     *
+     * @return void
+     */
+    private function registerAutoloadFunction($prepend)
+    {
+        if (!$this->classMapAuthoritative) {
+            spl_autoload_register(array($this, 'loadClass'), true, $prepend);
+
+            return;
+        }
+
+        if (null === self::$classMapLoaders) {
+            self::$classMapLoaders = new \SplObjectStorage();
+        }
+        if (!isset(self::$classMapLoaders[$this])) {
+            $classMap = $this->classMap;
+            self::$classMapLoaders->offsetSet($this, \Closure::bind(static function ($class) use ($classMap) {
+                if (isset($classMap[$class])) {
+                    include $classMap[$class];
+                }
+            }, null, null));
+        }
+
+        spl_autoload_register(self::$classMapLoaders[$this], true, $prepend);
+    }
+
+    /**
+     * Replaces the registered class map closure after a change it does not know about
+     *
+     * @return void
+     */
+    private function refreshClassMapLoader()
+    {
+        if (!isset(self::$classMapLoaders[$this])) {
+            return;
+        }
+
+        $functions = spl_autoload_functions();
+        // @phpstan-ignore function.alreadyNarrowedType (false is returned before PHP 8 when there are none)
+        if (!is_array($functions) || !in_array(self::$classMapLoaders[$this], $functions, true)) {
+            return;
+        }
+
+        // the position can only be kept if it was the first or the last one
+        $prepend = $functions[0] === self::$classMapLoaders[$this];
+        spl_autoload_unregister(self::$classMapLoaders[$this]);
+        unset(self::$classMapLoaders[$this]);
+        $this->registerAutoloadFunction($prepend);
     }
 
     /**
