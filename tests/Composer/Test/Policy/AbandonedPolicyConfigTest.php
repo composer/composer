@@ -21,7 +21,7 @@ use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
 
-class AbandonedPolicyConfigTest extends TestCase
+final class AbandonedPolicyConfigTest extends TestCase
 {
     /**
      * @return iterable<array<mixed>>

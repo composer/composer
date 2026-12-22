@@ -33,7 +33,7 @@ use Composer\Repository\RepositorySet;
 use Composer\Test\TestCase;
 use Composer\Util\Platform;
 
-class PoolBuilderTest extends TestCase
+final class PoolBuilderTest extends TestCase
 {
     public function testEmptyRepositoryPreservesPackageBatches(): void
     {

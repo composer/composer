@@ -16,7 +16,7 @@ use Composer\Installer;
 use Composer\Test\TestCase;
 use Generator;
 
-class InstallCommandTest extends TestCase
+final class InstallCommandTest extends TestCase
 {
     public function testInstallRejectsConflictedLockFile(): void
     {

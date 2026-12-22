@@ -21,7 +21,7 @@ use Composer\Util\Loop;
 use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 
-class PathRepositoryTest extends TestCase
+final class PathRepositoryTest extends TestCase
 {
     public function testLoadPackageFromFileSystemWithIncorrectPath(): void
     {
@@ -99,7 +99,7 @@ class PathRepositoryTest extends TestCase
 
         $versions = [];
 
-        self::assertEquals(3, $repository->count());
+        self::assertSame(3, $repository->count());
 
         foreach ($packages as $package) {
             $versions[$package->getName()] = $package->getVersion();
@@ -146,7 +146,7 @@ class PathRepositoryTest extends TestCase
         self::assertGreaterThanOrEqual(2, $repository->count());
 
         foreach ($packages as $package) {
-            self::assertEquals($package->getDistReference(), null);
+            self::assertEquals(null, $package->getDistReference());
         }
     }
 

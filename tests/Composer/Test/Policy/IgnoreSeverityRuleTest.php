@@ -15,7 +15,7 @@ namespace Composer\Test\Policy;
 use Composer\Policy\IgnoreSeverityRule;
 use Composer\Test\TestCase;
 
-class IgnoreSeverityRuleTest extends TestCase
+final class IgnoreSeverityRuleTest extends TestCase
 {
     public function testParseIgnoreSeverityMapWithEmptyConfig(): void
     {

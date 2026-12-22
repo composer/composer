@@ -18,7 +18,7 @@ use Composer\IO\NullIO;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 
-class FossilDriverTest extends TestCase
+final class FossilDriverTest extends TestCase
 {
     /**
      * @var string
@@ -63,7 +63,7 @@ class FossilDriverTest extends TestCase
     {
         $config = new Config();
         $result = FossilDriver::supports($this->getMockBuilder('Composer\IO\IOInterface')->getMock(), $config, $url);
-        self::assertEquals($assertion, $result);
+        self::assertSame($assertion, $result);
     }
 
     public function testCloneFailureOutputIsSanitized(): void

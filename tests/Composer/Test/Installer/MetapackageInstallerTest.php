@@ -15,7 +15,7 @@ namespace Composer\Test\Installer;
 use Composer\Installer\MetapackageInstaller;
 use Composer\Test\TestCase;
 
-class MetapackageInstallerTest extends TestCase
+final class MetapackageInstallerTest extends TestCase
 {
     /**
      * @var \Composer\Repository\InstalledRepositoryInterface&\PHPUnit\Framework\MockObject\MockObject
@@ -25,18 +25,14 @@ class MetapackageInstallerTest extends TestCase
      * @var MetapackageInstaller
      */
     private $installer;
-    /**
-     * @var \Composer\IO\IOInterface&\PHPUnit\Framework\MockObject\MockObject
-     */
-    private $io;
 
     protected function setUp(): void
     {
         $this->repository = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
 
-        $this->io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
 
-        $this->installer = new MetapackageInstaller($this->io);
+        $this->installer = new MetapackageInstaller($io);
     }
 
     public function testInstall(): void
@@ -66,7 +62,7 @@ class MetapackageInstallerTest extends TestCase
             ->expects($this->exactly(2))
             ->method('hasPackage')
             ->with($initial)
-            ->will($this->onConsecutiveCalls(true, false));
+            ->willReturnOnConsecutiveCalls(true, false);
 
         $this->repository
             ->expects($this->once())
@@ -93,7 +89,7 @@ class MetapackageInstallerTest extends TestCase
             ->expects($this->exactly(2))
             ->method('hasPackage')
             ->with($package)
-            ->will($this->onConsecutiveCalls(true, false));
+            ->willReturnOnConsecutiveCalls(true, false);
 
         $this->repository
             ->expects($this->once())

@@ -22,7 +22,7 @@ use Composer\Util\HttpDownloader;
 use Composer\Util\Loop;
 use Composer\Util\Platform;
 
-class ZipDownloaderTest extends TestCase
+final class ZipDownloaderTest extends TestCase
 {
     /** @var string */
     private $testDir;
@@ -191,7 +191,7 @@ class ZipDownloaderTest extends TestCase
         $loop = new Loop($this->httpDownloader);
         $loop->wait([$promise]);
 
-        self::assertFalse(file_exists($outsideDir.'/evil.txt'), 'nothing must be written through the directory symlink to outside the extraction directory');
+        self::assertFileDoesNotExist($outsideDir.'/evil.txt', 'nothing must be written through the directory symlink to outside the extraction directory');
         self::assertFalse(is_link($extractDir.'/sub'), 'the pre-existing directory symlink must be removed before extraction');
         self::assertSame('OWNED', file_get_contents($extractDir.'/sub/evil.txt'));
     }
@@ -314,7 +314,7 @@ class ZipDownloaderTest extends TestCase
             ->willReturn(true);
         $zipArchive->expects($this->once())
             ->method('extractTo')
-            ->will($this->throwException(new \ErrorException('Not a directory')));
+            ->willThrowException(new \ErrorException('Not a directory'));
 
         $this->setPrivateProperty('zipArchiveObject', $zipArchive, $downloader);
         $promise = $downloader->extract($this->package, $this->filename, 'vendor/dir');

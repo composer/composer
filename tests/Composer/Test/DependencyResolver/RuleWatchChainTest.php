@@ -18,7 +18,7 @@ use Composer\DependencyResolver\RuleWatchChain;
 use Composer\DependencyResolver\RuleWatchNode;
 use Composer\Test\TestCase;
 
-class RuleWatchChainTest extends TestCase
+final class RuleWatchChainTest extends TestCase
 {
     /**
      * @dataProvider provideRemovalPositions

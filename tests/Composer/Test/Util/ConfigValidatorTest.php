@@ -19,7 +19,7 @@ use Composer\Test\TestCase;
 /**
  * ConfigValidator test case
  */
-class ConfigValidatorTest extends TestCase
+final class ConfigValidatorTest extends TestCase
 {
     /**
      * Test ConfigValidator warns on commit reference

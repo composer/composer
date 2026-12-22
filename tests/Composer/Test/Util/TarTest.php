@@ -21,7 +21,7 @@ use PharData;
 /**
  * @author Wissem Riahi <wissemr@gmail.com>
  */
-class TarTest extends TestCase
+final class TarTest extends TestCase
 {
     public function testReturnsNullifTheTarIsNotFound(): void
     {
@@ -51,19 +51,19 @@ class TarTest extends TestCase
     public function testReturnsComposerJsonInTarRoot(): void
     {
         $result = Tar::getComposerJson(__DIR__.'/Fixtures/Tar/root.tar.gz');
-        self::assertEquals("{\n    \"name\": \"foo/bar\"\n}\n", $result);
+        self::assertSame("{\n    \"name\": \"foo/bar\"\n}\n", $result);
     }
 
     public function testReturnsComposerJsonInFirstFolder(): void
     {
         $result = Tar::getComposerJson(__DIR__.'/Fixtures/Tar/folder.tar.gz');
-        self::assertEquals("{\n    \"name\": \"foo/bar\"\n}\n", $result);
+        self::assertSame("{\n    \"name\": \"foo/bar\"\n}\n", $result);
     }
 
     public function testReturnsComposerJsonIgnoringOsMetadataEntries(): void
     {
         $result = Tar::getComposerJson(__DIR__.'/Fixtures/Tar/metadata.tar.gz');
-        self::assertEquals("{\n    \"name\": \"foo/bar\"\n}\n", $result);
+        self::assertSame("{\n    \"name\": \"foo/bar\"\n}\n", $result);
     }
 
     public function testMultipleTopLevelDirsIsInvalid(): void

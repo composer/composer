@@ -20,7 +20,7 @@ use Composer\Semver\Constraint\MultiConstraint;
 use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
 
-class PartialSecurityAdvisoryTest extends TestCase
+final class PartialSecurityAdvisoryTest extends TestCase
 {
     /**
      * @dataProvider provideAffectedVersions

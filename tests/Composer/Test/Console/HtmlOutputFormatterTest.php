@@ -16,7 +16,7 @@ use Composer\Console\HtmlOutputFormatter;
 use Composer\Test\TestCase;
 use Symfony\Component\Console\Formatter\OutputFormatterStyle;
 
-class HtmlOutputFormatterTest extends TestCase
+final class HtmlOutputFormatterTest extends TestCase
 {
     public function testFormatting(): void
     {
@@ -24,7 +24,7 @@ class HtmlOutputFormatterTest extends TestCase
             'warning' => new OutputFormatterStyle('black', 'yellow'),
         ]);
 
-        self::assertEquals(
+        self::assertSame(
             'text <span style="color:green;">green</span> <span style="color:yellow;">yellow</span> <span style="color:black;background-color:yellow;">black w/ yellow bg</span>',
             $formatter->format('text <info>green</info> <comment>yellow</comment> <warning>black w/ yellow bg</warning>')
         );

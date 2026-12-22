@@ -24,7 +24,7 @@ use Composer\Test\TestCase;
 use DateTimeImmutable;
 use DateTimeInterface;
 
-class CooldownAuditorTest extends TestCase
+final class CooldownAuditorTest extends TestCase
 {
     private const NOW = '2026-01-15 12:00:00';
 

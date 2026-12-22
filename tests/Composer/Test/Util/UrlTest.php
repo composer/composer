@@ -16,7 +16,7 @@ use Composer\Util\Url;
 use Composer\Test\TestCase;
 use Composer\Config;
 
-class UrlTest extends TestCase
+final class UrlTest extends TestCase
 {
     /**
      * @dataProvider distRefsProvider

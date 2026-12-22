@@ -20,7 +20,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 use Composer\Util\Platform;
 
-class GitDownloaderTest extends TestCase
+final class GitDownloaderTest extends TestCase
 {
     /** @var Filesystem */
     private $fs;
@@ -737,6 +737,6 @@ composer https://github.com/old/url (push)
     {
         $downloader = $this->getDownloaderMock();
 
-        self::assertEquals('source', $downloader->getInstallationSource());
+        self::assertSame('source', $downloader->getInstallationSource());
     }
 }

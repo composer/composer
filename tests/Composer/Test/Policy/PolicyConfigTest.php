@@ -18,7 +18,7 @@ use Composer\Policy\PolicyConfig;
 use Composer\Test\TestCase;
 use Composer\Util\Platform;
 
-class PolicyConfigTest extends TestCase
+final class PolicyConfigTest extends TestCase
 {
     protected function tearDown(): void
     {

@@ -15,7 +15,7 @@ namespace Composer\Test\Util;
 use Composer\Test\TestCase;
 use Composer\Util\Forgejo;
 
-class ForgejoTest extends TestCase
+final class ForgejoTest extends TestCase
 {
     /** @var string */
     private $username = 'username';

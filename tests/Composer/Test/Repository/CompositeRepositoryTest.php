@@ -16,7 +16,7 @@ use Composer\Repository\CompositeRepository;
 use Composer\Repository\ArrayRepository;
 use Composer\Test\TestCase;
 
-class CompositeRepositoryTest extends TestCase
+final class CompositeRepositoryTest extends TestCase
 {
     public function testHasPackage(): void
     {
@@ -45,9 +45,9 @@ class CompositeRepositoryTest extends TestCase
 
         $repo = new CompositeRepository([$arrayRepoOne, $arrayRepoTwo]);
 
-        self::assertEquals('foo', $repo->findPackage('foo', '1')->getName(), "Should find package 'foo/1' and get name of 'foo'");
+        self::assertSame('foo', $repo->findPackage('foo', '1')->getName(), "Should find package 'foo/1' and get name of 'foo'");
         self::assertEquals('1', $repo->findPackage('foo', '1')->getPrettyVersion(), "Should find package 'foo/1' and get pretty version of '1'");
-        self::assertEquals('bar', $repo->findPackage('bar', '1')->getName(), "Should find package 'bar/1' and get name of 'bar'");
+        self::assertSame('bar', $repo->findPackage('bar', '1')->getName(), "Should find package 'bar/1' and get name of 'bar'");
         self::assertEquals('1', $repo->findPackage('bar', '1')->getPrettyVersion(), "Should find package 'bar/1' and get pretty version of '1'");
         self::assertNull($repo->findPackage('foo', '2'), "Should not find package 'foo/2'");
     }

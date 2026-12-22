@@ -18,7 +18,7 @@ use Composer\Script\Event as ScriptEvent;
 use Composer\Test\TestCase;
 use Symfony\Component\Process\Process;
 
-class RunScriptCommandTest extends TestCase
+final class RunScriptCommandTest extends TestCase
 {
     public function testCliScriptInheritsEnvironment(): void
     {
@@ -43,20 +43,20 @@ class RunScriptCommandTest extends TestCase
         $scriptName = 'testScript';
 
         $input = $this->getMockBuilder('Symfony\Component\Console\Input\InputInterface')->getMock();
-        $input
+        $input->expects($this->atLeast(3))
             ->method('getOption')
-            ->will($this->returnValueMap([
+            ->willReturnMap([
                 ['list', false],
                 ['dev', $dev],
                 ['no-dev', $noDev],
-            ]));
+            ]);
 
-        $input
+        $input->expects($this->exactly(2))
             ->method('getArgument')
-            ->will($this->returnValueMap([
+            ->willReturnMap([
                 ['script', $scriptName],
                 ['args', []],
-            ]));
+            ]);
         $input
             ->method('hasArgument')
             ->with('command')
@@ -76,8 +76,9 @@ class RunScriptCommandTest extends TestCase
         $ed->expects($this->once())
             ->method('hasEventListeners')
             ->with($this->callback(static function (ScriptEvent $event) use ($scriptName, $expectedDevMode): bool {
-                return $event->getName() === $scriptName
-                && $event->isDevMode() === $expectedDevMode;
+                self::assertSame($scriptName, $event->getName());
+                self::assertSame($expectedDevMode, $event->isDevMode());
+                return true;
             }))
             ->willReturn(true);
 

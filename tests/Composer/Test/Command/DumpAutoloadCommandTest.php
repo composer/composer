@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use InvalidArgumentException;
 
-class DumpAutoloadCommandTest extends TestCase
+final class DumpAutoloadCommandTest extends TestCase
 {
     public function testDumpAutoload(): void
     {

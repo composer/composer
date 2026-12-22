@@ -18,7 +18,7 @@ use Composer\Package\Link;
 use Composer\Semver\Constraint\Constraint;
 use Composer\Test\TestCase;
 
-class PoolTest extends TestCase
+final class PoolTest extends TestCase
 {
     public function testPool(): void
     {

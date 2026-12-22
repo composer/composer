@@ -18,7 +18,7 @@ use Composer\Test\TestCase;
 /**
  * @author Jérôme Tamarelle <jerome@tamarelle.net>
  */
-class GitLabTest extends TestCase
+final class GitLabTest extends TestCase
 {
     /** @var string */
     private $username = 'username';

@@ -17,7 +17,7 @@ use Composer\Json\JsonFile;
 use Composer\Test\TestCase;
 use InvalidArgumentException;
 
-class InitCommandTest extends TestCase
+final class InitCommandTest extends TestCase
 {
     private const DEFAULT_AUTHORS = [
         'name' => 'John Smith',
@@ -105,7 +105,7 @@ class InitCommandTest extends TestCase
     {
         $command = new InitCommand;
         $namespace = $command->namespaceFromPackageName('new_projects.acme-extra/package-name');
-        self::assertEquals('NewProjectsAcmeExtra\PackageName', $namespace);
+        self::assertSame('NewProjectsAcmeExtra\PackageName', $namespace);
     }
 
     public function testNamespaceFromInvalidPackageName(): void

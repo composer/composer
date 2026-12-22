@@ -23,7 +23,7 @@ use Composer\Semver\Constraint\Constraint;
 use Composer\Test\TestCase;
 use Composer\Util\Platform;
 
-class DefaultPolicyTest extends TestCase
+final class DefaultPolicyTest extends TestCase
 {
     /** @var RepositorySet */
     protected $repositorySet;

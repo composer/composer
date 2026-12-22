@@ -17,7 +17,7 @@ use Composer\Config;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 
-class SvnDriverTest extends TestCase
+final class SvnDriverTest extends TestCase
 {
     /**
      * @var string
@@ -95,6 +95,6 @@ class SvnDriverTest extends TestCase
     {
         $config = new Config();
         $result = SvnDriver::supports($this->getMockBuilder('Composer\IO\IOInterface')->getMock(), $config, $url);
-        self::assertEquals($assertion, $result);
+        self::assertSame($assertion, $result);
     }
 }

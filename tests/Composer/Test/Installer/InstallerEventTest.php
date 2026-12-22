@@ -15,7 +15,7 @@ namespace Composer\Test\Installer;
 use Composer\Installer\InstallerEvent;
 use Composer\Test\TestCase;
 
-class InstallerEventTest extends TestCase
+final class InstallerEventTest extends TestCase
 {
     public function testGetter(): void
     {

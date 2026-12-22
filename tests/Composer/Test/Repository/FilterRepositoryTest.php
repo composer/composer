@@ -19,7 +19,7 @@ use Composer\Repository\ArrayRepository;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Package\BasePackage;
 
-class FilterRepositoryTest extends TestCase
+final class FilterRepositoryTest extends TestCase
 {
     /**
      * @var ArrayRepository

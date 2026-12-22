@@ -23,7 +23,7 @@ use Composer\Util\Http\Response;
 use Composer\Util\Platform;
 use Symfony\Component\Console\Output\OutputInterface;
 
-class CurlDownloaderTest extends TestCase
+final class CurlDownloaderTest extends TestCase
 {
     private const FORBIDDEN_CLASSIC_TOKEN = '{"message":"`acme` forbids access via a personal access token (classic). Please use a GitHub App, OAuth App, or a personal access token with fine-grained permissions.","documentation_url":"https://docs.github.com/rest/repos/contents#download-a-repository-archive-zip","status":"403"}';
 

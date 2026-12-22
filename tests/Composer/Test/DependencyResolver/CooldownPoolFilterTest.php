@@ -34,7 +34,7 @@ use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
 use DateTimeImmutable;
 
-class CooldownPoolFilterTest extends TestCase
+final class CooldownPoolFilterTest extends TestCase
 {
     public function testFilterNewPackages(): void
     {

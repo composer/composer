@@ -17,7 +17,7 @@ use Composer\Config;
 use Composer\Policy\ListPolicyConfig;
 use Composer\Util\Platform;
 
-class ConfigTest extends TestCase
+final class ConfigTest extends TestCase
 {
     /**
      * @dataProvider dataAddPackagistRepository
@@ -449,7 +449,7 @@ class ConfigTest extends TestCase
         $result = $config->getSourceOfValue('htaccess-protect');
         Platform::clearEnv('COMPOSER_HTACCESS_PROTECT');
 
-        self::assertEquals('COMPOSER_HTACCESS_PROTECT', $result);
+        self::assertSame('COMPOSER_HTACCESS_PROTECT', $result);
     }
 
     public function testAudit(): void
@@ -480,13 +480,13 @@ class ConfigTest extends TestCase
         $result = $config->get('audit');
         Platform::clearEnv('COMPOSER_SECURITY_BLOCKING_ABANDONED');
         self::assertArrayHasKey('block-abandoned', $result);
-        self::assertSame(true, $result['block-abandoned']);
+        self::assertTrue($result['block-abandoned']);
 
         Platform::putEnv('COMPOSER_SECURITY_BLOCKING_ABANDONED', '0');
         $result = $config->get('audit');
         Platform::clearEnv('COMPOSER_SECURITY_BLOCKING_ABANDONED');
         self::assertArrayHasKey('block-abandoned', $result);
-        self::assertSame(false, $result['block-abandoned']);
+        self::assertFalse($result['block-abandoned']);
     }
 
     public function testPolicy(): void

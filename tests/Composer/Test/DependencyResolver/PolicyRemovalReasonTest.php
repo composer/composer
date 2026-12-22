@@ -19,7 +19,7 @@ use Composer\Semver\Constraint\Constraint;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
 
-class PolicyRemovalReasonTest extends TestCase
+final class PolicyRemovalReasonTest extends TestCase
 {
     public function testCombinePicksChronologicallyEarliestCooldownAcrossOffsets(): void
     {

@@ -24,7 +24,7 @@ use Composer\Util\Loop;
 use Composer\Config;
 use Composer\PartialComposer;
 
-class FileDownloaderTest extends TestCase
+final class FileDownloaderTest extends TestCase
 {
     /** @var \Composer\Util\HttpDownloader&\PHPUnit\Framework\MockObject\MockObject */
     private $httpDownloader;
@@ -583,7 +583,7 @@ class FileDownloaderTest extends TestCase
             ->willReturn(\React\Promise\resolve(true));
         $filesystem->expects($this->any())
             ->method('normalizePath')
-            ->will(self::returnArgument(0));
+            ->willReturnArgument(0);
 
         $downloader = $this->getDownloader($ioMock, $config, null, null, null, $filesystem);
 
