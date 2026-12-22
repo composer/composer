@@ -197,7 +197,7 @@ class PoolOptimizer
             foreach ($package->getReplaces() as $link) {
                 if (CompilingMatcher::match($link->getConstraint(), Constraint::OP_EQ, $packageVersion)) {
                     // Use the same hash part as the regular require hash because that's what the replacement does
-                    $replaceHashParts[] = 'require:' . (string) $link->getConstraint();
+                    $replaceHashParts[] = 'require:' . $link->getConstraint();
                 }
             }
 
@@ -210,7 +210,7 @@ class PoolOptimizer
                 if (isset($this->conflictConstraintsPerPackage[$packageName])) {
                     foreach ($this->conflictConstraintsPerPackage[$packageName] as $conflictConstraint) {
                         if (CompilingMatcher::match($conflictConstraint, Constraint::OP_EQ, $packageVersion)) {
-                            $invariantHashParts[] = 'conflict:' . (string) $conflictConstraint;
+                            $invariantHashParts[] = 'conflict:' . $conflictConstraint;
                         }
                     }
                 }
@@ -219,7 +219,7 @@ class PoolOptimizer
                 $addedToInvariantGroup = false;
                 foreach ($this->requireConstraintsPerPackage[$packageName] as $requireConstraint) {
                     if (CompilingMatcher::match($requireConstraint, Constraint::OP_EQ, $packageVersion)) {
-                        $groupHash = 'require:' . (string) $requireConstraint . $invariantHash;
+                        $groupHash = 'require:' . $requireConstraint . $invariantHash;
                     } else {
                         // Every non-matching constraint yields the same hash, only add the package to it once
                         if ($addedToInvariantGroup || '' === $invariantHash) {
