@@ -374,7 +374,7 @@ class VersionGuesser
                         continue;
                     }
 
-                    $cmdLine = array_map(static function (string $component) use ($candidate, $branch) {
+                    $cmdLine = array_map(static function (string $component) use ($candidate, $branch): string {
                         return str_replace(['%candidate%', '%branch%'], [$candidate, $branch], $component);
                     }, $scmCmdline);
                     $promises[] = $this->process->executeAsync($cmdLine, $path)->then(function (Process $process) use (&$lastIndex, $index, &$length, &$version, &$prettyVersion, $candidateVersion, &$promises): void {

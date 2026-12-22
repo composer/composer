@@ -569,7 +569,7 @@ class FileDownloader implements DownloaderInterface, ChangeReportInterface
             }
 
             $promise = $this->download($package, $targetDir.'_compare', null, false);
-            $promise->then(null, static function ($ex) use (&$e) {
+            $promise->then(null, static function ($ex) use (&$e): void {
                 $e = $ex;
             });
             $this->httpDownloader->wait();
@@ -577,7 +577,7 @@ class FileDownloader implements DownloaderInterface, ChangeReportInterface
                 throw $e;
             }
             $promise = $this->install($package, $targetDir.'_compare', false);
-            $promise->then(null, static function ($ex) use (&$e) {
+            $promise->then(null, static function ($ex) use (&$e): void {
                 $e = $ex;
             });
             $this->process->wait();

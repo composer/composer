@@ -106,7 +106,7 @@ class HttpDownloader
             throw new \InvalidArgumentException('$url must not be an empty string');
         }
         [$job, $promise] = $this->addJob(['url' => $url, 'options' => $options, 'copyTo' => null], true);
-        $promise->then(null, static function (\Throwable $e) {
+        $promise->then(null, static function (\Throwable $e): void {
             // suppress error as it is rethrown to the caller by getResponse() a few lines below
         });
         $this->wait($job['id']);
@@ -152,7 +152,7 @@ class HttpDownloader
             throw new \InvalidArgumentException('$url must not be an empty string');
         }
         [$job, $promise] = $this->addJob(['url' => $url, 'options' => $options, 'copyTo' => $to], true);
-        $promise->then(null, static function (\Throwable $e) {
+        $promise->then(null, static function (\Throwable $e): void {
             // suppress error as it is rethrown to the caller by getResponse() a few lines below
         });
         $this->wait($job['id']);

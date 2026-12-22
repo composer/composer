@@ -86,7 +86,7 @@ class SelfUpdateCommandTest extends TestCase
 
         $appTester = new Process([PHP_BINARY, $this->phar, 'self-update', $option]);
         $output = '';
-        $status = $appTester->run(function ($type, $data) use (&$output) {
+        $status = $appTester->run(function ($type, $data) use (&$output): void {
             $output .= $data;
         });
         self::assertSame(0, $status, $output);
@@ -132,7 +132,7 @@ class SelfUpdateCommandTest extends TestCase
 
         $appTester = new Process([PHP_BINARY, $this->phar, 'self-update', '--rollback', '--no-interaction']);
         $output = '';
-        $status = $appTester->run(function ($type, $data) use (&$output) {
+        $status = $appTester->run(function ($type, $data) use (&$output): void {
             $output .= $data;
         });
 
@@ -149,7 +149,7 @@ class SelfUpdateCommandTest extends TestCase
 
         $appTester = new Process([PHP_BINARY, $this->phar, 'self-update', '--rollback', '--no-interaction']);
         $output = '';
-        $status = $appTester->run(function ($type, $data) use (&$output) {
+        $status = $appTester->run(function ($type, $data) use (&$output): void {
             $output .= $data;
         });
 

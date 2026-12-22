@@ -157,7 +157,7 @@ EOT
 
         if (count($packagesFilter) > 0) {
             // support proxied args from the update command that contain constraints together with the package names
-            $packagesFilter = array_map(static function ($constraint) {
+            $packagesFilter = array_map(static function ($constraint): string {
                 return Preg::replace('{[:= ].+}', '', $constraint);
             }, $packagesFilter);
             $pattern = BasePackage::packageNamesToRegexp(array_unique(array_map('strtolower', $packagesFilter)));

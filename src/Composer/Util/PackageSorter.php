@@ -57,7 +57,7 @@ class PackageSorter
      */
     public static function sortPackagesAlphabetically(array $packages): array
     {
-        usort($packages, static function (PackageInterface $a, PackageInterface $b) {
+        usort($packages, static function (PackageInterface $a, PackageInterface $b): int {
             return $a->getName() <=> $b->getName();
         });
 

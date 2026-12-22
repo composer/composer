@@ -37,7 +37,7 @@ class GlobalCommand extends BaseCommand
                 array_map(static function (Command $command) {
                     return $command->isHidden() ? null : $command->getName();
                 }, $application->all()),
-                static function (?string $cmd) {
+                static function (?string $cmd): bool {
                     return $cmd !== null;
                 }
             )));

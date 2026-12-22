@@ -110,7 +110,7 @@ class JsonConfigSource implements ConfigSourceInterface
             }
 
             // ensure uniqueness by removing any existing entries which use the same name
-            $config['repositories'] = array_values(array_filter($config['repositories'] ?? [], static function ($val) use ($repo) {
+            $config['repositories'] = array_values(array_filter($config['repositories'] ?? [], static function ($val) use ($repo): bool {
                 return !isset($val['name']) || $val['name'] !== $repo || $val !== [$repo => false];
             }));
 
@@ -150,7 +150,7 @@ class JsonConfigSource implements ConfigSourceInterface
             }
 
             // ensure uniqueness by removing any existing entries which use the same name
-            $config['repositories'] = array_values(array_filter($config['repositories'] ?? [], static function ($val) use ($name) {
+            $config['repositories'] = array_values(array_filter($config['repositories'] ?? [], static function ($val) use ($name): bool {
                 return !isset($val['name']) || $val['name'] !== $name || $val !== [$name => false];
             }));
 
@@ -211,7 +211,7 @@ class JsonConfigSource implements ConfigSourceInterface
             if (!array_is_list($config['repositories'] ?? []) && array_key_exists($repo, $config['repositories'])) {
                 unset($config['repositories'][$repo]);
             } else {
-                $config['repositories'] = array_values(array_filter($config['repositories'] ?? [], static function ($val) use ($repo) {
+                $config['repositories'] = array_values(array_filter($config['repositories'] ?? [], static function ($val) use ($repo): bool {
                     return ($val['name'] ?? null) !== $repo && $val !== [$repo => false];
                 }));
             }

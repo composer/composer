@@ -556,7 +556,7 @@ class Locker
             $this->io->writeError('<warning>The transport options of '.implode(', ', $packagesWithHeaders).' contain http headers which will be stored in composer.lock. If they contain credentials, configure them in auth.json or on a composer repository\'s options instead.</warning>');
         }
 
-        usort($locked, static function ($a, $b) {
+        usort($locked, static function ($a, $b): int {
             $comparison = strcmp($a['name'], $b['name']);
 
             if (0 !== $comparison) {

@@ -53,7 +53,7 @@ class RunScriptCommand extends BaseCommand
             ->setAliases(['run'])
             ->setDescription('Runs the scripts defined in composer.json')
             ->setDefinition([
-                new InputArgument('script', InputArgument::OPTIONAL, 'Script name to run.', null, function () {
+                new InputArgument('script', InputArgument::OPTIONAL, 'Script name to run.', null, function (): array {
                     return array_map(static function ($script) { return $script['name']; }, $this->getScripts());
                 }),
                 new InputArgument('args', InputArgument::IS_ARRAY | InputArgument::OPTIONAL, ''),

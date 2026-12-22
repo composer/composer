@@ -782,7 +782,7 @@ OUTPUT;
         $expectedString = implode(
             "\n",
             array_map(
-                static function ($k, $v) {
+                static function ($k, $v): string {
                     return sprintf('%-8s : %s', $k, $v);
                 },
                 array_keys($expected),
@@ -994,7 +994,7 @@ OUTPUT;
     public function providePackageAndTree(): \Generator
     {
         yield 'just package' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
 
                 return [$pgk];
@@ -1003,7 +1003,7 @@ OUTPUT;
             'vendor/package 1.0.0',
         ];
         yield 'package with one package requirement' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
                 $pgk->setRequires(['vendor/required-package' => new Link(
                     'vendor/package',
@@ -1020,7 +1020,7 @@ OUTPUT;
 `--vendor/required-package 1.0.0',
         ];
         yield 'package with platform requirement' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
                 $pgk->setRequires(['php' => new Link(
                     'vendor/package',
@@ -1037,7 +1037,7 @@ OUTPUT;
 `--php 8.2.0',
         ];
         yield 'package with json format' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
 
                 return [$pgk];
@@ -1054,7 +1054,7 @@ OUTPUT;
 }',
         ];
         yield 'package with json format includes installed version of requirements' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
                 $pgk->setRequires(['vendor/required-package' => new Link(
                     'vendor/package',
@@ -1103,7 +1103,7 @@ OUTPUT;
 }',
         ];
         yield 'package with json format reports installed version of a provided requirement' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
                 $pgk->setRequires(['vendor/virtual' => new Link(
                     'vendor/package',
