@@ -659,6 +659,33 @@ class ComposerRepositoryTest extends TestCase
         self::assertSame($advisory['advisoryId'], $result['advisories']['foo/pkg1100'][0]->advisoryId);
     }
 
+    public function testPartialAdvisoriesReuseFreshPackageMetadata(): void
+    {
+        $httpDownloader = $this->getHttpDownloaderMock();
+        $httpDownloader->expects([
+            [
+                'url' => 'https://example.org/packages.json',
+                'body' => JsonFile::encode([
+                    'metadata-url' => 'https://example.org/p2/%package%.json',
+                    'security-advisories' => ['metadata' => true, 'api-url' => 'https://example.org/security-advisories'],
+                ]),
+            ],
+            [
+                'url' => 'https://example.org/p2/foo/bar.json',
+                'body' => JsonFile::encode([
+                    'packages' => ['foo/bar' => []],
+                    'security-advisories' => [['advisoryId' => 'ACME-1', 'affectedVersions' => '<2.0']],
+                ]),
+            ],
+        ], true);
+
+        $repository = new ComposerRepository(['url' => 'https://example.org/packages.json'], new NullIO(), FactoryMock::createConfig(), $httpDownloader);
+        $repository->loadPackages(['foo/bar' => null], ['stable' => 0], []);
+        $result = $repository->getSecurityAdvisories(['foo/bar' => new MatchAllConstraint()], true);
+
+        self::assertSame('ACME-1', $result['advisories']['foo/bar'][0]->advisoryId);
+    }
+
     public function testGetSecurityAdvisoriesOnlyQueriesTheApiOncePerPackageName(): void
     {
         $fooAdvisory = $this->generateSecurityAdvisory('foo/bar', 'CVE-1999-1000', '>=1.0.0');
@@ -671,6 +698,7 @@ class ComposerRepositoryTest extends TestCase
                 'body' => JsonFile::encode([
                     'metadata-url' => 'https://example.org/p2/%package%.json',
                     'security-advisories' => [
+                        'metadata' => true,
                         'api-url' => 'https://example.org/security-advisories',
                     ],
                 ]),
@@ -714,7 +742,7 @@ class ComposerRepositoryTest extends TestCase
             $httpDownloader
         );
 
-        $first = $repository->getSecurityAdvisories(['foo/bar' => new MatchAllConstraint(), 'nope/missing' => new MatchAllConstraint()]);
+        $first = $repository->getSecurityAdvisories(['foo/bar' => new MatchAllConstraint(), 'nope/missing' => new MatchAllConstraint()], true);
         self::assertSame(['foo/bar'], $first['namesFound']);
         self::assertSame($fooAdvisory['advisoryId'], $first['advisories']['foo/bar'][0]->advisoryId);
 
