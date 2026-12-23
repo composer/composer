@@ -12,8 +12,11 @@
 
 namespace Composer\Test\Repository;
 
+use Composer\Package\AliasPackage;
+use Composer\Package\BasePackage;
 use Composer\Repository\ArrayRepository;
 use Composer\Repository\RepositoryInterface;
+use Composer\Semver\Constraint\Constraint;
 use Composer\Test\TestCase;
 
 class ArrayRepositoryTest extends TestCase
@@ -150,5 +153,154 @@ class ArrayRepositoryTest extends TestCase
             ],
             $repo->search('foo')
         );
+    }
+
+    public function testLoadPackagesPreservesOrderAndIncludesAliases(): void
+    {
+        $repo = new ArrayRepository();
+        $bar = self::getPackage('bar', '1.0.0');
+        $barAlias = self::getAliasPackage($bar, '2.0.0');
+        $foo = self::getPackage('foo', '1.0.0');
+        $fooAlias = self::getAliasPackage($foo, '3.0.0');
+
+        $repo->addPackage($bar);
+        $repo->addPackage($barAlias);
+        $repo->addPackage($foo);
+        $repo->addPackage($fooAlias);
+
+        // Request foo first. Both lists should still follow repository order.
+        $res = $repo->loadPackages(
+            [
+                'foo' => new Constraint('==', '3.0.0.0'),
+                'bar' => new Constraint('==', '1.0.0.0'),
+                'missing' => null,
+            ],
+            ['stable' => BasePackage::STABILITY_STABLE],
+            []
+        );
+
+        self::assertSame(['bar', 'foo'], $res['namesFound']);
+        self::assertSame([$bar, $fooAlias, $foo, $barAlias], array_values($res['packages']));
+    }
+
+    public function testLoadPackagesIncludesAliasesOfAliasesInRepositoryOrder(): void
+    {
+        $package = self::getPackage('a/a', '1.0');
+        $alias = self::getAliasPackage($package, '2.0');
+        $otherAlias = new AliasPackage($alias, '3.0.0.0', '3.0');
+        $repo = new ArrayRepository([$package, $alias, $otherAlias]);
+
+        $loaded = $repo->loadPackages(['a/a' => new Constraint('==', '1.0.0.0')], BasePackage::STABILITIES, []);
+
+        self::assertSame([$package, $alias, $otherAlias], array_values($loaded['packages']));
+    }
+
+    public function testLoadPackagesIncludesAliasesAfterSerialization(): void
+    {
+        $package = self::getPackage('a/a', '1.0');
+        $repo = new ArrayRepository([$package, self::getAliasPackage($package, '2.0')]);
+        $repo->findPackages('a/a');
+
+        $restored = unserialize(serialize($repo));
+        $loaded = $restored->loadPackages(['a/a' => new Constraint('==', '1.0.0.0')], BasePackage::STABILITIES, []);
+
+        self::assertSame($restored->getPackages(), array_values($loaded['packages']));
+    }
+
+    public function testNamesFoundIncludesFilteredAndAlreadyLoadedPackages(): void
+    {
+        $dev = self::getPackage('a/a', 'dev-main');
+        $stable = self::getPackage('b/b', '1.0');
+        $repo = new ArrayRepository([$dev, $stable]);
+
+        $loaded = $repo->loadPackages(
+            ['b/b' => null, 'a/a' => null],
+            ['stable' => BasePackage::STABILITY_STABLE],
+            [],
+            ['b/b' => [$stable->getVersion() => $stable]]
+        );
+
+        self::assertSame(['a/a', 'b/b'], $loaded['namesFound']);
+        self::assertSame([], $loaded['packages']);
+    }
+
+    public function testLookupRespectsFilteredPackageLists(): void
+    {
+        $package = self::getPackage('a/a', '1.0');
+        $repo = new class([$package]) extends ArrayRepository {
+            /** @var bool */
+            public $hidePackages = false;
+
+            public function getPackages(): array
+            {
+                return $this->hidePackages ? [] : parent::getPackages();
+            }
+        };
+
+        self::assertSame([$package], $repo->findPackages('a/a'));
+        $repo->hidePackages = true;
+        self::assertSame([], $repo->findPackages('a/a'));
+        $repo->hidePackages = false;
+        self::assertSame($package, $repo->findPackage('a/a', '*'));
+    }
+
+    public function testIndexStaysConsistentAcrossInterleavedAddAndRemove(): void
+    {
+        $repo = new ArrayRepository();
+        $p1 = self::getPackage('foo', '1.0.0');
+        $repo->addPackage($p1);
+
+        // Warm the name index
+        self::assertSame($p1, $repo->findPackage('foo', '1.0.0'));
+        self::assertNull($repo->findPackage('bar', '1.0.0'));
+
+        // Add after warming index (incremental update)
+        $p2 = self::getPackage('bar', '1.0.0');
+        $p2Alias = self::getAliasPackage($p2, '2.0.0');
+        $repo->addPackage($p2Alias);
+
+        self::assertSame($p2, $repo->findPackage('bar', '1.0.0'));
+        self::assertSame($p2Alias, $repo->findPackage('bar', '2.0.0'));
+
+        $loaded = $repo->loadPackages(['bar' => new Constraint('==', '1.0.0.0')], ['stable' => BasePackage::STABILITY_STABLE], []);
+        self::assertSame([$p2, $p2Alias], array_values($loaded['packages']));
+
+        // Remove after warming index (array_splice invalidates index)
+        $repo->removePackage($p1);
+        self::assertNull($repo->findPackage('foo', '1.0.0'));
+        self::assertSame([$p2Alias, $p2], $repo->findPackages('bar'));
+    }
+
+    public function testFindPackageStillValidatesInvalidConstraintOnMissingPackage(): void
+    {
+        $repo = new ArrayRepository();
+
+        $this->expectException(\UnexpectedValueException::class);
+        $repo->findPackage('nonexistent', 'not-a-valid-constraint');
+    }
+
+    public function testLazyInitializePopulatesNameIndex(): void
+    {
+        $pkg = self::getPackage('lazy/pkg', '1.0.0');
+        $repo = new class($pkg) extends ArrayRepository {
+            /** @var \Composer\Package\PackageInterface */
+            private $initialPackage;
+
+            public function __construct(\Composer\Package\PackageInterface $initialPackage)
+            {
+                parent::__construct();
+                $this->initialPackage = $initialPackage;
+            }
+
+            protected function initialize(): void
+            {
+                parent::initialize();
+                $this->addPackage($this->initialPackage);
+            }
+        };
+
+        $res = $repo->loadPackages(['lazy/pkg' => new Constraint('==', '1.0.0.0')], ['stable' => BasePackage::STABILITY_STABLE], []);
+        self::assertSame([$pkg], array_values($res['packages']));
+        self::assertSame($pkg, $repo->findPackage('lazy/pkg', '1.0.0'));
     }
 }
