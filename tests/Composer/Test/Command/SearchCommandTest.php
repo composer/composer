@@ -13,6 +13,7 @@
 namespace Composer\Test\Command;
 
 use Composer\Test\TestCase;
+use Composer\Util\Platform;
 use InvalidArgumentException;
 
 class SearchCommandTest extends TestCase
@@ -174,5 +175,51 @@ OUTPUT
 
         $appTester->assertCommandIsSuccessful();
         self::assertStringContainsString('vendor/pkg A <fg=foo>description</>', $appTester->getDisplay(true));
+    }
+
+    /**
+     * @dataProvider provideDescriptionWidth
+     * @requires extension mbstring
+     */
+    public function testDescriptionIsTrimmedToTerminalWidth(string $name, string $description, bool $abandoned, string $expected): void
+    {
+        $this->initTempComposer([
+            'repositories' => [
+                ['packagist.org' => false],
+                [
+                    'type' => 'package',
+                    'package' => [
+                        ['name' => $name, 'description' => $description, 'version' => '1.0.0', 'abandoned' => $abandoned],
+                    ],
+                ],
+            ],
+        ]);
+
+        $columns = Platform::getEnv('COLUMNS');
+        // one column is left unused on Windows
+        Platform::putEnv('COLUMNS', Platform::isWindows() ? '81' : '80');
+        try {
+            $appTester = $this->getApplicationTester();
+            $appTester->run(['command' => 'search', 'tokens' => ['vendor']]);
+        } finally {
+            if ($columns === false) {
+                Platform::clearEnv('COLUMNS');
+            } else {
+                Platform::putEnv('COLUMNS', $columns);
+            }
+        }
+
+        $appTester->assertCommandIsSuccessful();
+        self::assertSame($expected, trim($appTester->getDisplay(true)));
+    }
+
+    public static function provideDescriptionWidth(): \Generator
+    {
+        // 80 columns - 11 for the padded name - 2 spare ones leaves 67 for the description
+        yield 'long description' => ['vendor/pkg', str_repeat('a', 68), false, 'vendor/pkg '.str_repeat('a', 64).'...'];
+        yield 'multibyte description which fits' => ['vendor/pkg', str_repeat('é', 67), false, 'vendor/pkg '.str_repeat('é', 67)];
+        yield 'double-width characters' => ['vendor/pkg', str_repeat('日', 34), false, 'vendor/pkg '.str_repeat('日', 32).'...'];
+        yield 'abandoned package' => ['vendor/pkg', str_repeat('a', 54), true, 'vendor/pkg <warning>! Abandoned !</warning> '.str_repeat('a', 50).'...'];
+        yield 'no space left for the description' => ['vendor/'.str_repeat('a', 80), 'description', false, 'vendor/'.str_repeat('a', 80)];
     }
 }
