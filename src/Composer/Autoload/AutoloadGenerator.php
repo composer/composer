@@ -349,7 +349,13 @@ EOF;
                             continue;
                         }
 
-                        $classMapGenerator->scanPaths($dir, $this->buildExclusionRegexWithVendorDir($dir, $excluded, $vendorPath), $group['type'], $namespace);
+                        $exclusionRegex = $this->buildExclusionRegexWithVendorDir($dir, $excluded, $vendorPath);
+                        // An excluded PSR root also excludes every file below its logical path.
+                        if (null !== $exclusionRegex && Preg::isMatch($exclusionRegex, $dir)) {
+                            continue;
+                        }
+
+                        $classMapGenerator->scanPaths($dir, $exclusionRegex, $group['type'], $namespace);
                     }
                 }
             }

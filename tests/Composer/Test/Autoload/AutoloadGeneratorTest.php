@@ -1987,6 +1987,27 @@ EOF;
         self::assertStringEqualsFile($this->vendorDir.'/composer/autoload_psr4.php', $expectedPsr4);
     }
 
+    public function testExcludedPsrRootKeepsFallbackAndSiblingMapping(): void
+    {
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $package->setAutoload([
+            'psr-4' => ['App\\' => ['src/generated', 'src/generated-extra']],
+            'exclude-from-classmap' => ['/src/generated/'],
+        ]);
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+        $this->fs->ensureDirectoryExists($this->workingDir.'/src/generated');
+        $this->fs->ensureDirectoryExists($this->workingDir.'/src/generated-extra');
+        file_put_contents($this->workingDir.'/src/generated/Foo.php', '<?php namespace App; class Foo {}');
+        file_put_contents($this->workingDir.'/src/generated-extra/Bar.php', '<?php namespace App; class Bar {}');
+
+        $map = $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, 'ExcludedRoot');
+
+        self::assertArrayNotHasKey('App\\Foo', $map->getMap());
+        self::assertArrayHasKey('App\\Bar', $map->getMap());
+        $prefixes = require $this->vendorDir.'/composer/autoload_psr4.php';
+        self::assertSame([$this->workingDir.'/src/generated', $this->workingDir.'/src/generated-extra'], $prefixes['App\\']);
+    }
+
     public function testExcludeFromClassmap(): void
     {
         $package = new RootPackage('root/a', '1.0', '1.0');
