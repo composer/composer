@@ -59,6 +59,8 @@ class Request
     protected $updateAllowTransitiveDependencies = false;
     /** @var non-empty-list<string>|null */
     private $restrictedPackages = null;
+    /** @var array<string, array<string, true>>|null */
+    private $lockedVersionsMap = null;
 
     public function __construct(?LockArrayRepository $lockedRepository = null)
     {
@@ -243,6 +245,28 @@ class Request
     public function getLockedRepository(): ?LockArrayRepository
     {
         return $this->lockedRepository;
+    }
+
+    /**
+     * Whether this is the locked version of a package which does not match the update allow list of a partial update
+     *
+     * Unlike isLockedPackage() this also matches packages unlocked as transitive dependencies of allow-listed packages,
+     * and any package instance with the same name and version as the locked one
+     */
+    public function isLockedVersionOfUnlistedPackage(PackageInterface $package): bool
+    {
+        if ($this->lockedRepository === null || \count($this->updateAllowList) === 0 || $this->isInUpdateAllowList($package->getName())) {
+            return false;
+        }
+
+        if ($this->lockedVersionsMap === null) {
+            $this->lockedVersionsMap = [];
+            foreach ($this->lockedRepository->getPackages() as $lockedPackage) {
+                $this->lockedVersionsMap[$lockedPackage->getName()][$lockedPackage->getVersion()] = true;
+            }
+        }
+
+        return isset($this->lockedVersionsMap[$package->getName()][$package->getVersion()]);
     }
 
     /**

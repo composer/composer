@@ -265,6 +265,7 @@ abstract class BaseCommand extends Command
             'COMPOSER_WITH_ALL_DEPENDENCIES' => ['with-all-dependencies'],
             'COMPOSER_NO_SECURITY_BLOCKING' => ['no-security-blocking'],
             'COMPOSER_NO_BLOCKING' => ['no-blocking'],
+            'COMPOSER_NO_LOCKED_BLOCKING' => ['no-locked-blocking'],
         ];
         foreach ($envOptions as $envName => $optionNames) {
             foreach ($optionNames as $optionName) {
