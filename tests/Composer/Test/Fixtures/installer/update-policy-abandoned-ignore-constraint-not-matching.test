@@ -1,0 +1,56 @@
+--TEST--
+A policy.abandoned.ignore package rule with a version constraint does not unblock abandoned versions outside the constraint.
+--COMPOSER--
+{
+    "name": "acme/project",
+    "version": "1.0.0",
+    "require": {
+        "acme/library": "^1.0"
+    },
+    "config": {
+        "policy": {
+            "abandoned": {
+                "block": true,
+                "ignore": {
+                    "acme/library": {
+                        "constraint": "^2.0"
+                    }
+                }
+            }
+        }
+    },
+    "repositories": [
+        {
+            "type": "package",
+            "package": [
+                {
+                    "name": "acme/library",
+                    "version": "1.0.0",
+                    "abandoned": true,
+                    "source": { "reference": "some.branch", "type": "git", "url": "" }
+                },
+                {
+                    "name": "acme/library",
+                    "version": "2.0.0",
+                    "abandoned": true,
+                    "source": { "reference": "some.branch", "type": "git", "url": "" }
+                }
+            ]
+        }
+    ]
+}
+--RUN--
+update -v
+
+--EXPECT-EXIT-CODE--
+2
+
+--EXPECT-OUTPUT--
+Loading composer repositories with package information
+Updating dependencies
+Your requirements could not be resolved to an installable set of packages.
+
+  Problem 1
+    - Root composer.json requires acme/library ^1.0, found acme/library[1.0.0] but these were not loaded, because they are abandoned. To turn the feature off entirely, you can set "policy.abandoned.block" to false.
+
+--EXPECT--
