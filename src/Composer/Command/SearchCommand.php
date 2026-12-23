@@ -105,9 +105,14 @@ EOT
             foreach ($results as $result) {
                 $description = $result['description'] ?? '';
                 $warning = !empty($result['abandoned']) ? '<warning>! Abandoned !</warning> ' : '';
-                $remaining = $width - $nameLength - strlen($warning) - 2;
-                if (strlen($description) > $remaining) {
-                    $description = substr($description, 0, $remaining - 3) . '...';
+                $remaining = $width - $nameLength - strlen(strip_tags($warning)) - 2;
+                if ($remaining <= 0) {
+                    $description = '';
+                } elseif (extension_loaded('mbstring')) {
+                    // trim by display width, $remaining includes the trim marker
+                    $description = mb_strimwidth($description, 0, $remaining, '...', 'UTF-8');
+                } elseif (strlen($description) > $remaining) {
+                    $description = substr($description, 0, max(0, $remaining - 3)) . '...';
                 }
                 $description = OutputFormatter::escape($description);
 
