@@ -18,6 +18,7 @@ use Composer\DependencyResolver\DefaultPolicy;
 use Composer\DependencyResolver\Pool;
 use Composer\Package\Link;
 use Composer\Package\AliasPackage;
+use Composer\Package\BasePackage;
 use Composer\Repository\RepositorySet;
 use Composer\Semver\Constraint\Constraint;
 use Composer\Test\TestCase;
@@ -61,6 +62,44 @@ class DefaultPolicyTest extends TestCase
         $selected = $this->policy->selectPreferredPackages($pool, $literals);
 
         self::assertSame($expected, $selected);
+    }
+
+    public function testCustomPolicyCanPruneSinglePackageGroups(): void
+    {
+        $pool = new Pool([self::getPackage('a/a'), self::getPackage('b/b'), self::getPackage('c/c')]);
+        $policy = new class extends DefaultPolicy {
+            protected function pruneToBestVersion(Pool $pool, array $literals): array
+            {
+                return [1] === $literals ? [] : $literals;
+            }
+
+            protected function pruneRemoteAliases(Pool $pool, array $literals): array
+            {
+                return [2] === $literals ? [] : $literals;
+            }
+        };
+
+        self::assertSame([3], $policy->selectPreferredPackages($pool, [1, 2, 3]));
+    }
+
+    public function testCustomPriorityStillDeterminesWhichBranchIsKept(): void
+    {
+        $pool = new Pool([self::getPackage('a/a', 'dev-main'), self::getPackage('a/a', 'dev-next')]);
+        $policy = new class extends DefaultPolicy {
+            public function compareByPriority(Pool $pool, BasePackage $a, BasePackage $b, ?string $requiredPackage = null, bool $ignoreReplace = false): int
+            {
+                return $b->id <=> $a->id;
+            }
+        };
+
+        self::assertSame([2], $policy->selectPreferredPackages($pool, [1, 2]));
+    }
+
+    public function testNegativeLiteralsAreOrderedByPackageId(): void
+    {
+        $pool = new Pool([self::getPackage('a/a', 'dev-main'), self::getPackage('a/a', 'dev-next')]);
+
+        self::assertSame([-1], $this->policy->selectPreferredPackages($pool, [-2, -1]));
     }
 
     public function testSelectNewest(): void
