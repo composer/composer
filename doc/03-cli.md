@@ -204,6 +204,7 @@ php composer.phar update vendor/package:2.0.1 vendor/package2:3.0.*
 * **--audit-format:** Audit output format. Must be "table", "plain", "json", or "summary" (default).
 * **--no-security-blocking:** DEPRECATED, use `--no-blocking` instead. Allows installing packages with security advisories, that are abandoned or that are still in the cooldown period. Also see [COMPOSER_NO_SECURITY_BLOCKING](#composer_no_security_blocking).
 * **--no-blocking:** Disables all policy based dependency blocking during this command, including the cooldown period. Also see [COMPOSER_NO_BLOCKING](#composer_no_blocking).
+* **--no-locked-blocking:** During a partial update, keeps the currently locked version of packages which are not listed on the command line selectable despite security advisories, abandoned packages or the cooldown period, so that `--minimal-changes` can leave them untouched. Every other version stays blocked, and filter lists like malware still apply. Also see [COMPOSER_NO_LOCKED_BLOCKING](#composer_no_locked_blocking).
 * **--no-cooldown:** Disables the [cooldown policy](06-config.md#cooldown) blocking during this command, other policies still apply.
 * **--lock:** Overwrites the lock file hash to suppress warning about the lock file being out of
   date without updating package versions. Package metadata like mirrors and URLs are updated if
@@ -301,6 +302,7 @@ If you do not want to install the new dependencies immediately you can call it w
 * **--audit-format:** Audit output format. Must be "table", "plain", "json", or "summary" (default).
 * **--no-security-blocking:** DEPRECATED, use `--no-blocking` instead. Allows installing packages with security advisories, that are abandoned or that are still in the cooldown period. Also see [COMPOSER_NO_SECURITY_BLOCKING](#composer_no_security_blocking).
 * **--no-blocking:** Disables all policy blocking during this command, including the cooldown period. Also see [COMPOSER_NO_BLOCKING](#composer_no_blocking).
+* **--no-locked-blocking:** During a partial update, keeps the currently locked version of packages which are not listed on the command line selectable despite security advisories, abandoned packages or the cooldown period, so that `--minimal-changes` can leave them untouched. Every other version stays blocked, and filter lists like malware still apply. Also see [COMPOSER_NO_LOCKED_BLOCKING](#composer_no_locked_blocking).
 * **--no-cooldown:** Disables the [cooldown policy](06-config.md#cooldown) blocking during this command, other policies still apply.
 * **--update-no-dev:** Run the dependency update with the `--no-dev` option. Also see [COMPOSER_NO_DEV](#composer_no_dev).
 * **--update-with-dependencies (-w):** Also update dependencies of the newly required packages, except those that are root requirements. Can also be set via the COMPOSER_WITH_DEPENDENCIES=1 env var.
@@ -357,6 +359,7 @@ uninstalled.
 * **--audit-format:** Audit output format. Must be "table", "plain", "json", or "summary" (default).
 * **--no-security-blocking:** DEPRECATED, use `--no-blocking` instead. Allows installing packages with security advisories, that are abandoned or that are still in the cooldown period. Also see [COMPOSER_NO_SECURITY_BLOCKING](#composer_no_security_blocking).
 * **--no-blocking:** Disables all policy based dependency blocking during this command, including the cooldown period. Also see [COMPOSER_NO_BLOCKING](#composer_no_blocking).
+* **--no-locked-blocking:** During a partial update, keeps the currently locked version of packages which are not listed on the command line selectable despite security advisories, abandoned packages or the cooldown period, so that `--minimal-changes` can leave them untouched. Every other version stays blocked, and filter lists like malware still apply. Also see [COMPOSER_NO_LOCKED_BLOCKING](#composer_no_locked_blocking).
 * **--no-cooldown:** Disables the [cooldown policy](06-config.md#cooldown) blocking during this command, other policies still apply.
 * **--update-no-dev:** Run the dependency update with the --no-dev option. Also see [COMPOSER_NO_DEV](#composer_no_dev).
 * **--update-with-dependencies (-w):** Also update dependencies of the removed packages. Can also be set via the COMPOSER_WITH_DEPENDENCIES=1 env var.
@@ -1505,6 +1508,10 @@ When set to `0`, all policy specific overrides below are ignored — the whole d
 ### COMPOSER_NO_BLOCKING
 
 If set to `1`, it is the equivalent of passing the `--no-blocking` option to a `require`, `update`, `remove`, `install`, or `create-project` command. This disables all policy based blocking of dependencies, including the cooldown period. It overrides the `block` config option for each configured dependency policy e.g. [policy.advisories.block](06-config.md#block).
+
+### COMPOSER_NO_LOCKED_BLOCKING
+
+If set to `1`, it is the equivalent of passing the `--no-locked-blocking` option to a `require`, `update` or `remove` command. During a partial update, the currently locked version of packages which are not listed on the command line then stays selectable despite security advisories, abandoned packages or the cooldown period.
 
 ### COMPOSER_NO_SECURITY_BLOCKING
 

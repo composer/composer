@@ -388,6 +388,7 @@ class InstallerTest extends TestCase
         $update->addOption('with-all-dependencies', null, InputOption::VALUE_NONE);
         $update->addOption('with-dependencies', null, InputOption::VALUE_NONE);
         $update->addOption('minimal-changes', null, InputOption::VALUE_NONE);
+        $update->addOption('no-locked-blocking', null, InputOption::VALUE_NONE);
         $update->addOption('prefer-stable', null, InputOption::VALUE_NONE);
         $update->addOption('prefer-lowest', null, InputOption::VALUE_NONE);
         $update->addArgument('packages', InputArgument::IS_ARRAY | InputArgument::OPTIONAL);
@@ -420,7 +421,8 @@ class InstallerTest extends TestCase
                 ->setPreferLowest($input->getOption('prefer-lowest'))
                 ->setPlatformRequirementFilter(PlatformRequirementFilterFactory::fromBoolOrList($ignorePlatformReqs))
                 ->setAuditConfig(new AuditConfig(false))
-                ->setMinimalUpdate($input->getOption('minimal-changes'));
+                ->setMinimalUpdate($input->getOption('minimal-changes'))
+                ->setKeepLockedVersions($input->getOption('no-locked-blocking'));
 
             return $installer->run();
         });

@@ -37,15 +37,22 @@ class SecurityAdvisoryPoolFilter
     private $policyConfig;
     /** @var IOInterface */
     private $io;
+    /** @var bool */
+    private $keepLockedVersions;
 
+    /**
+     * @param bool $keepLockedVersions Whether the locked version of packages not named in a partial update stays allowed despite blocking
+     */
     public function __construct(
         Auditor $auditor,
         PolicyConfig $policyConfig,
-        IOInterface $io
+        IOInterface $io,
+        bool $keepLockedVersions = false
     ) {
         $this->auditor = $auditor;
         $this->policyConfig = $policyConfig;
         $this->io = $io;
+        $this->keepLockedVersions = $keepLockedVersions;
     }
 
     /**
@@ -68,7 +75,7 @@ class SecurityAdvisoryPoolFilter
         $packagesForAdvisories = [];
         foreach ($pool->getPackages() as $package) {
             $package = self::getAdvisoryTarget($package);
-            if (!$package instanceof RootPackageInterface && !PlatformRepository::isPlatformPackage($package->getName()) && !$request->isLockedPackage($package)) {
+            if (!$package instanceof RootPackageInterface && !PlatformRepository::isPlatformPackage($package->getName()) && !$request->isLockedPackage($package) && !$this->isKeptLockedVersion($package, $request)) {
                 $packagesForAdvisories[] = $package;
             }
         }
@@ -96,6 +103,11 @@ class SecurityAdvisoryPoolFilter
         $packages = [];
         $policyRemovedVersions = $pool->getAllPolicyRemovedVersions();
         foreach ($pool->getPackages() as $package) {
+            if ($this->isKeptLockedVersion($package, $request)) {
+                $packages[] = $package;
+                continue;
+            }
+
             if ($abandoned->block && count($this->auditor->filterAbandonedPackages([$package], $ignoreAbandonedForBlocking)) !== 0) {
                 Pool::recordPolicyRemoval($policyRemovedVersions, $package, PolicyRemovalReason::abandoned($package->getName(), $package->getPrettyVersion()));
                 continue;
@@ -112,6 +124,16 @@ class SecurityAdvisoryPoolFilter
         }
 
         return new Pool($packages, $pool->getUnacceptableFixedOrLockedPackages(), $pool->getAllRemovedVersions(), $pool->getAllRemovedVersionsByPackage(), $policyRemovedVersions);
+    }
+
+    private function isKeptLockedVersion(PackageInterface $package, Request $request): bool
+    {
+        if (!$this->keepLockedVersions) {
+            return false;
+        }
+
+        return $request->isLockedVersionOfUnlistedPackage($package)
+            || ($package instanceof AliasPackage && $request->isLockedVersionOfUnlistedPackage($package->getAliasOf()));
     }
 
     /**

@@ -35,6 +35,7 @@ use Composer\Policy\IgnoreUnreachable;
 use Composer\Policy\ListPolicyConfig;
 use Composer\Policy\MalwarePolicyConfig;
 use Composer\Policy\PolicyConfig;
+use Composer\Repository\LockArrayRepository;
 use Composer\Repository\PackageRepository;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
@@ -226,6 +227,51 @@ class SecurityAdvisoryPoolFilterTest extends TestCase
         $this->assertSame([$expectedPackage, $ignoreAbandonedPackage], $filteredPool->getPackages());
         $this->assertCount(1, self::getRemovals($filteredPool, PolicyRemovalReason::ABANDONED));
         $this->assertCount(0, self::getRemovals($filteredPool, PolicyRemovalReason::ADVISORIES));
+    }
+
+    public function testKeepLockedVersionsOfPackagesNotInTheUpdateAllowList(): void
+    {
+        $repository = new PackageRepository([
+            'package' => [],
+            'security-advisories' => [
+                'acme/dependency' => [$this->generateSecurityAdvisory('acme/dependency', 'CVE-2024-1234', '>=1.0.0,<1.2.0')],
+                'acme/named' => [$this->generateSecurityAdvisory('acme/named', 'CVE-2024-5678', '>=1.0.0,<1.2.0')],
+            ],
+        ]);
+
+        $lockedAbandoned = new CompletePackage('acme/abandoned', '1.0.0.0', '1.0');
+        $lockedAbandoned->setAbandoned(true);
+        $request = new Request(new LockArrayRepository([
+            new Package('acme/dependency', '1.0.0.0', '1.0'),
+            $lockedAbandoned,
+            new Package('acme/named', '1.0.0.0', '1.0'),
+        ]));
+        $request->setUpdateAllowList(['acme/named'], Request::UPDATE_LISTED_WITH_TRANSITIVE_DEPS);
+
+        $abandoned = new CompletePackage('acme/abandoned', '1.0.0.0', '1.0');
+        $abandoned->setAbandoned(true);
+        $newerAbandoned = new CompletePackage('acme/abandoned', '1.1.0.0', '1.1');
+        $newerAbandoned->setAbandoned(true);
+        $packages = [
+            $dependency = new Package('acme/dependency', '1.0.0.0', '1.0'),
+            new Package('acme/dependency', '1.1.0.0', '1.1'),
+            $abandoned,
+            $newerAbandoned,
+            new Package('acme/named', '1.0.0.0', '1.0'),
+        ];
+
+        $filter = new SecurityAdvisoryPoolFilter(new Auditor(), self::policyConfig(), new NullIO(), true);
+        $filteredPool = $filter->filter(new Pool($packages), [$repository], $request);
+
+        $this->assertSame([$dependency, $abandoned], $filteredPool->getPackages());
+        $this->assertSame(PolicyRemovalReason::ADVISORIES, self::getRemovalType($filteredPool, 'acme/dependency', '1.1.0.0'));
+        $this->assertSame(PolicyRemovalReason::ABANDONED, self::getRemovalType($filteredPool, 'acme/abandoned', '1.1.0.0'));
+        $this->assertSame(PolicyRemovalReason::ADVISORIES, self::getRemovalType($filteredPool, 'acme/named', '1.0.0.0'));
+
+        $filter = new SecurityAdvisoryPoolFilter(new Auditor(), self::policyConfig(), new NullIO());
+        $filteredPool = $filter->filter(new Pool($packages), [$repository], $request);
+
+        $this->assertSame([], $filteredPool->getPackages());
     }
 
     public function testWarnsWhenUnreachableRepositoriesAreIgnored(): void

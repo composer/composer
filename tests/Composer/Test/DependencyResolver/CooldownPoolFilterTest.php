@@ -18,6 +18,7 @@ use Composer\FilterList\FilterListEntry;
 use Composer\IO\NullIO;
 use Composer\Repository\ArrayRepository;
 use Composer\Repository\ComposerRepository;
+use Composer\Repository\LockArrayRepository;
 use Composer\Test\Mock\FactoryMock;
 use Composer\Util\HttpDownloader;
 use Composer\Policy\CooldownPolicyConfig;
@@ -325,6 +326,32 @@ class CooldownPoolFilterTest extends TestCase
 
         // Locked packages should never be filtered
         $this->assertSame([$lockedPackage], $filteredPool->getPackages());
+    }
+
+    public function testLockedVersionsOfPackagesNotInTheUpdateAllowListAreKept(): void
+    {
+        $config = new CooldownPolicyConfig(true, ListPolicyConfig::AUDIT_IGNORE, [], 7 * 24 * 3600); // 7 days
+        $now = new DateTimeImmutable('2026-01-15 12:00:00');
+
+        $request = new Request(new LockArrayRepository([new Package('vendor/dependency', '1.0.0.0', '1.0.0')]));
+        $request->setUpdateAllowList(['vendor/named'], Request::UPDATE_LISTED_WITH_TRANSITIVE_DEPS);
+
+        // The locked version was unlocked as a transitive dependency, so the pool holds another instance of it
+        $lockedVersion = new Package('vendor/dependency', '1.0.0.0', '1.0.0');
+        $lockedVersion->setReleaseDate(new DateTimeImmutable('2026-01-13 12:00:00'));
+        $newerVersion = new Package('vendor/dependency', '1.1.0.0', '1.1.0');
+        $newerVersion->setReleaseDate(new DateTimeImmutable('2026-01-14 12:00:00'));
+
+        $filter = new CooldownPoolFilter($config, $now, true);
+        $filteredPool = $filter->filter(new Pool([$lockedVersion, $newerVersion]), $request);
+
+        $this->assertSame([$lockedVersion], $filteredPool->getPackages());
+        $this->assertSame(PolicyRemovalReason::COOLDOWN, self::getRemovalType($filteredPool, 'vendor/dependency', '1.1.0.0'));
+
+        $filter = new CooldownPoolFilter($config, $now);
+        $filteredPool = $filter->filter(new Pool([$lockedVersion, $newerVersion]), $request);
+
+        $this->assertSame([], $filteredPool->getPackages());
     }
 
     public function testPackageWithMultipleNamesTrackedCorrectly(): void
