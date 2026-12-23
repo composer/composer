@@ -162,6 +162,9 @@ class PoolBuilder
     /** @var ?CooldownPoolFilter */
     private $cooldownPoolFilter;
 
+    /** @var array<string, bool> */
+    private $subsetCache = [];
+
     /**
      * @param int[] $acceptableStabilities array of stability => BasePackage::STABILITY_* value
      * @phpstan-param array<key-of<BasePackage::STABILITIES>, BasePackage::STABILITY_*> $acceptableStabilities
@@ -355,6 +358,7 @@ class PoolBuilder
         $this->unacceptableFixedOrLockedPackages = [];
         $this->maxExtendedReqs = [];
         $this->skippedLoad = [];
+        $this->subsetCache = [];
         $this->indexCounter = 0;
 
         $this->io->debug('Built pool in '.(microtime(true) - $start).'s');
@@ -389,7 +393,7 @@ class PoolBuilder
         // This is triggered when loading a root require which was locked but got unlocked, then
         // we make sure that we load at most the intervals covered by the root constraint.
         $rootRequires = $request->getRequires();
-        if (isset($rootRequires[$name]) && !Intervals::isSubsetOf($constraint, $rootRequires[$name])) {
+        if (isset($rootRequires[$name]) && !$this->isConstraintSubsetOf($constraint, $rootRequires[$name])) {
             $constraint = $rootRequires[$name];
         }
 
@@ -400,7 +404,7 @@ class PoolBuilder
             // MultiConstraint::create() will optimize anyway)
             if (isset($this->packagesToLoad[$name])) {
                 // Already marked for loading and this does not expand the constraint to be loaded, nothing to do
-                if (Intervals::isSubsetOf($constraint, $this->packagesToLoad[$name])) {
+                if ($this->isConstraintSubsetOf($constraint, $this->packagesToLoad[$name])) {
                     return;
                 }
 
@@ -415,7 +419,7 @@ class PoolBuilder
 
         // No need to load this package with this constraint because it is
         // a subset of the constraint with which we have already loaded packages
-        if (Intervals::isSubsetOf($constraint, $this->loadedPackages[$name])) {
+        if ($this->isConstraintSubsetOf($constraint, $this->loadedPackages[$name])) {
             return;
         }
 
@@ -424,6 +428,26 @@ class PoolBuilder
         // yet so we get the required package versions
         $this->packagesToLoad[$name] = Intervals::compactConstraint(MultiConstraint::create([$this->loadedPackages[$name], $constraint], false));
         unset($this->loadedPackages[$name]);
+    }
+
+    private function isConstraintSubsetOf(ConstraintInterface $candidate, ConstraintInterface $constraint): bool
+    {
+        if ($candidate === $constraint) {
+            return true;
+        }
+
+        $candidateStr = (string) $candidate;
+        $constraintStr = (string) $constraint;
+        if ($candidateStr === $constraintStr) {
+            return true;
+        }
+
+        $cacheKey = $candidateStr."\0".$constraintStr;
+        if (!isset($this->subsetCache[$cacheKey])) {
+            $this->subsetCache[$cacheKey] = Intervals::isSubsetOf($candidate, $constraint);
+        }
+
+        return $this->subsetCache[$cacheKey];
     }
 
     /**
