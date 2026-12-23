@@ -16,6 +16,7 @@ use Composer\Downloader\MaxFileSizeExceededException;
 use Composer\Downloader\TransportException;
 use Composer\IO\BufferIO;
 use Composer\IO\IOInterface;
+use Composer\Pcre\Preg;
 use Composer\Test\TestCase;
 use Composer\Util\AuthHelper;
 use Composer\Util\Http\CurlDownloader;
@@ -252,10 +253,75 @@ class CurlDownloaderTest extends TestCase
         $job = $this->createJob();
         $job['attributes']['retryAuthFailure'] = true;
         $job['attributes']['authRetries'] = 1;
+        $io = $this->createAuthenticatedIO();
+        $job['credentials'] = $io->getAuthentication($job['origin']);
 
         self::expectException('Composer\Downloader\TransportException');
         self::expectExceptionMessage('Invalid credentials (HTTP 401)');
-        self::callPrivate($this->createDownloader($this->createAuthenticatedIO()), 'isAuthenticatedRetryNeeded', $job, $this->createResponse(401, []));
+        self::callPrivate($this->createDownloader($io), 'isAuthenticatedRetryNeeded', $job, $this->createResponse(401, []));
+    }
+
+    /**
+     * @dataProvider provideCredentialsObtainedByAnotherRequest
+     *
+     * @param array{string, string}|null $credentials
+     * @param array{string, string}      $newCredentials
+     * @param list<string>               $expectedTokens
+     */
+    public function testUnauthorizedRequestIsRetriedWithCredentialsWhichAnotherRequestObtained(string $forge, ?array $credentials, array $newCredentials, array $expectedTokens): void
+    {
+        $server = $this->createLocalServer();
+        $origin = (string) stream_socket_get_name($server, false);
+        $io = new BufferIO();
+        if (null !== $credentials) {
+            $io->setAuthentication($origin, ...$credentials);
+        }
+        $downloader = $this->createDownloader($io, 'github' === $forge ? [$origin] : [], 'gitlab' === $forge ? [$origin] : []);
+
+        $done = false;
+        $downloader->download(
+            static function () use (&$done): void {
+                $done = true;
+            },
+            static function (\Throwable $e): void {
+                throw $e;
+            },
+            $origin,
+            'http://'.$origin.'/api/v3/repos/acme/sdk/zipball/abc',
+            []
+        );
+
+        $tokens = [];
+        $clients = [];
+        $this->tickUntil($downloader, function () use ($server, &$clients, &$tokens, &$done, $io, $origin, $newCredentials, $expectedTokens): bool {
+            $this->serveRequests($server, $clients, static function (string $request) use (&$tokens, $io, $origin, $newCredentials, $expectedTokens): string {
+                $tokens[] = Preg::isMatch('{^Authorization: (.+?)\r$}mi', $request, $match) ? $match[1] : '';
+                if (count($tokens) === count($expectedTokens)) {
+                    return "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+                }
+                if (count($tokens) === count($expectedTokens) - 1) {
+                    // meanwhile the user was prompted because of another request
+                    $io->setAuthentication($origin, ...$newCredentials);
+                }
+
+                return "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n";
+            });
+
+            return $done;
+        });
+
+        self::assertSame($expectedTokens, $tokens);
+        self::assertStringNotContainsString('Could not fetch', $io->getOutput());
+    }
+
+    /**
+     * @return iterable<string, array{string, array{string, string}|null, array{string, string}, list<string>}>
+     */
+    public static function provideCredentialsObtainedByAnotherRequest(): iterable
+    {
+        $expired = 'Basic '.base64_encode('expired:x-oauth-basic');
+        yield 'GitHub token which expired' => ['github', ['expired', 'x-oauth-basic'], ['new', 'x-oauth-basic'], [$expired, $expired, 'Basic '.base64_encode('new:x-oauth-basic')]];
+        yield 'GitLab without a token' => ['gitlab', null, ['new', 'oauth2'], ['', 'Bearer new']];
     }
 
     public function testTokenWhichGitHubRefusedIsNotSentAgain(): void
@@ -371,6 +437,7 @@ class CurlDownloaderTest extends TestCase
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->method('isInteractive')->willReturn(false);
         $io->method('hasAuthentication')->willReturn(true);
+        $job['credentials'] = $io->getAuthentication($job['origin']);
 
         self::expectException('Composer\Downloader\TransportException');
         self::expectExceptionMessage('`acme` forbids access via a personal access token (classic).');
@@ -934,6 +1001,7 @@ class CurlDownloaderTest extends TestCase
             'filename' => null,
             'curlHandle' => curl_init(),
             'authenticated' => false,
+            'credentials' => null,
             'resolve' => static function (): void {
             },
             'reject' => static function (): void {
@@ -943,18 +1011,19 @@ class CurlDownloaderTest extends TestCase
 
     /**
      * @param list<string> $gitHubDomains
+     * @param list<string> $gitLabDomains
      */
-    private function createDownloader(?IOInterface $io = null, array $gitHubDomains = []): CurlDownloader
+    private function createDownloader(?IOInterface $io = null, array $gitHubDomains = [], array $gitLabDomains = []): CurlDownloader
     {
         $config = $this->getMockBuilder('Composer\Config')->getMock();
         $config->expects($this->any())
             ->method('get')
-            ->willReturnCallback(static function ($key) use ($gitHubDomains): ?array {
+            ->willReturnCallback(static function ($key) use ($gitHubDomains, $gitLabDomains): ?array {
                 if ($key === 'github-domains') {
                     return $gitHubDomains;
                 }
                 if ($key === 'gitlab-domains') {
-                    return [];
+                    return $gitLabDomains;
                 }
 
                 return null;
