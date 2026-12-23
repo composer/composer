@@ -45,6 +45,41 @@ class VersionGuesserTest extends TestCase
         $reflProp->setValue(null, false);
     }
 
+    public function testSourceArchiveSkipsWorkingCopyCommands(): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        $process = $this->getProcessExecutorMock();
+        $process->expects([
+            ['cmd' => ['git', '--version'], 'stdout' => 'git version 2.33.0'],
+        ], true);
+        $guesser = new VersionGuesser(new Config(), $process, new VersionParser());
+        try {
+            self::assertNull($guesser->guessVersion([], $dir));
+        } finally {
+            (new Filesystem())->removeDirectory($dir);
+        }
+    }
+
+    public function testGitFileInParentStillTriggersVersionGuessing(): void
+    {
+        $dir = self::getUniqueTmpDirectory();
+        mkdir($dir.'/sub');
+        file_put_contents($dir.'/.git', 'gitdir: ../worktrees/test');
+        $process = $this->getProcessExecutorMock();
+        $process->expects([
+            ['cmd' => ['git', '--version'], 'stdout' => 'git version 2.33.0'],
+            ['cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'], 'stdout' => '* main '.str_repeat('a', 40).' subject'],
+        ], true);
+        $guesser = new VersionGuesser(new Config(), $process, new VersionParser());
+        try {
+            $result = $guesser->guessVersion([], $dir.'/sub');
+            self::assertNotNull($result);
+            self::assertSame('dev-main', $result['pretty_version']);
+        } finally {
+            (new Filesystem())->removeDirectory($dir);
+        }
+    }
+
     public function testHgGuessVersionReturnsData(): void
     {
         $branch = 'default';

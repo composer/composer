@@ -81,36 +81,40 @@ class VersionGuesser
             return null;
         }
 
-        $versionData = $this->guessGitVersion($packageConfig, $path);
-        if (null !== $versionData['version']) {
-            return $this->postprocess($versionData);
+        GitUtil::cleanEnv($this->process);
+
+        // Source archives and container builds often have no VCS metadata.
+        // A .git file covers worktrees and submodules, HEAD covers bare repositories.
+        $markers = ['.git', 'HEAD', '.hg', '.svn', '_svn', '.fslckout', '_FOSSIL_', '.fos'];
+        $dir = realpath($path);
+        if (false !== $dir && ini_get('open_basedir') === '' && null === $this->findWorkingCopy($dir, $markers)) {
+            SvnUtil::cleanEnv();
+
+            return null;
         }
 
-        $versionData = $this->guessHgVersion($packageConfig, $path);
-        if (null !== $versionData && null !== $versionData['version']) {
-            return $this->postprocess($versionData);
+        // guessing only reads local data, so a partial clone must not fetch missing objects from its promisor remote
+        $lazyFetch = GitUtil::disableLazyFetch();
+        try {
+            $versionData = $this->guessGitVersion($packageConfig, $path);
+        } finally {
+            GitUtil::restoreLazyFetch($lazyFetch);
         }
 
-        $versionData = $this->guessFossilVersion($path);
-        if (null !== $versionData['version']) {
-            return $this->postprocess($versionData);
+        if (null === $versionData['version']) {
+            $versionData = $this->guessHgVersion($packageConfig, $path);
+        }
+        if (null === $versionData || null === $versionData['version']) {
+            $versionData = $this->guessFossilVersion($path);
+        }
+        if (null === $versionData['version']) {
+            $versionData = $this->guessSvnVersion($packageConfig, $path);
+        }
+        if (null === $versionData || null === $versionData['version']) {
+            return null;
         }
 
-        $versionData = $this->guessSvnVersion($packageConfig, $path);
-        if (null !== $versionData && null !== $versionData['version']) {
-            return $this->postprocess($versionData);
-        }
-
-        return null;
-    }
-
-    /**
-     * @phpstan-param Version $versionData
-     *
-     * @phpstan-return Version
-     */
-    private function postprocess(array $versionData): array
-    {
+        /** @var Version $versionData */
         if (!empty($versionData['feature_version']) && $versionData['feature_version'] === $versionData['version'] && $versionData['feature_pretty_version'] === $versionData['pretty_version']) {
             unset($versionData['feature_version'], $versionData['feature_pretty_version']);
         }
@@ -132,24 +136,6 @@ class VersionGuesser
      * @return array{version: string|null, commit: string|null, pretty_version: string|null, feature_version?: string|null, feature_pretty_version?: string|null}
      */
     private function guessGitVersion(array $packageConfig, string $path): array
-    {
-        GitUtil::cleanEnv($this->process);
-
-        // guessing only reads local data, so a partial clone must not fetch missing objects from its promisor remote
-        $lazyFetch = GitUtil::disableLazyFetch();
-        try {
-            return $this->doGuessGitVersion($packageConfig, $path);
-        } finally {
-            GitUtil::restoreLazyFetch($lazyFetch);
-        }
-    }
-
-    /**
-     * @param array<string, mixed> $packageConfig
-     *
-     * @return array{version: string|null, commit: string|null, pretty_version: string|null, feature_version?: string|null, feature_pretty_version?: string|null}
-     */
-    private function doGuessGitVersion(array $packageConfig, string $path): array
     {
         $commit = null;
         $version = null;
@@ -253,11 +239,13 @@ class VersionGuesser
     private function guessHgVersion(array $packageConfig, string $path): ?array
     {
         // read from the working copy directly to avoid running hg where no hg repository is present
-        $branch = $this->readHgBranch($path);
-        if (null === $branch) {
+        $dir = $this->findWorkingCopy(realpath($path), ['.hg']);
+        if (null === $dir) {
             return null;
         }
 
+        $branch = is_file($dir.'/.hg/branch') ? trim((string) file_get_contents($dir.'/.hg/branch')) : '';
+        $branch = '' !== $branch ? $branch : 'default';
         $version = $this->versionParser->normalizeBranch($branch);
         $isFeatureBranch = 0 === strpos($version, 'dev-');
 
@@ -295,18 +283,17 @@ class VersionGuesser
     }
 
     /**
-     * @return string|null the current branch name or null if $path is not within an hg working copy
+     * @param string|false $dir
+     * @param list<string> $markers
      */
-    private function readHgBranch(string $path): ?string
+    private function findWorkingCopy($dir, array $markers): ?string
     {
-        $dir = realpath($path);
         while (false !== $dir) {
-            // silenced as parent directories may be outside of open_basedir
-            if (@is_dir($dir.'/.hg')) {
-                // the file only exists once a branch was set explicitly
-                $branch = is_file($dir.'/.hg/branch') ? trim((string) file_get_contents($dir.'/.hg/branch')) : '';
-
-                return '' !== $branch ? $branch : 'default';
+            foreach ($markers as $marker) {
+                // Parent directories may be outside of open_basedir.
+                if ($marker === '.hg' ? @is_dir($dir.'/.hg') : @file_exists($dir.'/'.$marker)) {
+                    return $dir;
+                }
             }
 
             $parent = dirname($dir);
