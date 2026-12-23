@@ -399,9 +399,6 @@ class PoolBuilder
 
         // Not yet loaded or already marked for a reload, set the constraint to be loaded
         if (!isset($this->loadedPackages[$name])) {
-            // Maybe it was already marked before but not loaded yet. In that case
-            // we have to extend the constraint (we don't check if they are identical because
-            // MultiConstraint::create() will optimize anyway)
             if (isset($this->packagesToLoad[$name])) {
                 // Already marked for loading and this does not expand the constraint to be loaded, nothing to do
                 if ($this->isConstraintSubsetOf($constraint, $this->packagesToLoad[$name])) {
@@ -432,22 +429,12 @@ class PoolBuilder
 
     private function isConstraintSubsetOf(ConstraintInterface $candidate, ConstraintInterface $constraint): bool
     {
-        if ($candidate === $constraint) {
-            return true;
+        $key = $candidate."\0".$constraint;
+        if (!isset($this->subsetCache[$key])) {
+            $this->subsetCache[$key] = Intervals::isSubsetOf($candidate, $constraint);
         }
 
-        $candidateStr = (string) $candidate;
-        $constraintStr = (string) $constraint;
-        if ($candidateStr === $constraintStr) {
-            return true;
-        }
-
-        $cacheKey = $candidateStr."\0".$constraintStr;
-        if (!isset($this->subsetCache[$cacheKey])) {
-            $this->subsetCache[$cacheKey] = Intervals::isSubsetOf($candidate, $constraint);
-        }
-
-        return $this->subsetCache[$cacheKey];
+        return $this->subsetCache[$key];
     }
 
     /**

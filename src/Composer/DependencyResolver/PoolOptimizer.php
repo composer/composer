@@ -14,6 +14,7 @@ namespace Composer\DependencyResolver;
 
 use Composer\Package\AliasPackage;
 use Composer\Package\BasePackage;
+use Composer\Package\Link;
 use Composer\Package\Version\VersionParser;
 use Composer\Semver\CompilingMatcher;
 use Composer\Semver\Constraint\ConstraintInterface;
@@ -63,16 +64,6 @@ class PoolOptimizer
      */
     private $removedVersionsByPackage = [];
 
-    /**
-     * @var array<int, string>
-     */
-    private $constraintStrings = [];
-
-    /**
-     * @var array<string, ConstraintInterface[]>
-     */
-    private $expandedConstraints = [];
-
     public function __construct(PolicyInterface $policy)
     {
         $this->policy = $policy;
@@ -99,8 +90,6 @@ class PoolOptimizer
         $this->packagesToRemove = [];
         $this->aliasesPerPackage = [];
         $this->removedVersionsByPackage = [];
-        $this->constraintStrings = [];
-        $this->expandedConstraints = [];
 
         return $optimizedPool;
     }
@@ -119,15 +108,25 @@ class PoolOptimizer
             $this->extractRequireConstraintsPerPackage($require, $constraint);
         }
 
-        // First pass over all packages to extract information and mark package constraints irremovable
+        // ArrayLoader reuses Link objects across versions. Identical link maps
+        // have already contributed their constraints in the previous iteration.
+        $previousRequires = [];
+        $previousConflicts = [];
         foreach ($pool->getPackages() as $package) {
-            // Extract package requirements
-            foreach ($package->getRequires() as $link) {
-                $this->extractRequireConstraintsPerPackage($link->getTarget(), $link->getConstraint());
+            $requires = $package->getRequires();
+            if ($requires !== $previousRequires) {
+                foreach ($requires as $link) {
+                    $this->extractRequireConstraintsPerPackage($link->getTarget(), $link->getConstraint());
+                }
+                $previousRequires = $requires;
             }
-            // Extract package conflicts
-            foreach ($package->getConflicts() as $link) {
-                $this->extractConflictConstraintsPerPackage($link->getTarget(), $link->getConstraint());
+
+            $conflicts = $package->getConflicts();
+            if ($conflicts !== $previousConflicts) {
+                foreach ($conflicts as $link) {
+                    $this->extractConflictConstraintsPerPackage($link->getTarget(), $link->getConstraint());
+                }
+                $previousConflicts = $conflicts;
             }
 
             // Keep track of alias packages for every package so if either the alias or aliased is kept
@@ -193,6 +192,8 @@ class PoolOptimizer
     private function optimizeByIdenticalDependencies(Request $request, Pool $pool): void
     {
         $identicalDefinitionsPerPackage = [];
+        $previousLinks = null;
+        $dependencyHash = '';
 
         foreach ($pool->getPackages() as $package) {
 
@@ -204,15 +205,23 @@ class PoolOptimizer
 
             $this->markPackageForRemoval($package->id);
 
-            $dependencyHash = $this->calculateDependencyHash($package);
+            $links = [
+                'requires' => $package->getRequires(),
+                'conflicts' => $package->getConflicts(),
+                'replaces' => $package->getReplaces(),
+                'provides' => $package->getProvides(),
+            ];
+            if ($links !== $previousLinks) {
+                $dependencyHash = $this->calculateDependencyHash($links);
+                $previousLinks = $links;
+            }
 
             $replaceHashParts = [];
             $packageVersion = $package->getVersion();
-            foreach ($package->getReplaces() as $link) {
-                $constraint = $link->getConstraint();
-                if (CompilingMatcher::match($constraint, Constraint::OP_EQ, $packageVersion)) {
+            foreach ($links['replaces'] as $link) {
+                if (CompilingMatcher::match($link->getConstraint(), Constraint::OP_EQ, $packageVersion)) {
                     // Use the same hash part as the regular require hash because that's what the replacement does
-                    $replaceHashParts[] = 'require:' . $this->getConstraintString($constraint);
+                    $replaceHashParts[] = 'require:' . (string) $link->getConstraint();
                 }
             }
 
@@ -270,16 +279,10 @@ class PoolOptimizer
         }
     }
 
-    private function calculateDependencyHash(BasePackage $package): string
+    /** @param array<string, array<string, Link>> $hashRelevantLinks */
+    private function calculateDependencyHash(array $hashRelevantLinks): string
     {
         $hash = '';
-
-        $hashRelevantLinks = [
-            'requires' => $package->getRequires(),
-            'conflicts' => $package->getConflicts(),
-            'replaces' => $package->getReplaces(),
-            'provides' => $package->getProvides(),
-        ];
 
         foreach ($hashRelevantLinks as $key => $links) {
             if (0 === \count($links)) {
@@ -294,7 +297,7 @@ class PoolOptimizer
             foreach ($links as $link) {
                 // Intervals::compactConstraint() would let equivalent constraints hash the same, but constraints are
                 // nearly always written in their compact form already, so it only adds overhead without grouping more packages.
-                $subhash[$link->getTarget()] = $this->getConstraintString($link->getConstraint());
+                $subhash[$link->getTarget()] = (string) $link->getConstraint();
             }
 
             // Sort for best result
@@ -505,8 +508,8 @@ class PoolOptimizer
      */
     private function extractRequireConstraintsPerPackage(string $package, ConstraintInterface $constraint)
     {
-        foreach ($this->expandDisjunctiveMultiConstraints($constraint) as $expandedStr => $expanded) {
-            $this->requireConstraintsPerPackage[$package][$expandedStr] = $expanded;
+        foreach ($this->expandDisjunctiveMultiConstraints($constraint) as $expanded) {
+            $this->requireConstraintsPerPackage[$package][(string) $expanded] = $expanded;
         }
     }
 
@@ -519,45 +522,25 @@ class PoolOptimizer
      */
     private function extractConflictConstraintsPerPackage(string $package, ConstraintInterface $constraint)
     {
-        foreach ($this->expandDisjunctiveMultiConstraints($constraint) as $expandedStr => $expanded) {
-            $this->conflictConstraintsPerPackage[$package][$expandedStr] = $expanded;
+        foreach ($this->expandDisjunctiveMultiConstraints($constraint) as $expanded) {
+            $this->conflictConstraintsPerPackage[$package][(string) $expanded] = $expanded;
         }
-    }
-
-    private function getConstraintString(ConstraintInterface $constraint): string
-    {
-        $id = spl_object_id($constraint);
-        if (!isset($this->constraintStrings[$id])) {
-            $this->constraintStrings[$id] = (string) $constraint;
-        }
-
-        return $this->constraintStrings[$id];
     }
 
     /**
-     * @return array<string, ConstraintInterface>
+     * @return ConstraintInterface[]
      */
-    private function expandDisjunctiveMultiConstraints(ConstraintInterface $constraint): array
+    private function expandDisjunctiveMultiConstraints(ConstraintInterface $constraint)
     {
-        $key = $this->getConstraintString($constraint);
-        if (isset($this->expandedConstraints[$key])) {
-            return $this->expandedConstraints[$key];
-        }
+        $constraint = Intervals::compactConstraint($constraint);
 
-        $compacted = Intervals::compactConstraint($constraint);
-
-        if ($compacted instanceof MultiConstraint && $compacted->isDisjunctive()) {
+        if ($constraint instanceof MultiConstraint && $constraint->isDisjunctive()) {
             // No need to call ourselves recursively here because Intervals::compactConstraint() ensures that there
             // are no nested disjunctive MultiConstraint instances possible
-            $expanded = [];
-            foreach ($compacted->getConstraints() as $part) {
-                $expanded[$this->getConstraintString($part)] = $part;
-            }
-
-            return $this->expandedConstraints[$key] = $expanded;
+            return $constraint->getConstraints();
         }
 
         // Regular constraints and conjunctive MultiConstraints
-        return $this->expandedConstraints[$key] = [$this->getConstraintString($compacted) => $compacted];
+        return [$constraint];
     }
 }

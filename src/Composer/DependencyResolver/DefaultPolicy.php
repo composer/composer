@@ -70,22 +70,20 @@ class DefaultPolicy implements PolicyInterface
 
         $verA = $a->getVersion();
         $verB = $b->getVersion();
-        $aIsDevBranch = str_starts_with($verA, 'dev-');
-        $bIsDevBranch = str_starts_with($verB, 'dev-');
+        $branchA = str_starts_with($verA, 'dev-');
+        $branchB = str_starts_with($verB, 'dev-');
 
-        // dev versions need to be compared as branches via matchSpecific's special treatment
-        if (($a->isDev() && $aIsDevBranch) || ($b->isDev() && $bIsDevBranch)) {
-            $constraint = new Constraint($operator, $verB);
-            $version = new Constraint('==', $verA);
-
-            return $constraint->matchSpecific($version, true);
-        }
-
-        if (!$aIsDevBranch && !$bIsDevBranch) {
+        // Only branch names need semver's special comparison rules.
+        if (!$branchA && !$branchB) {
             return version_compare($verA, $verB, $operator);
         }
 
-        return CompilingMatcher::match(new Constraint($operator, $verB), Constraint::OP_EQ, $verA);
+        $constraint = new Constraint($operator, $verB);
+        if (($branchA && $a->isDev()) || ($branchB && $b->isDev())) {
+            return $constraint->matchSpecific(new Constraint('==', $verA), true);
+        }
+
+        return CompilingMatcher::match($constraint, Constraint::OP_EQ, $verA);
     }
 
     /**
@@ -104,56 +102,62 @@ class DefaultPolicy implements PolicyInterface
 
         $packages = $this->groupLiteralsByName($pool, $literals);
 
-        $isDefaultPolicy = self::class === static::class;
         foreach ($packages as &$nameLiterals) {
-            if (\count($nameLiterals) > 1) {
-                if ($isDefaultPolicy && $nameLiterals[0] > 0) {
-                    // $literals is sorted ascending by literal ID and all packages in $nameLiterals share the same name.
-                    // compareByPriority(..., ignoreReplace: true) orders AliasPackage before non-AliasPackage, then by ascending package ID.
-                    $aliases = [];
-                    $nonAliases = [];
-                    foreach ($nameLiterals as $literal) {
-                        if ($pool->literalToPackage($literal) instanceof AliasPackage) {
-                            $aliases[] = $literal;
-                        } else {
-                            $nonAliases[] = $literal;
-                        }
+            if (1 === \count($nameLiterals)) {
+                continue;
+            }
+
+            // Positive literals are already sorted by package id. Within one name
+            // the default policy only has to move aliases to the front.
+            if (self::class === static::class && $nameLiterals[0] > 0) {
+                $aliases = [];
+                foreach ($nameLiterals as $index => $literal) {
+                    if ($pool->literalToPackage($literal) instanceof AliasPackage) {
+                        $aliases[] = $literal;
+                        unset($nameLiterals[$index]);
                     }
-                    $nameLiterals = [] === $aliases ? $nonAliases : array_merge($aliases, $nonAliases);
-                } else {
-                    usort($nameLiterals, function ($a, $b) use ($pool, $requiredPackage, $poolId): int {
-                        $cacheKey = 'i'.$a.'.'.$b.':'.$requiredPackage; // i prefix -> ignoreReplace = true
-
-                        if (isset($this->sortingCachePerPool[$poolId][$cacheKey])) {
-                            return $this->sortingCachePerPool[$poolId][$cacheKey];
-                        }
-
-                        return $this->sortingCachePerPool[$poolId][$cacheKey] = $this->compareByPriority($pool, $pool->literalToPackage($a), $pool->literalToPackage($b), $requiredPackage, true);
-                    });
+                }
+                if ([] !== $aliases) {
+                    $nameLiterals = array_merge($aliases, $nameLiterals);
                 }
 
-                $nameLiterals = $this->pruneToBestVersion($pool, $nameLiterals);
-                $nameLiterals = $this->pruneRemoteAliases($pool, $nameLiterals);
+                continue;
             }
-        }
-        unset($nameLiterals);
 
-        $selected = \count($packages) === 1
-            ? $packages[array_key_first($packages)]
-            : array_merge(...array_values($packages));
-
-        // now sort the result across all packages to respect replaces across packages
-        if (\count($selected) > 1) {
-            usort($selected, function ($a, $b) use ($pool, $requiredPackage, $poolId): int {
-                $cacheKey = $a.'.'.$b.':'.$requiredPackage; // no i prefix -> ignoreReplace = false
+            usort($nameLiterals, function ($a, $b) use ($pool, $requiredPackage, $poolId): int {
+                $cacheKey = 'i'.$a.'.'.$b.':'.$requiredPackage; // i prefix -> ignoreReplace = true
 
                 if (isset($this->sortingCachePerPool[$poolId][$cacheKey])) {
                     return $this->sortingCachePerPool[$poolId][$cacheKey];
                 }
 
-                return $this->sortingCachePerPool[$poolId][$cacheKey] = $this->compareByPriority($pool, $pool->literalToPackage($a), $pool->literalToPackage($b), $requiredPackage);
+                return $this->sortingCachePerPool[$poolId][$cacheKey] = $this->compareByPriority($pool, $pool->literalToPackage($a), $pool->literalToPackage($b), $requiredPackage, true);
             });
         }
+        unset($nameLiterals);
+
+        foreach ($packages as &$sortedLiterals) {
+            $sortedLiterals = $this->pruneToBestVersion($pool, $sortedLiterals);
+            $sortedLiterals = $this->pruneRemoteAliases($pool, $sortedLiterals);
+        }
+        unset($sortedLiterals);
+
+        $selected = array_merge(...array_values($packages));
+
+        if (1 === \count($selected)) {
+            return $this->preferredPackageResultCachePerPool[$poolId][$resultCacheKey] = $selected;
+        }
+
+        // now sort the result across all packages to respect replaces across packages
+        usort($selected, function ($a, $b) use ($pool, $requiredPackage, $poolId): int {
+            $cacheKey = $a.'.'.$b.':'.$requiredPackage; // no i prefix -> ignoreReplace = false
+
+            if (isset($this->sortingCachePerPool[$poolId][$cacheKey])) {
+                return $this->sortingCachePerPool[$poolId][$cacheKey];
+            }
+
+            return $this->sortingCachePerPool[$poolId][$cacheKey] = $this->compareByPriority($pool, $pool->literalToPackage($a), $pool->literalToPackage($b), $requiredPackage);
+        });
 
         return $this->preferredPackageResultCachePerPool[$poolId][$resultCacheKey] = $selected;
     }
@@ -270,10 +274,6 @@ class DefaultPolicy implements PolicyInterface
         $operator = $this->preferLowest ? '<' : '>';
         $bestLiterals = [$literals[0]];
         $bestPackage = $pool->literalToPackage($literals[0]);
-        $useFastCompare = self::class === static::class;
-        $bestVersion = $bestPackage->getVersion();
-        $bestIsDevBranch = str_starts_with($bestVersion, 'dev-');
-        $bestStability = $this->preferStable ? $bestPackage->getStability() : null;
         foreach ($literals as $i => $literal) {
             if (0 === $i) {
                 continue;
@@ -281,49 +281,8 @@ class DefaultPolicy implements PolicyInterface
 
             $package = $pool->literalToPackage($literal);
 
-            if ($useFastCompare) {
-                $pkgVersion = $package->getVersion();
-                $pkgIsDevBranch = str_starts_with($pkgVersion, 'dev-');
-
-                if (!$bestIsDevBranch && !$pkgIsDevBranch) {
-                    if ($this->preferStable && null !== $bestStability) {
-                        $pkgStability = $package->getStability();
-                        if ($pkgStability !== $bestStability) {
-                            $stabA = $pkgStability;
-                            $stabB = $bestStability;
-                            if ($this->preferLowest && $this->preferDevOverPrerelease && 'stable' !== $stabA && 'stable' !== $stabB) {
-                                $stabA = 'dev' === $stabA ? 'stable' : $stabA;
-                                $stabB = 'dev' === $stabB ? 'stable' : $stabB;
-                            }
-                            if (BasePackage::STABILITIES[$stabA] < BasePackage::STABILITIES[$stabB]) {
-                                $bestPackage = $package;
-                                $bestVersion = $pkgVersion;
-                                $bestIsDevBranch = false;
-                                $bestStability = $pkgStability;
-                                $bestLiterals = [$literal];
-                            }
-                            continue;
-                        }
-                    }
-
-                    $cmp = version_compare($pkgVersion, $bestVersion);
-                    if ($this->preferLowest ? $cmp < 0 : $cmp > 0) {
-                        $bestPackage = $package;
-                        $bestVersion = $pkgVersion;
-                        $bestIsDevBranch = false;
-                        $bestLiterals = [$literal];
-                    } elseif (0 === $cmp) {
-                        $bestLiterals[] = $literal;
-                    }
-                    continue;
-                }
-            }
-
             if ($this->versionCompare($package, $bestPackage, $operator)) {
                 $bestPackage = $package;
-                $bestVersion = $package->getVersion();
-                $bestIsDevBranch = str_starts_with($bestVersion, 'dev-');
-                $bestStability = $this->preferStable ? $package->getStability() : null;
                 $bestLiterals = [$literal];
             } elseif ($this->versionCompare($package, $bestPackage, '==')) {
                 $bestLiterals[] = $literal;
