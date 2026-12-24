@@ -439,7 +439,7 @@ class PlatformRepository extends ArrayRepository
                 case 'pdo_mysql':
                     $info = $this->runtime->getExtensionInfo($name);
 
-                    if (Preg::isMatchStrictGroups('/^(?:Client API version|Version) => mysqlnd (?<version>.+?) /mi', $info, $matches)) {
+                    if (Preg::isMatchStrictGroups('/^(?:Client API version|Version) => mysqlnd (?<version>\S+)/mi', $info, $matches)) {
                         $this->addLibrary($libraries, $name.'-mysqlnd', $matches['version'], 'mysqlnd library version for '.$name);
                     }
                     break;
