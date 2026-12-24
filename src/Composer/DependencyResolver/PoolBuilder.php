@@ -387,9 +387,10 @@ class PoolBuilder
         // Root requires can not be overruled by dependencies so there is no point in
         // extending the loaded constraint for those.
         // This is triggered when loading a root require which was locked but got unlocked, then
-        // we make sure that we load at most the intervals covered by the root constraint.
+        // we load exactly what the root constraint covers. Loading only the part of it the dependency
+        // needs would hide the other versions from the solver even if that dependency is not installed.
         $rootRequires = $request->getRequires();
-        if (isset($rootRequires[$name]) && !Intervals::isSubsetOf($constraint, $rootRequires[$name])) {
+        if (isset($rootRequires[$name])) {
             $constraint = $rootRequires[$name];
         }
 

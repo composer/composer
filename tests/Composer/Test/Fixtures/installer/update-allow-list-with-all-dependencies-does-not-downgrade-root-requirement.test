@@ -1,0 +1,49 @@
+--TEST--
+Partial update with all dependencies does not downgrade a root requirement because of an older version of a dependency which does not get installed
+--COMPOSER--
+{
+    "repositories": [
+        {
+            "type": "package",
+            "package": [
+                { "name": "allowed/pkg", "version": "1.0.0" },
+                { "name": "allowed/pkg", "version": "1.1.0", "require": { "dependency/pkg": "1.*" } },
+                { "name": "dependency/pkg", "version": "1.0.0", "require": { "root/pkg": "1.1.*" } },
+                { "name": "dependency/pkg", "version": "1.1.0" },
+                { "name": "root/pkg", "version": "1.1.0" },
+                { "name": "root/pkg", "version": "1.5.0" },
+                { "name": "root/pkg", "version": "1.6.0" }
+            ]
+        }
+    ],
+    "require": {
+        "allowed/pkg": "1.*",
+        "root/pkg": "1.*"
+    }
+}
+--INSTALLED--
+[
+    { "name": "allowed/pkg", "version": "1.0.0" },
+    { "name": "root/pkg", "version": "1.5.0" }
+]
+--LOCK--
+{
+    "packages": [
+        { "name": "allowed/pkg", "version": "1.0.0" },
+        { "name": "root/pkg", "version": "1.5.0" }
+    ],
+    "packages-dev": [],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": false,
+    "prefer-lowest": false,
+    "platform": {},
+    "platform-dev": {}
+}
+--RUN--
+update allowed/pkg --with-all-dependencies
+--EXPECT--
+Installing dependency/pkg (1.1.0)
+Upgrading allowed/pkg (1.0.0 => 1.1.0)
+Upgrading root/pkg (1.5.0 => 1.6.0)
