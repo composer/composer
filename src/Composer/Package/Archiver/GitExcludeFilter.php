@@ -13,6 +13,7 @@
 namespace Composer\Package\Archiver;
 
 use Composer\Pcre\Preg;
+use Symfony\Component\Finder;
 
 /**
  * An exclude filter that processes gitattributes
@@ -92,7 +93,7 @@ class GitExcludeFilter extends BaseExcludeFilter
      *
      * @param string $line A line from .gitattributes
      *
-     * @return array{0: string, 1: bool, 2: bool}|null An exclude pattern for filter()
+     * @return array{0: non-empty-string, 1: bool, 2: bool}|null An exclude pattern for filter()
      */
     public function parseGitAttributesLine(string $line): ?array
     {
@@ -111,7 +112,27 @@ class GitExcludeFilter extends BaseExcludeFilter
             return null;
         }
 
-        return $this->generatePattern(($exportIgnore ? '' : '!').$pattern);
+        return [$this->patternToRegex($pattern), !$exportIgnore, false];
+    }
+
+    /**
+     * Unlike in archive.exclude rules, a slash anywhere but at the end anchors the pattern
+     * to the directory of the .gitattributes file, wildcards match a leading dot, and the
+     * pattern only applies to the path itself as filter() takes care of the paths below it
+     *
+     * @return non-empty-string
+     */
+    private function patternToRegex(string $pattern): string
+    {
+        $anchor = strpos(rtrim($pattern, '/'), '/') !== false ? '^' : '';
+
+        // keep the leading slash in the glob so that it recognizes a leading **/, then remove the delimiters, ^ and $
+        $regex = substr(Finder\Glob::toRegex('/'.trim($pattern, '/'), false), 2, -2);
+
+        // Glob does not support negated character classes
+        $regex = str_replace(['[!', '[\\^'], '[^/', $regex);
+
+        return '{'.$anchor.$regex.'$}D';
     }
 
     /**
