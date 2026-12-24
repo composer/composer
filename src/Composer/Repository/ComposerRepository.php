@@ -1534,7 +1534,12 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                             // getFilter() still needs to know that metadata was previously loaded.
                             $this->freshMetadataUrls[''] = true;
                         }
-                    } elseif (isset($this->freshMetadataUrls[$processedUrl])) {
+
+                        // nothing was requested yet, so this is a first download and not a recovery from one
+                        return $this->asyncFetchFile($url, $cacheKey);
+                    }
+
+                    if (isset($this->freshMetadataUrls[$processedUrl])) {
                         // Another request may have repaired this cache file while validation was in flight.
                         $contents = $this->cache->read($cacheKey);
                         $contents = is_string($contents) ? json_decode($contents, true) : null;

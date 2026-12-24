@@ -25,6 +25,7 @@ use Composer\Package\Package;
 use Composer\PartialComposer;
 use Composer\Json\JsonFile;
 use Composer\Plugin\PluginEvents;
+use Composer\Plugin\PostFileDownloadEvent;
 use Composer\Plugin\PreFileDownloadEvent;
 use Composer\Repository\ComposerRepository;
 use Composer\Repository\RepositoryInterface;
@@ -1840,6 +1841,34 @@ class ComposerRepositoryTest extends TestCase
 
         $this->assertLoads(['foo/bar' => ['1.0.0.0']], 'foo/bar');
         self::assertStringContainsString('could not be fully loaded', $this->metadataIO->getOutput());
+    }
+
+    public function testUnreadableEntryFetchedInThisRunIsDownloadedAgainAsAFirstRequest(): void
+    {
+        $http = $this->initMetadataRepository([
+            self::transfer(self::FOO_URL, 200, [], self::packageMetadata('foo/bar', '1.0.0')),
+            self::transfer(self::FOO_URL, 304, [], self::packageMetadata('foo/bar', '2.0.0')),
+            self::transfer(self::FOO_URL, 304),
+        ]);
+        $downloads = 0;
+        $this->metadataEvents->addListener(PluginEvents::POST_FILE_DOWNLOAD, static function (PostFileDownloadEvent $event) use (&$downloads): void {
+            if (self::FOO_URL === $event->getUrl()) {
+                ++$downloads;
+            }
+        });
+        $this->seedMetadata('foo/bar', '{broken');
+        $this->metadataCache->setReadOnly(true);
+
+        $this->assertLoads(['foo/bar' => ['1.0.0.0']], 'foo/bar');
+        $this->assertLoads(['foo/bar' => ['2.0.0.0']], 'foo/bar');
+        self::assertSame(2, $downloads);
+        $this->assertLoads([], 'foo/bar');
+
+        // repaired by another process: the URL is still fresh, so the entry is reused without a request
+        $this->metadataCache->setReadOnly(false);
+        $this->seedMetadata('foo/bar', self::packageMetadata('foo/bar', '3.0.0'));
+        $this->assertLoads(['foo/bar' => ['3.0.0.0']], 'foo/bar');
+        self::assertSame(3, $http->attempts);
     }
 
     public function testCanonicalCacheDateTooFarInTheFutureIsNotSent(): void
