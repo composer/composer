@@ -90,7 +90,7 @@ class PathDownloader extends FileDownloader implements VcsCapableDownloaderInter
             throw new \RuntimeException('Failed to realpath '.$url);
         }
 
-        if (realpath($path) === $realUrl) {
+        if ($this->isSameDirectory($path, $realUrl)) {
             if ($output) {
                 $this->io->writeError("  - " . InstallOperation::format($package) . $this->getInstallOperationAppendix($package, $path));
             }
@@ -206,7 +206,11 @@ class PathDownloader extends FileDownloader implements VcsCapableDownloaderInter
         $fs = new Filesystem;
         $absPath = $fs->isAbsolutePath($path) ? $path : Platform::getCwd() . '/' . $path;
         $absDistUrl = $fs->isAbsolutePath($url) ? $url : Platform::getCwd() . '/' . $url;
-        if ($fs->normalizePath($absPath) === $fs->normalizePath($absDistUrl)) {
+        if (
+            $fs->normalizePath($absPath) === $fs->normalizePath($absDistUrl)
+            // a real directory can still be the source if the paths differ in casing or by a symlinked parent dir
+            || (!is_link($absPath) && $this->isSameDirectory($absPath, $absDistUrl))
+        ) {
             if ($output) {
                 $this->io->writeError("  - " . UninstallOperation::format($package).", source is still present in $path");
             }
@@ -251,7 +255,7 @@ class PathDownloader extends FileDownloader implements VcsCapableDownloaderInter
             throw new \RuntimeException('Failed to realpath '.$url);
         }
 
-        if (realpath($path) === $realUrl) {
+        if ($this->isSameDirectory($path, $realUrl)) {
             return ': Source already present';
         }
 
@@ -266,6 +270,34 @@ class PathDownloader extends FileDownloader implements VcsCapableDownloaderInter
         }
 
         return ': Mirroring from '.$package->getDistUrl();
+    }
+
+    /**
+     * Checks whether two paths lead to the same directory, following symlinks
+     *
+     * Comparing realpath() results is not enough, as on macOS it keeps the casing it was given, so
+     * two spellings of one directory look different there and the source would end up deleted.
+     */
+    private function isSameDirectory(string $path, string $otherPath): bool
+    {
+        $realPath = realpath($path);
+        $otherRealPath = realpath($otherPath);
+        if (false === $realPath || false === $otherRealPath) {
+            return false;
+        }
+
+        if ($realPath === $otherRealPath) {
+            return true;
+        }
+
+        $stat = @stat($realPath);
+        $otherStat = @stat($otherRealPath);
+
+        // the inode is 0 where it is not supported, e.g. on Windows with PHP <7.4
+        return false !== $stat && false !== $otherStat
+            && 0 !== $stat['ino']
+            && $stat['ino'] === $otherStat['ino']
+            && $stat['dev'] === $otherStat['dev'];
     }
 
     /**
