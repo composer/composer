@@ -1070,6 +1070,18 @@ Directive => Local Value => Master Value
 pdo_mysql.default_socket => /tmp/mysql.sock => /tmp/mysql.sock',
                 ['lib-pdo_mysql-mysqlnd' => '8.3.10'],
             ],
+            'pdo_mysql with a distribution suffixed PHP version' => [
+                'pdo_mysql',
+                '
+                pdo_mysql
+
+PDO Driver for MySQL => enabled
+Client API version => mysqlnd 8.1.2-1ubuntu2.14
+
+Directive => Local Value => Master Value
+pdo_mysql.default_socket => /var/run/mysqld/mysqld.sock => /var/run/mysqld/mysqld.sock',
+                ['lib-pdo_mysql-mysqlnd' => '8.1.2'],
+            ],
             'mongodb' => [
                 'mongodb',
                 '
