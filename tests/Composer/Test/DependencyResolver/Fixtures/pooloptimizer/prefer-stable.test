@@ -1,0 +1,81 @@
+--TEST--
+Test keeps the preferred less stable versions which are newer than the preferred stable one
+
+--REQUEST--
+{
+    "require": {
+        "package/a": "^1.0",
+        "package/b": "^1.0"
+    },
+    "preferStable": true
+}
+
+
+--POOL-BEFORE--
+[
+    {
+        "name": "package/a",
+        "version": "1.0.0",
+        "require": {
+            "package/c": "^1.0"
+        }
+    },
+    {
+        "name": "package/b",
+        "version": "1.0.0",
+        "require": {
+            "package/c": "^1.1@beta || ^2.0"
+        }
+    },
+    {
+        "name": "package/c",
+        "version": "1.0.0-beta1"
+    },
+    {
+        "name": "package/c",
+        "version": "1.0.0"
+    },
+    {
+        "name": "package/c",
+        "version": "1.1.0-beta1"
+    },
+    {
+        "name": "package/c",
+        "version": "1.1.0-beta2"
+    },
+    {
+        "name": "package/c",
+        "version": "2.0.0"
+    }
+]
+
+
+--POOL-AFTER--
+[
+    {
+        "name": "package/a",
+        "version": "1.0.0",
+        "require": {
+            "package/c": "^1.0"
+        }
+    },
+    {
+        "name": "package/b",
+        "version": "1.0.0",
+        "require": {
+            "package/c": "^1.1@beta || ^2.0"
+        }
+    },
+    {
+        "name": "package/c",
+        "version": "1.0.0"
+    },
+    {
+        "name": "package/c",
+        "version": "1.1.0-beta2"
+    },
+    {
+        "name": "package/c",
+        "version": "2.0.0"
+    }
+]
