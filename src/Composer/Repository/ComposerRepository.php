@@ -573,6 +573,30 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
 
     public function loadPackages(array $packageNameMap, array $acceptableStabilities, array $stabilityFlags, array $alreadyLoaded = [])
     {
+        return $this->doLoadPackages($packageNameMap, $acceptableStabilities, $stabilityFlags, $alreadyLoaded, false);
+    }
+
+    /**
+     * @internal
+     * @param array<string, null> $packageNameMap
+     * @param array<key-of<BasePackage::STABILITIES>, BasePackage::STABILITY_*> $acceptableStabilities
+     * @param array<string, BasePackage::STABILITY_*> $stabilityFlags
+     * @return string[]
+     */
+    public function preloadPackages(array $packageNameMap, array $acceptableStabilities, array $stabilityFlags): array
+    {
+        return $this->doLoadPackages($packageNameMap, $acceptableStabilities, $stabilityFlags, [], true)['namesFound'];
+    }
+
+    /**
+     * @param array<string, ConstraintInterface|null> $packageNameMap
+     * @param array<key-of<BasePackage::STABILITIES>, BasePackage::STABILITY_*> $acceptableStabilities
+     * @param array<string, BasePackage::STABILITY_*> $stabilityFlags
+     * @param array<string, array<string, PackageInterface>> $alreadyLoaded
+     * @return array{namesFound: string[], packages: BasePackage[]}
+     */
+    private function doLoadPackages(array $packageNameMap, array $acceptableStabilities, array $stabilityFlags, array $alreadyLoaded, bool $namesOnly): array
+    {
         // this call initializes loadRootServerFile which is needed for the rest below to work
         $hasProviders = $this->hasProviders();
 
@@ -631,7 +655,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                 }
             }
 
-            $result = $this->loadAsyncPackages($packageNameMap, $acceptableStabilities, $stabilityFlags, $alreadyLoaded);
+            $result = $this->loadAsyncPackages($packageNameMap, $acceptableStabilities, $stabilityFlags, $alreadyLoaded, $namesOnly);
             $packages = array_merge($packages, $result['packages']);
             $namesFound = array_merge($namesFound, $result['namesFound']);
         }
@@ -750,7 +774,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
          */
         $create = static function (array $data, string $name) use ($parser, &$packageConstraintMap): ?PartialSecurityAdvisory {
             $advisory = PartialSecurityAdvisory::create($name, $data, $parser);
-            if (!$advisory->affectedVersions->matches($packageConstraintMap[$name])) {
+            if (!$advisory->affectsVersions($packageConstraintMap[$name])) {
                 return null;
             }
 
@@ -802,6 +826,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             if (count($namesToQuery) > 0) {
                 $options = $this->options;
                 $options['http']['method'] = 'POST';
+                $options['idempotent'] = true;
                 if (isset($options['http']['header'])) {
                     $options['http']['header'] = (array) $options['http']['header'];
                 }
@@ -865,7 +890,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                 }
                 if (count($list) > 0) {
                     $advisories[$name] = array_values(array_filter($list, static function (PartialSecurityAdvisory $advisory) use ($constraint): bool {
-                        return $advisory->affectedVersions->matches($constraint);
+                        return $advisory->affectsVersions($constraint);
                     }));
                 }
                 $namesFound[$name] = true;
@@ -1013,12 +1038,12 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             $cached = json_decode($cached, true);
             if (is_array($cached)) {
                 $contents = $cached;
-                $lastModified = $cached['last-modified'] ?? null;
+                $lastModified = self::getCachedLastModified($cached);
             }
         }
 
         $data = null;
-        $promise = $this->asyncFetchFile($this->filterConfig->summaryUrl, $cacheKey, $lastModified)
+        $promise = $this->asyncFetchFile($this->filterConfig->summaryUrl, $cacheKey, $lastModified, $contents !== null)
             ->then(static function ($response) use (&$data, $contents): void {
                 if (true === $response) {
                     $data = $contents;
@@ -1244,8 +1269,8 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                     if (isset($alreadyLoaded[$name])) {
                         $packages = $contents;
                         $packagesSource = 'cached file ('.$cacheKey.' originating from '.Url::sanitize($url).')';
-                    } elseif (isset($contents['last-modified'])) {
-                        $response = $this->fetchFileIfLastModified($url, $cacheKey, $contents['last-modified']);
+                    } elseif (null !== ($lastModified = self::getCachedLastModified($contents))) {
+                        $response = $this->fetchFileIfLastModified($url, $cacheKey, $lastModified);
                         $packages = true === $response ? $contents : $response;
                         $packagesSource = true === $response ? 'cached file ('.$cacheKey.' originating from '.Url::sanitize($url).')' : 'downloaded file ('.Url::sanitize($url).')';
                     }
@@ -1374,7 +1399,7 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
      *
      * @return array{namesFound: array<string, true>, packages: array<int, BasePackage>}
      */
-    private function loadAsyncPackages(array $packageNames, ?array $acceptableStabilities = null, ?array $stabilityFlags = null, array $alreadyLoaded = []): array
+    private function loadAsyncPackages(array $packageNames, ?array $acceptableStabilities = null, ?array $stabilityFlags = null, array $alreadyLoaded = [], bool $namesOnly = false): array
     {
         $this->loadRootServerFile();
 
@@ -1407,9 +1432,14 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             }
 
             $promises[] = $this->startCachedAsyncDownload($name, $realName)
-                ->then(function (array $spec) use (&$packages, &$namesFound, $realName, $constraint, $acceptableStabilities, $stabilityFlags, $alreadyLoaded): void {
+                ->then(function (array $spec) use (&$packages, &$namesFound, $realName, $constraint, $acceptableStabilities, $stabilityFlags, $alreadyLoaded, $namesOnly): void {
                     [$response, $packagesSource] = $spec;
                     if (null === $response || !isset($response['packages'][$realName])) {
+                        return;
+                    }
+
+                    $namesFound[$realName] = true;
+                    if ($namesOnly) {
                         return;
                     }
 
@@ -1419,7 +1449,6 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                         $versions = MetadataMinifier::expand($versions);
                     }
 
-                    $namesFound[$realName] = true;
                     $versionsToLoad = [];
                     foreach ($versions as $version) {
                         if (!isset($version['version_normalized'])) {
@@ -1475,10 +1504,10 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
         $lastModified = null;
         if ($contents = $this->cache->read($cacheKey)) {
             $contents = json_decode($contents, true);
-            $lastModified = $contents['last-modified'] ?? null;
+            $lastModified = self::getCachedLastModified($contents);
         }
 
-        return $this->asyncFetchFile($url, $cacheKey, $lastModified)
+        return $this->asyncFetchFile($url, $cacheKey, $lastModified, is_array($contents))
             ->then(static function ($response) use ($url, $cacheKey, $contents, $packageName): array {
                 $packagesSource = 'downloaded file ('.Url::sanitize($url).')';
 
@@ -1554,8 +1583,8 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             $cachedData = json_decode($cachedData, true);
             if ($rootMaxAge !== null && ($age = $this->cache->getAge('packages.json')) !== false && $age <= $rootMaxAge) {
                 $data = $cachedData;
-            } elseif (isset($cachedData['last-modified'])) {
-                $response = $this->fetchFileIfLastModified($this->getPackagesJsonUrl(), 'packages.json', $cachedData['last-modified']);
+            } elseif (null !== ($lastModified = self::getCachedLastModified($cachedData))) {
+                $response = $this->fetchFileIfLastModified($this->getPackagesJsonUrl(), 'packages.json', $lastModified);
                 $data = true === $response ? $cachedData : $response;
             }
         }
@@ -1998,9 +2027,31 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
     }
 
     /**
+     * Returns the last-modified value stored in a cache entry if it can be used for an If-Modified-Since request
+     *
+     * A date too far in the future (e.g. stored from a server with a misconfigured clock) could make
+     * the server answer 304 Not Modified indefinitely and keep stale metadata cached, so it is ignored.
+     *
+     * @param mixed $cachedData
+     */
+    private static function getCachedLastModified($cachedData): ?string
+    {
+        if (!is_array($cachedData) || !isset($cachedData['last-modified']) || !is_string($cachedData['last-modified']) || $cachedData['last-modified'] === '') {
+            return null;
+        }
+
+        $timestamp = strtotime($cachedData['last-modified']);
+        if ($timestamp !== false && $timestamp > time() + 600) {
+            return null;
+        }
+
+        return $cachedData['last-modified'];
+    }
+
+    /**
      * @phpstan-return PromiseInterface<array<mixed>|true> true if the response was a 304 and the cache is fresh, otherwise it returns the decoded json
      */
-    private function asyncFetchFile(string $filename, string $cacheKey, ?string $lastModifiedTime = null): PromiseInterface
+    private function asyncFetchFile(string $filename, string $cacheKey, ?string $lastModifiedTime = null, bool $isCached = false): PromiseInterface
     {
         if ('' === $filename) {
             throw new \InvalidArgumentException('$filename should not be an empty string');
@@ -2010,7 +2061,8 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
             return \React\Promise\resolve(['packages' => []]);
         }
 
-        if (isset($this->freshMetadataUrls[$filename]) && $lastModifiedTime) {
+        // $lastModifiedTime may be null for a cached entry whose stored date was ignored, so check $isCached too
+        if (isset($this->freshMetadataUrls[$filename]) && ($isCached || (bool) $lastModifiedTime)) {
             // make it look like we got a 304 response
             /** @var PromiseInterface<true> $promise */
             $promise = \React\Promise\resolve(true);

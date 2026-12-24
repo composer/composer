@@ -161,7 +161,7 @@ EOT
         $this->composerBackup = file_get_contents($this->json->getPath());
         $this->lockBackup = file_exists($this->lock) ? file_get_contents($this->lock) : null;
 
-        $signalHandler = SignalHandler::create([SignalHandler::SIGINT, SignalHandler::SIGTERM, SignalHandler::SIGHUP], function (string $signal, SignalHandler $handler) {
+        $signalHandler = SignalHandler::create([SignalHandler::SIGINT, SignalHandler::SIGTERM, SignalHandler::SIGHUP], function (string $signal, SignalHandler $handler): void {
             $this->getIO()->writeError('Received '.$signal.', aborting', true, IOInterface::DEBUG);
             $this->revertComposerFile();
             $io = $this->getIO();
@@ -562,13 +562,13 @@ EOT
             $this->updateFile($this->json, $requirements, $requireKey, $removeKey, $sortPackages);
             if ($locker->isLocked() && $composer->getConfig()->get('lock')) {
                 $stabilityFlags = RootPackageLoader::extractStabilityFlags($requirements, $composer->getPackage()->getMinimumStability(), []);
-                $locker->updateHash($this->json, static function (array $lockData) use ($stabilityFlags) {
+                $locker->updateHash($this->json, static function (array $lockData) use ($stabilityFlags): array {
                     foreach ($stabilityFlags as $packageName => $flag) {
                         $lockData['stability-flags'][$packageName] = $flag;
                     }
 
                     return $lockData;
-                });
+                }, $composer->getConfig()->get('vendor-dir'));
             }
         }
 

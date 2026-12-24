@@ -294,7 +294,7 @@ class JsonManipulator
         $indexToInsert = null;
         $decoded = JsonFile::parseJson($this->contents);
 
-        foreach ($decoded['repositories'] as $repositoryIndex => $repository) {
+        foreach ($decoded['repositories'] ?? [] as $repositoryIndex => $repository) {
             if (($repository['name'] ?? null) === $referenceName) {
                 $indexToInsert = $repositoryIndex;
                 break;

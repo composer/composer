@@ -15,6 +15,7 @@ namespace Composer\Test\Downloader;
 use Composer\Downloader\HgDownloader;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
+use Composer\Util\Platform;
 
 class HgDownloaderTest extends TestCase
 {
@@ -50,7 +51,7 @@ class HgDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->once())
             ->method('getSourceReference')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
         self::expectException('InvalidArgumentException');
 
@@ -63,10 +64,10 @@ class HgDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $packageMock->expects($this->once())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://mercurial.dev/l3l0/composer']));
+            ->willReturn(['https://mercurial.dev/l3l0/composer']);
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
@@ -78,13 +79,42 @@ class HgDownloaderTest extends TestCase
         $downloader->install($packageMock, $this->workingDir);
     }
 
+    public function testDownloadToRelativePath(): void
+    {
+        $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
+        $packageMock->expects($this->any())
+            ->method('getSourceReference')
+            ->willReturn('ref');
+        $packageMock->expects($this->once())
+            ->method('getSourceUrls')
+            ->willReturn(['https://mercurial.dev/l3l0/composer']);
+
+        $fs = new Filesystem;
+        $fs->ensureDirectoryExists($this->workingDir.'/modules/foo');
+        $cwd = Platform::getCwd();
+        chdir($this->workingDir);
+
+        try {
+            $process = $this->getProcessExecutorMock();
+            $process->expects([
+                ['cmd' => ['hg', 'clone', '--', 'https://mercurial.dev/l3l0/composer', 'modules/foo'], 'cwd' => $this->workingDir],
+                ['cmd' => ['hg', 'up', '--', 'ref'], 'cwd' => $this->workingDir.DIRECTORY_SEPARATOR.'modules'.DIRECTORY_SEPARATOR.'foo'],
+            ], true);
+
+            $downloader = $this->getDownloaderMock(null, null, $process);
+            $downloader->install($packageMock, 'modules/foo');
+        } finally {
+            chdir($cwd);
+        }
+    }
+
     public function testUpdateforPackageWithoutSourceReference(): void
     {
         $initialPackageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $sourcePackageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $sourcePackageMock->expects($this->once())
             ->method('getSourceReference')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
         self::expectException('InvalidArgumentException');
 
@@ -101,13 +131,13 @@ class HgDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getSourceReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $packageMock->expects($this->any())
             ->method('getVersion')
-            ->will($this->returnValue('1.0.0.0'));
+            ->willReturn('1.0.0.0');
         $packageMock->expects($this->any())
             ->method('getSourceUrls')
-            ->will($this->returnValue(['https://github.com/l3l0/composer']));
+            ->willReturn(['https://github.com/l3l0/composer']);
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
@@ -170,8 +200,8 @@ class HgDownloaderTest extends TestCase
         $filesystem = $this->getMockBuilder('Composer\Util\Filesystem')->getMock();
         $filesystem->expects($this->once())
             ->method('removeDirectoryAsync')
-            ->with($this->equalTo($this->workingDir))
-            ->will($this->returnValue(\React\Promise\resolve(true)));
+            ->with($this->workingDir)
+            ->willReturn(\React\Promise\resolve(true));
 
         $downloader = $this->getDownloaderMock(null, null, $process, $filesystem);
         $downloader->prepare('uninstall', $packageMock, $this->workingDir);

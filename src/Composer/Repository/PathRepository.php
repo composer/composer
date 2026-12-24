@@ -206,8 +206,17 @@ class PathRepository extends ArrayRepository implements ConfigurableRepositoryIn
 
             $output = '';
             $command = GitUtil::buildRevListCommand($this->process, array_merge(['-n1', '--format=%H', 'HEAD'], GitUtil::getNoShowSignatureFlags($this->process)));
-            if ('auto' === $reference && is_dir($path . DIRECTORY_SEPARATOR . '.git') && 0 === $this->process->execute($command, $output, $path)) {
-                $package['dist']['reference'] = trim(GitUtil::parseRevListOutput($output, $this->process));
+            if ('auto' === $reference && is_dir($path . DIRECTORY_SEPARATOR . '.git')) {
+                // reading the local HEAD must not fetch missing objects from a promisor remote
+                $lazyFetch = GitUtil::disableLazyFetch();
+                try {
+                    $exitCode = $this->process->execute($command, $output, $path);
+                } finally {
+                    GitUtil::restoreLazyFetch($lazyFetch);
+                }
+                if (0 === $exitCode) {
+                    $package['dist']['reference'] = trim(GitUtil::parseRevListOutput($output, $this->process));
+                }
             }
 
             if (!isset($package['version'])) {

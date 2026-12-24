@@ -48,7 +48,7 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getInstallationSource')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
         $manager = new DownloadManager($this->io, false, $this->filesystem);
 
@@ -63,17 +63,17 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
 
         $downloader = $this->createDownloaderMock();
         $downloader
             ->expects($this->once())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -84,7 +84,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloader')
             ->with('pear')
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         self::assertSame($downloader, $manager->getDownloaderForPackage($package));
     }
@@ -95,17 +95,17 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
 
         $downloader = $this->createDownloaderMock();
         $downloader
             ->expects($this->exactly(2))
             ->method('getInstallationSource')
-            ->will($this->returnValue('source'));
+            ->willReturn('source');
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -116,7 +116,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloader')
             ->with('git')
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         self::expectException('LogicException');
 
@@ -129,17 +129,17 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getInstallationSource')
-            ->will($this->returnValue('source'));
+            ->willReturn('source');
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
 
         $downloader = $this->createDownloaderMock();
         $downloader
             ->expects($this->once())
             ->method('getInstallationSource')
-            ->will($this->returnValue('source'));
+            ->willReturn('source');
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -150,7 +150,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloader')
             ->with('git')
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         self::assertSame($downloader, $manager->getDownloaderForPackage($package));
     }
@@ -161,17 +161,17 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getInstallationSource')
-            ->will($this->returnValue('source'));
+            ->willReturn('source');
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
 
         $downloader = $this->createDownloaderMock();
         $downloader
             ->expects($this->exactly(2))
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -182,7 +182,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloader')
             ->with('pear')
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         self::expectException('LogicException');
 
@@ -195,7 +195,7 @@ class DownloadManagerTest extends TestCase
         $package
           ->expects($this->once())
           ->method('getType')
-          ->will($this->returnValue('metapackage'));
+          ->willReturn('metapackage');
 
         $manager = new DownloadManager($this->io, false, $this->filesystem);
 
@@ -208,11 +208,11 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
 
         $package
             ->expects($this->once())
@@ -224,7 +224,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -234,7 +234,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         $manager->download($package, 'target_dir');
     }
@@ -245,11 +245,11 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
         $manager = new DownloadManager($this->io, false, $this->filesystem);
 
@@ -263,11 +263,11 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
 
         $package
             ->expects($this->once())
@@ -279,7 +279,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -289,7 +289,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         $manager->download($package, 'target_dir');
     }
@@ -300,11 +300,11 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
         $package
             ->expects($this->once())
@@ -316,7 +316,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -326,7 +326,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         $manager->download($package, 'target_dir');
     }
@@ -337,11 +337,11 @@ class DownloadManagerTest extends TestCase
         $package
           ->expects($this->once())
           ->method('getSourceType')
-          ->will($this->returnValue('git'));
+          ->willReturn('git');
         $package
           ->expects($this->once())
           ->method('getDistType')
-          ->will($this->returnValue(null));
+          ->willReturn(null);
 
         $package
           ->expects($this->once())
@@ -356,7 +356,7 @@ class DownloadManagerTest extends TestCase
           ->expects($this->once())
           ->method('getDownloaderForPackage')
           ->with($package)
-          ->will($this->returnValue(null)); // There is no downloader for Metapackages.
+          ->willReturn(null); // There is no downloader for Metapackages.
 
         $manager->download($package, 'target_dir');
     }
@@ -367,11 +367,11 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
 
         $package
             ->expects($this->once())
@@ -383,7 +383,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -393,7 +393,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         $manager->setPreferSource(true);
         $manager->download($package, 'target_dir');
@@ -405,11 +405,11 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
 
         $package
             ->expects($this->once())
@@ -421,7 +421,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -431,7 +431,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         $manager->setPreferSource(true);
         $manager->download($package, 'target_dir');
@@ -443,11 +443,11 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
         $package
             ->expects($this->once())
@@ -459,7 +459,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -469,7 +469,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         $manager->setPreferSource(true);
         $manager->download($package, 'target_dir');
@@ -481,11 +481,11 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue(null));
+            ->willReturn(null);
 
         $manager = new DownloadManager($this->io, false, $this->filesystem);
         $manager->setPreferSource(true);
@@ -500,32 +500,32 @@ class DownloadManagerTest extends TestCase
         $initial
             ->expects($this->once())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
         $initial
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('zip'));
+            ->willReturn('zip');
 
         $target = $this->createPackageMock();
         $target
             ->expects($this->once())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
         $target
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('zip'));
+            ->willReturn('zip');
 
         $zipDownloader = $this->createDownloaderMock();
         $zipDownloader
             ->expects($this->once())
             ->method('update')
             ->with($initial, $target, 'vendor/bundles/FOS/UserBundle')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
         $zipDownloader
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
 
         $manager = new DownloadManager($this->io, false, $this->filesystem);
         $manager->setDownloader('zip', $zipDownloader);
@@ -539,48 +539,48 @@ class DownloadManagerTest extends TestCase
         $initial
             ->expects($this->once())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
         $initial
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('xz'));
+            ->willReturn('xz');
 
         $target = $this->createPackageMock();
         $target
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
         $target
             ->expects($this->any())
             ->method('getDistType')
-            ->will($this->returnValue('zip'));
+            ->willReturn('zip');
 
         $xzDownloader = $this->createDownloaderMock();
         $xzDownloader
             ->expects($this->once())
             ->method('prepare')
             ->with('uninstall', $initial, 'vendor/bundles/FOS/UserBundle')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
         $xzDownloader
             ->expects($this->once())
             ->method('remove')
             ->with($initial, 'vendor/bundles/FOS/UserBundle')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
         $xzDownloader
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
 
         $zipDownloader = $this->createDownloaderMock();
         $zipDownloader
             ->expects($this->once())
             ->method('install')
             ->with($target, 'vendor/bundles/FOS/UserBundle')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
         $zipDownloader
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
 
         $manager = new DownloadManager($this->io, false, $this->filesystem);
         $manager->setDownloader('xz', $xzDownloader);
@@ -595,48 +595,48 @@ class DownloadManagerTest extends TestCase
         $initial
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('source'));
+            ->willReturn('source');
         $initial
             ->expects($this->any())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
 
         $target = $this->createPackageMock();
         $target
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
         $target
             ->expects($this->any())
             ->method('getDistType')
-            ->will($this->returnValue('zip'));
+            ->willReturn('zip');
 
         $sourceDownloader = $this->createDownloaderMock();
         $sourceDownloader
             ->expects($this->once())
             ->method('prepare')
             ->with('uninstall', $initial, 'vendor/bundles/FOS/UserBundle')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
         $sourceDownloader
             ->expects($this->once())
             ->method('remove')
             ->with($initial, 'vendor/bundles/FOS/UserBundle')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
         $sourceDownloader
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('source'));
+            ->willReturn('source');
 
         $distDownloader = $this->createDownloaderMock();
         $distDownloader
             ->expects($this->once())
             ->method('install')
             ->with($target, 'vendor/bundles/FOS/UserBundle')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
         $distDownloader
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
 
         $manager = new DownloadManager($this->io, false, $this->filesystem);
         $manager->setDownloader('git', $sourceDownloader);
@@ -651,21 +651,21 @@ class DownloadManagerTest extends TestCase
         $initial
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('source'));
+            ->willReturn('source');
         $initial
             ->expects($this->any())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
 
         $target = $this->createPackageMock();
         $target
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
         $target
             ->expects($this->any())
             ->method('getDistType')
-            ->will($this->returnValue('zip'));
+            ->willReturn('zip');
 
         $sourceDownloader = $this->createDownloaderMock();
         $sourceDownloader
@@ -679,7 +679,7 @@ class DownloadManagerTest extends TestCase
         $sourceDownloader
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('source'));
+            ->willReturn('source');
 
         $distDownloader = $this->createDownloaderMock();
         $distDownloader
@@ -688,7 +688,7 @@ class DownloadManagerTest extends TestCase
         $distDownloader
             ->expects($this->any())
             ->method('getInstallationSource')
-            ->will($this->returnValue('dist'));
+            ->willReturn('dist');
 
         $manager = new DownloadManager($this->io, false, $this->filesystem);
         $manager->setDownloader('git', $sourceDownloader);
@@ -769,7 +769,7 @@ class DownloadManagerTest extends TestCase
           ->expects($this->exactly(2))
           ->method('getDownloaderForPackage')
           ->with($initial)
-          ->will($this->returnValue(null)); // There is no downloader for metapackages.
+          ->willReturn(null); // There is no downloader for metapackages.
 
         $manager->update($initial, $target, 'vendor/pkg');
     }
@@ -792,7 +792,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($pearDownloader));
+            ->willReturn($pearDownloader);
 
         $manager->remove($package, 'vendor/bundles/FOS/UserBundle');
     }
@@ -809,7 +809,7 @@ class DownloadManagerTest extends TestCase
           ->expects($this->once())
           ->method('getDownloaderForPackage')
           ->with($package)
-          ->will($this->returnValue(null)); // There is no downloader for metapackages.
+          ->willReturn(null); // There is no downloader for metapackages.
 
         $manager->remove($package, 'vendor/bundles/FOS/UserBundle');
     }
@@ -823,15 +823,15 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
         $package
             ->expects($this->once())
             ->method('isDev')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $package
             ->expects($this->once())
@@ -843,7 +843,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -853,7 +853,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         $manager->download($package, 'target_dir');
     }
@@ -867,15 +867,15 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
         $package
             ->expects($this->once())
             ->method('isDev')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         $package
             ->expects($this->once())
@@ -887,7 +887,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -897,7 +897,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
 
         $manager->download($package, 'target_dir');
     }
@@ -911,19 +911,19 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
         $package
             ->expects($this->once())
             ->method('isDev')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
         $package
             ->expects($this->once())
             ->method('getName')
-            ->will($this->returnValue('bar/package'));
+            ->willReturn('bar/package');
         $package
             ->expects($this->once())
             ->method('setInstallationSource')
@@ -934,7 +934,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -944,7 +944,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
         $manager->setPreferences(['foo/*' => 'source']);
 
         $manager->download($package, 'target_dir');
@@ -959,19 +959,19 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
         $package
             ->expects($this->once())
             ->method('isDev')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
         $package
             ->expects($this->once())
             ->method('getName')
-            ->will($this->returnValue('bar/package'));
+            ->willReturn('bar/package');
         $package
             ->expects($this->once())
             ->method('setInstallationSource')
@@ -982,7 +982,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -992,7 +992,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
         $manager->setPreferences(['foo/*' => 'source']);
 
         $manager->download($package, 'target_dir');
@@ -1007,19 +1007,19 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
         $package
             ->expects($this->once())
             ->method('isDev')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
         $package
             ->expects($this->once())
             ->method('getName')
-            ->will($this->returnValue('foo/package'));
+            ->willReturn('foo/package');
         $package
             ->expects($this->once())
             ->method('setInstallationSource')
@@ -1030,7 +1030,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -1040,7 +1040,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
         $manager->setPreferences(['foo/*' => 'auto']);
 
         $manager->download($package, 'target_dir');
@@ -1055,19 +1055,19 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
         $package
             ->expects($this->once())
             ->method('isDev')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
         $package
             ->expects($this->once())
             ->method('getName')
-            ->will($this->returnValue('foo/package'));
+            ->willReturn('foo/package');
         $package
             ->expects($this->once())
             ->method('setInstallationSource')
@@ -1078,7 +1078,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -1088,7 +1088,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
         $manager->setPreferences(['foo/*' => 'auto']);
 
         $manager->download($package, 'target_dir');
@@ -1103,15 +1103,15 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
         $package
             ->expects($this->once())
             ->method('getName')
-            ->will($this->returnValue('foo/package'));
+            ->willReturn('foo/package');
         $package
             ->expects($this->once())
             ->method('setInstallationSource')
@@ -1122,7 +1122,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -1132,7 +1132,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
         $manager->setPreferences(['foo/*' => 'source']);
 
         $manager->download($package, 'target_dir');
@@ -1147,15 +1147,15 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
         $package
             ->expects($this->once())
             ->method('getName')
-            ->will($this->returnValue('foo/package'));
+            ->willReturn('foo/package');
         $package
             ->expects($this->once())
             ->method('setInstallationSource')
@@ -1166,7 +1166,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, false, $this->filesystem])
@@ -1176,7 +1176,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloader));
+            ->willReturn($downloader);
         $manager->setPreferences(['foo/*' => 'dist']);
 
         $manager->download($package, 'target_dir');
@@ -1188,19 +1188,19 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
         $package
             ->expects($this->any())
             ->method('getPrettyString')
-            ->will($this->returnValue('prettyPackage'));
+            ->willReturn('prettyPackage');
         $package
             ->expects($this->any())
             ->method('getPrettyName')
-            ->will($this->returnValue('foo/bar'));
+            ->willReturn('foo/bar');
 
         $package
             ->expects($this->once())
@@ -1222,7 +1222,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('getDownloaderForPackage')
             ->with($package)
-            ->will($this->returnValue($downloaderFail));
+            ->willReturn($downloaderFail);
 
         $this->io
             ->expects($this->exactly(1))
@@ -1240,24 +1240,24 @@ class DownloadManagerTest extends TestCase
         $package
             ->expects($this->once())
             ->method('getSourceType')
-            ->will($this->returnValue('git'));
+            ->willReturn('git');
         $package
             ->expects($this->once())
             ->method('getDistType')
-            ->will($this->returnValue('pear'));
+            ->willReturn('pear');
         $package
             ->expects($this->any())
             ->method('getPrettyString')
-            ->will($this->returnValue('prettyPackage'));
+            ->willReturn('prettyPackage');
         $package
             ->expects($this->any())
             ->method('getPrettyName')
-            ->will($this->returnValue('foo/bar'));
+            ->willReturn('foo/bar');
 
         $package
             ->expects($this->exactly(2))
             ->method('setInstallationSource')
-            ->willReturnCallback(static function ($type) {
+            ->willReturnCallback(static function ($type): void {
                 static $series = [
                     'source',
                     'dist',
@@ -1278,7 +1278,7 @@ class DownloadManagerTest extends TestCase
             ->expects($this->once())
             ->method('download')
             ->with($package, 'target_dir')
-            ->will($this->returnValue(\React\Promise\resolve(null)));
+            ->willReturn(\React\Promise\resolve(null));
 
         $manager = $this->getMockBuilder('Composer\Downloader\DownloadManager')
             ->setConstructorArgs([$this->io, true, $this->filesystem])

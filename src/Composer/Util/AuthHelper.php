@@ -150,10 +150,15 @@ class AuthHelper
                 }
             }
 
-            if (!$gitHubUtil->authorizeOAuth($origin)
-                && (!$this->io->isInteractive() || !$gitHubUtil->authorizeOAuthInteractively($origin, $message))
-            ) {
-                throw new TransportException('Could not authenticate against '.$origin, 401);
+            if (!$gitHubUtil->authorizeOAuth($origin)) {
+                // the message is displayed only when prompting for a token
+                if (!$this->io->isInteractive()) {
+                    throw new TransportException('Could not authenticate against '.$origin.': '.trim($message), 401);
+                }
+
+                if (!$gitHubUtil->authorizeOAuthInteractively($origin, $message)) {
+                    throw new TransportException('Could not authenticate against '.$origin, 401);
+                }
             }
         } elseif (in_array($origin, $this->config->get('gitlab-domains'), true)) {
             $message = "\n".'Could not fetch '.Url::sanitize($url).', enter your ' . $origin . ' credentials ' .($statusCode === 401 ? 'to access private repos' : 'to go over the API rate limit');
@@ -295,8 +300,9 @@ class AuthHelper
     }
 
     /**
-     * Drops credential headers from request options when a redirect leaves the origin (scheme, host and port)
-     * of the previous request. Auth configured per origin is re-added for the new URL by addAuthenticationOptions.
+     * Drops headers from request options when a redirect leaves the origin (scheme, host and port) of the
+     * previous request, keeping only a known safe set. Custom headers may carry credentials (e.g. API keys), so
+     * they are not sent to another origin. Auth configured per origin is re-added for the new URL by addAuthenticationOptions.
      *
      * @internal
      * @param array<string, mixed> $options
@@ -314,7 +320,8 @@ class AuthHelper
         }
 
         $options['http']['header'] = array_values(array_filter((array) $headers, static function ($header): bool {
-            return !is_string($header) || !Preg::isMatch('{^\s*(?:authorization|cookie)\s*:}i', $header);
+            // Proxy-Authorization is kept as the proxy does not change with the redirect target
+            return !is_string($header) || Preg::isMatch('{^\s*(?:accept|accept-encoding|accept-language|connection|content-type|if-modified-since|if-none-match|proxy-authorization|user-agent)\s*:}i', $header);
         }));
 
         return $options;

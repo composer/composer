@@ -28,19 +28,19 @@ class ComposerStaticInitPhar
     public static $prefixDirsPsr4 = array (
         'Sit\\' =>
         array (
-            0 => 'phar://' . __DIR__ . '/..' . '/a/a/dir/sit.phar/src',
+            0 => 'phar://' . __DIR__ . '/../a/a/dir/sit.phar/src',
         ),
         'Qux\\' =>
         array (
-            0 => 'phar://' . __DIR__ . '/../..' . '/dir/qux.phar/src',
+            0 => 'phar://' . __DIR__ . '/../../dir/qux.phar/src',
         ),
         'Dolor\\' =>
         array (
-            0 => 'phar://' . __DIR__ . '/..' . '/a/a/dolor.phar',
+            0 => 'phar://' . __DIR__ . '/../a/a/dolor.phar',
         ),
         'Baz\\' =>
         array (
-            0 => 'phar://' . __DIR__ . '/../..' . '/baz.phar',
+            0 => 'phar://' . __DIR__ . '/../../baz.phar',
         ),
     );
 
@@ -49,34 +49,34 @@ class ComposerStaticInitPhar
         array (
             'Lorem' =>
             array (
-                0 => 'phar://' . __DIR__ . '/..' . '/a/a/lorem.phar',
+                0 => 'phar://' . __DIR__ . '/../a/a/lorem.phar',
             ),
         ),
         'I' =>
         array (
             'Ipsum' =>
             array (
-                0 => 'phar://' . __DIR__ . '/..' . '/a/a/dir/ipsum.phar/src',
+                0 => 'phar://' . __DIR__ . '/../a/a/dir/ipsum.phar/src',
             ),
         ),
         'F' =>
         array (
             'Foo' =>
             array (
-                0 => 'phar://' . __DIR__ . '/../..' . '/foo.phar',
+                0 => 'phar://' . __DIR__ . '/../../foo.phar',
             ),
         ),
         'B' =>
         array (
             'Bar' =>
             array (
-                0 => 'phar://' . __DIR__ . '/../..' . '/dir/bar.phar/src',
+                0 => 'phar://' . __DIR__ . '/../../dir/bar.phar/src',
             ),
         ),
     );
 
     public static $classMap = array (
-        'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
+        'Composer\\InstalledVersions' => __DIR__ . '/../composer/InstalledVersions.php',
     );
 
     public static function getInitializer(ClassLoader $loader)

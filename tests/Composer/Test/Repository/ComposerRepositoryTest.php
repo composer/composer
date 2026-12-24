@@ -13,6 +13,7 @@
 namespace Composer\Test\Repository;
 
 use Composer\Advisory\SecurityAdvisory;
+use Composer\Cache;
 use Composer\FilterList\FilterListEntry;
 use Composer\IO\BufferIO;
 use Composer\IO\NullIO;
@@ -20,6 +21,7 @@ use Composer\Package\Package;
 use Composer\Json\JsonFile;
 use Composer\Repository\ComposerRepository;
 use Composer\Repository\RepositoryInterface;
+use Composer\Repository\RepositorySet;
 use Composer\Semver\Constraint\Constraint;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\Mock\FactoryMock;
@@ -54,7 +56,7 @@ class ComposerRepositoryTest extends TestCase
         $repository
             ->expects($this->exactly(2))
             ->method('loadRootServerFile')
-            ->will($this->returnValue($repoPackages));
+            ->willReturn($repoPackages);
 
         // Triggers initialization
         $packages = $repository->getPackages();
@@ -127,7 +129,7 @@ class ComposerRepositoryTest extends TestCase
         $cache = $this->getMockBuilder('Composer\Cache')->disableOriginalConstructor()->getMock();
         $cache->expects($this->any())
             ->method('sha256')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         $properties = [
             'cache' => $cache,
@@ -147,7 +149,7 @@ class ComposerRepositoryTest extends TestCase
 
         $repo->expects($this->any())
             ->method('fetchFile')
-            ->will($this->returnValue([
+            ->willReturn([
                 'packages' => [
                     [[
                         'uid' => 1,
@@ -167,7 +169,7 @@ class ComposerRepositoryTest extends TestCase
                         'version' => '0.6',
                     ]],
                 ],
-            ]));
+            ]);
 
         $reflMethod = new \ReflectionMethod(ComposerRepository::class, 'whatProvides');
         (\PHP_VERSION_ID < 80100) and $reflMethod->setAccessible(true);
@@ -446,15 +448,18 @@ class ComposerRepositoryTest extends TestCase
                 [
                     'url' => 'https://example.org/security-advisories',
                     'body' => JsonFile::encode(['advisories' => []]),
-                    'options' => ['http' => [
-                        'verify_peer' => false,
-                        'method' => 'POST',
-                        'header' => [
-                            'Content-type: application/x-www-form-urlencoded',
+                    'options' => [
+                        'http' => [
+                            'verify_peer' => false,
+                            'method' => 'POST',
+                            'header' => [
+                                'Content-type: application/x-www-form-urlencoded',
+                            ],
+                            'timeout' => 10,
+                            'content' => http_build_query(['packages' => ['foo/bar']]),
                         ],
-                        'timeout' => 10,
-                        'content' => http_build_query(['packages' => ['foo/bar']]),
-                    ]],
+                        'idempotent' => true,
+                    ],
                 ],
             ],
             true
@@ -525,6 +530,7 @@ class ComposerRepositoryTest extends TestCase
                             'timeout' => 10,
                             'content' => http_build_query(['packages' => [$packageName]]),
                         ],
+                        'idempotent' => true,
                     ],
                 ],
             ],
@@ -618,13 +624,16 @@ class ComposerRepositoryTest extends TestCase
             $expectations[] = [
                 'url' => 'https://example.org/security-advisories',
                 'body' => JsonFile::encode(['advisories' => $index === 2 ? ['foo/pkg1100' => [$advisory]] : []]),
-                'options' => ['http' => [
-                    'verify_peer' => false,
-                    'method' => 'POST',
-                    'header' => ['Content-type: application/x-www-form-urlencoded'],
-                    'timeout' => 10,
-                    'content' => http_build_query(['packages' => $batch]),
-                ]],
+                'options' => [
+                    'http' => [
+                        'verify_peer' => false,
+                        'method' => 'POST',
+                        'header' => ['Content-type: application/x-www-form-urlencoded'],
+                        'timeout' => 10,
+                        'content' => http_build_query(['packages' => $batch]),
+                    ],
+                    'idempotent' => true,
+                ],
             ];
         }
 
@@ -670,25 +679,31 @@ class ComposerRepositoryTest extends TestCase
             [
                 'url' => 'https://example.org/security-advisories',
                 'body' => JsonFile::encode(['advisories' => ['foo/bar' => [$fooAdvisory]]]),
-                'options' => ['http' => [
-                    'verify_peer' => false,
-                    'method' => 'POST',
-                    'header' => ['Content-type: application/x-www-form-urlencoded'],
-                    'timeout' => 10,
-                    'content' => http_build_query(['packages' => ['foo/bar', 'nope/missing']]),
-                ]],
+                'options' => [
+                    'http' => [
+                        'verify_peer' => false,
+                        'method' => 'POST',
+                        'header' => ['Content-type: application/x-www-form-urlencoded'],
+                        'timeout' => 10,
+                        'content' => http_build_query(['packages' => ['foo/bar', 'nope/missing']]),
+                    ],
+                    'idempotent' => true,
+                ],
             ],
             [
                 'url' => 'https://example.org/security-advisories',
                 // foo/bar was requested by the caller and served from the cache, so returning it must not warn
                 'body' => JsonFile::encode(['advisories' => ['baz/qux' => [$bazAdvisory], 'foo/bar' => [$fooAdvisory]]]),
-                'options' => ['http' => [
-                    'verify_peer' => false,
-                    'method' => 'POST',
-                    'header' => ['Content-type: application/x-www-form-urlencoded'],
-                    'timeout' => 10,
-                    'content' => http_build_query(['packages' => ['baz/qux']]),
-                ]],
+                'options' => [
+                    'http' => [
+                        'verify_peer' => false,
+                        'method' => 'POST',
+                        'header' => ['Content-type: application/x-www-form-urlencoded'],
+                        'timeout' => 10,
+                        'content' => http_build_query(['packages' => ['baz/qux']]),
+                    ],
+                    'idempotent' => true,
+                ],
             ],
         ], true);
 
@@ -700,15 +715,19 @@ class ComposerRepositoryTest extends TestCase
         );
 
         $first = $repository->getSecurityAdvisories(['foo/bar' => new MatchAllConstraint(), 'nope/missing' => new MatchAllConstraint()]);
+        self::assertArrayHasKey('namesFound', $first);
         self::assertSame(['foo/bar'], $first['namesFound']);
         self::assertSame($fooAdvisory['advisoryId'], $first['advisories']['foo/bar'][0]->advisoryId);
 
         // different casing still hits the cache
         $second = $repository->getSecurityAdvisories(['Foo/Bar' => new Constraint('==', '0.9.0.0')]);
+        self::assertArrayHasKey('namesFound', $second);
         self::assertSame(['foo/bar'], $second['namesFound']);
+        self::assertArrayHasKey('advisories', $second);
         self::assertSame([], $second['advisories']);
 
         $third = $repository->getSecurityAdvisories(['foo/bar' => new MatchAllConstraint(), 'nope/missing' => new MatchAllConstraint(), 'baz/qux' => new MatchAllConstraint()]);
+        self::assertArrayHasKey('namesFound', $third);
         self::assertSame(['foo/bar', 'baz/qux'], $third['namesFound']);
         self::assertSame($fooAdvisory['advisoryId'], $third['advisories']['foo/bar'][0]->advisoryId);
         self::assertSame($bazAdvisory['advisoryId'], $third['advisories']['baz/qux'][0]->advisoryId);
@@ -1046,7 +1065,7 @@ class ComposerRepositoryTest extends TestCase
                             'summary-url' => '/lists/all/summary.json',
                         ],
                     ]),
-                    'headers' => ['Last-Modified: Tue, 01 Jan 2099 00:00:00 GMT'],
+                    'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT'],
                 ],
                 [
                     'url' => 'https://example.org/lists/all/summary.json',
@@ -1055,7 +1074,7 @@ class ComposerRepositoryTest extends TestCase
                             'malware' => ['evil/pkg' => '*'],
                         ],
                     ]),
-                    'headers' => ['Last-Modified: Tue, 01 Jan 2099 00:00:00 GMT'],
+                    'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT'],
                 ],
                 [
                     'url' => 'https://example.org/p2/evil/pkg.json',
@@ -1069,7 +1088,7 @@ class ComposerRepositoryTest extends TestCase
                             ]],
                         ],
                     ]),
-                    'headers' => ['Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT'],
+                    'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT'],
                 ],
             ],
             true
@@ -1128,9 +1147,9 @@ class ComposerRepositoryTest extends TestCase
         $httpDownloader->expects(
             [
                 // First call: fresh fetches, populating the on-disk cache.
-                ['url' => 'https://example.org/packages.json', 'body' => $packagesJsonBody, 'headers' => ['Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT']],
-                ['url' => 'https://example.org/lists/all/summary.json', 'body' => $summaryBody, 'headers' => ['Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT']],
-                ['url' => 'https://example.org/p2/evil/pkg.json', 'body' => $metadataBody, 'headers' => ['Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT']],
+                ['url' => 'https://example.org/packages.json', 'body' => $packagesJsonBody, 'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT']],
+                ['url' => 'https://example.org/lists/all/summary.json', 'body' => $summaryBody, 'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT']],
+                ['url' => 'https://example.org/p2/evil/pkg.json', 'body' => $metadataBody, 'headers' => ['Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT']],
                 // Second call: cache age on packages.json keeps it cache-fresh; summary + metadata revalidate via 304.
                 ['url' => 'https://example.org/lists/all/summary.json', 'status' => 304, 'body' => ''],
                 ['url' => 'https://example.org/p2/evil/pkg.json', 'status' => 304, 'body' => ''],
@@ -1187,6 +1206,7 @@ class ComposerRepositoryTest extends TestCase
                             'timeout' => 10,
                             'content' => $expectedApiRequestBody,
                         ],
+                        'idempotent' => true,
                     ],
                     'body' => JsonFile::encode([
                         'filter' => [
@@ -1375,6 +1395,78 @@ class ComposerRepositoryTest extends TestCase
         $package->setDistMirrors([['url' => 'https://example.org/dists/foo.zip', 'preferred' => true]]);
 
         self::assertFalse($repository->isOwnDistUrl($package), 'a mirror must not make the repository claim ownership of the dist URL');
+    }
+
+    public function testPreloadDefersPackageCreationUntilLookup(): void
+    {
+        $httpDownloader = $this->getHttpDownloaderMock();
+        $httpDownloader->expects([
+            [
+                'url' => 'https://example.org/packages.json',
+                'body' => JsonFile::encode(['metadata-url' => 'https://example.org/p2/%package%.json']),
+            ],
+            [
+                'url' => 'https://example.org/p2/foo/bar.json',
+                'body' => JsonFile::encode(['packages' => ['foo/bar' => [['name' => 'foo/bar', 'version' => '1.0.0']]]]),
+            ],
+        ], true);
+
+        $repository = new ComposerRepository(['url' => 'https://example.org/packages.json'], new NullIO(), FactoryMock::createConfig(), $httpDownloader);
+        $loader = $this->getMockBuilder(ArrayLoader::class)->onlyMethods(['loadPackages'])->getMock();
+        $loader->expects(self::never())->method('loadPackages');
+        $property = new \ReflectionProperty($repository, 'loader');
+        if (\PHP_VERSION_ID < 80100) {
+            $property->setAccessible(true);
+        }
+        $original = $property->getValue($repository);
+        $property->setValue($repository, $loader);
+
+        $fallback = $this->createMock(RepositoryInterface::class);
+        $fallback->expects(self::never())->method('loadPackages');
+        $set = new RepositorySet();
+        $set->addRepository($repository);
+        $set->addRepository($fallback);
+        $set->preloadPackages(['foo/bar']);
+
+        $property->setValue($repository, $original);
+        $packages = $set->findPackages('foo/bar');
+        self::assertCount(1, $packages);
+        self::assertSame('1.0.0', $packages[0]->getPrettyVersion());
+    }
+
+    public function testCachedLastModifiedTooFarInTheFutureIsNotUsed(): void
+    {
+        $config = FactoryMock::createConfig();
+        $options = ['http' => ['verify_peer' => false]];
+
+        $packagesJson = ['metadata-url' => 'https://example.org/p2/%package%.json'];
+        $metadata = ['packages' => ['foo/bar' => [['name' => 'foo/bar', 'version' => '1.0.0']]]];
+        $devMetadata = ['packages' => ['foo/bar' => []]];
+        $futureDate = gmdate('D, d M Y H:i:s', time() + 3600).' GMT';
+        $nearFutureDate = gmdate('D, d M Y H:i:s', time() + 60).' GMT';
+
+        // Seed the cache as an older Composer version would have left it, storing whatever Last-Modified the server sent
+        $cache = new Cache(new NullIO(), $config->get('cache-repo-dir').'/https---example.org-packages.json', 'a-z0-9.$~_');
+        $cache->write('packages.json', JsonFile::encode($packagesJson + ['last-modified' => $futureDate]));
+        $cache->write('provider-foo~bar.json', JsonFile::encode($metadata + ['last-modified' => $futureDate]));
+        $cache->write('provider-foo~bar~dev.json', JsonFile::encode($devMetadata + ['last-modified' => $nearFutureDate]));
+
+        $httpDownloader = $this->getHttpDownloaderMock();
+        $httpDownloader->expects(
+            [
+                // last-modified 1h in the future must not be sent as If-Modified-Since
+                ['url' => 'https://example.org/packages.json', 'options' => $options, 'body' => JsonFile::encode($packagesJson)],
+                ['url' => 'https://example.org/p2/foo/bar.json', 'options' => $options, 'body' => JsonFile::encode($metadata)],
+                // 1min in the future is tolerated as clock skew
+                ['url' => 'https://example.org/p2/foo/bar~dev.json', 'options' => ['http' => ['verify_peer' => false, 'header' => ['If-Modified-Since: '.$nearFutureDate]]], 'status' => 304, 'body' => ''],
+            ],
+            true
+        );
+
+        $repository = new ComposerRepository(['url' => 'https://example.org/packages.json', 'options' => $options], new NullIO(), $config, $httpDownloader);
+        self::assertNotNull($repository->findPackage('foo/bar', '1.0.0'));
+        // a second lookup reuses the metadata fetched above instead of downloading it again
+        self::assertNotNull($repository->findPackage('foo/bar', '1.0.0'));
     }
 
     public function testRequirePublishedTimeOption(): void

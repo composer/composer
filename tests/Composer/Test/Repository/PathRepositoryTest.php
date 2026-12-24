@@ -14,6 +14,8 @@ namespace Composer\Test\Repository;
 
 use Composer\Repository\PathRepository;
 use Composer\Test\TestCase;
+use Composer\Util\Filesystem;
+use Composer\Util\Git as GitUtil;
 use Composer\Util\HttpDownloader;
 use Composer\Util\Loop;
 use Composer\Util\Platform;
@@ -165,6 +167,44 @@ class PathRepositoryTest extends TestCase
                 $package->getDistReference(),
                 hash('sha1', file_get_contents($package->getDistUrl() . '/composer.json') . serialize($options))
             );
+        }
+    }
+
+    public function testReferenceLookupDoesNotFetchFromPromisorRemote(): void
+    {
+        $gitVersion = GitUtil::getVersion(new ProcessExecutor());
+        if ($gitVersion === null || version_compare($gitVersion, '2.45.0', '<')) {
+            self::markTestSkipped('git 2.45+ is required');
+        }
+
+        $lazyFetch = Platform::getEnv('GIT_NO_LAZY_FETCH');
+        Platform::clearEnv('GIT_NO_LAZY_FETCH');
+
+        $dir = self::getUniqueTmpDirectory();
+        try {
+            $base = strtr($dir, '\\', '/');
+            $marker = $base.'/marker';
+            mkdir($dir.'/repo/.git/objects', 0777, true);
+            mkdir($dir.'/repo/.git/refs/heads', 0777, true);
+            file_put_contents($dir.'/repo/composer.json', '{"name": "test/path-partial", "version": "1.0.0"}');
+            file_put_contents($dir.'/repo/.git/HEAD', "ref: refs/heads/main\n");
+            // branch pointing to an object that is missing locally
+            file_put_contents($dir.'/repo/.git/refs/heads/main', str_repeat('1', 40)."\n");
+            file_put_contents(
+                $dir.'/repo/.git/config',
+                "[core]\n\trepositoryformatversion = 1\n".
+                "[extensions]\n\tpartialClone = origin\n".
+                "[remote \"origin\"]\n\turl = ".$base."/missing\n\tpromisor = true\n\tuploadpack = touch ".$marker."\n"
+            );
+
+            $repository = $this->createPathRepo(['url' => $dir.'/repo']);
+
+            self::assertCount(1, $repository->getPackages());
+            self::assertFileDoesNotExist($marker);
+            self::assertFalse(Platform::getEnv('GIT_NO_LAZY_FETCH'));
+        } finally {
+            GitUtil::restoreLazyFetch($lazyFetch);
+            (new Filesystem())->removeDirectory($dir);
         }
     }
 

@@ -170,7 +170,7 @@ class PerforceTest extends TestCase
         $this->perforce->setUser(null);
         $expectedQuestion = 'Enter P4 User:';
         $this->io->method('ask')
-                 ->with($this->equalTo($expectedQuestion))
+                 ->with($expectedQuestion)
                  ->willReturn('TEST_QUERY_USER');
         $this->perforce->queryP4User();
         self::assertEquals('TEST_QUERY_USER', $this->perforce->getUser());
@@ -184,7 +184,7 @@ class PerforceTest extends TestCase
         $expectedCommand = 'p4 set P4USER='.ProcessExecutor::escape('TEST_QUERY_USER');
         $this->io->expects($this->once())
                  ->method('ask')
-                 ->with($this->equalTo($expectedQuestion))
+                 ->with($expectedQuestion)
                  ->willReturn('TEST_QUERY_USER');
 
         $this->processExecutor->expects(
@@ -206,7 +206,7 @@ class PerforceTest extends TestCase
         $expectedCommand = 'export P4USER='.ProcessExecutor::escape('TEST_QUERY_USER');
         $this->io->expects($this->once())
                  ->method('ask')
-                 ->with($this->equalTo($expectedQuestion))
+                 ->with($expectedQuestion)
                  ->willReturn('TEST_QUERY_USER');
         $this->processExecutor->expects(
             [
@@ -292,7 +292,7 @@ class PerforceTest extends TestCase
         $expectedQuestion = 'Enter password for Perforce user user: ';
         $this->io->expects($this->once())
             ->method('askAndHideAnswer')
-            ->with($this->equalTo($expectedQuestion))
+            ->with($expectedQuestion)
             ->willReturn('TEST_QUERY_PASSWORD');
 
         $password = $this->perforce->queryP4Password();
@@ -559,7 +559,10 @@ class PerforceTest extends TestCase
     public function testSyncCodeBaseWithoutStream(): void
     {
         $this->processExecutor->expects(
-            [['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot', '-p', 'port', 'sync', '-f', '@label']]],
+            [
+                ['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot', '-p', 'port', 'fstat', '-T', 'clientFile,headType,headAction', '//composer_perforce_TEST_depot/...@label']],
+                ['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot', '-p', 'port', 'sync', '-f', '@label']],
+            ],
             true
         );
 
@@ -571,11 +574,107 @@ class PerforceTest extends TestCase
         $this->setPerforceToStream();
 
         $this->processExecutor->expects(
-            [['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot_branch', '-p', 'port', 'sync', '-f', '@label']]],
+            [
+                ['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot_branch', '-p', 'port', 'fstat', '-T', 'clientFile,headType,headAction', '//composer_perforce_TEST_depot_branch/...@label']],
+                ['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot_branch', '-p', 'port', 'sync', '-f', '@label']],
+            ],
             true
         );
 
         $this->perforce->syncCodeBase('label');
+    }
+
+    public function testSyncCodeBaseAllowsSymlinksAndDeletedFilesBelowThem(): void
+    {
+        $fstat = "... clientFile /path/src/Foo.php\n... headType text\n... headAction add\n\n"
+            . "... clientFile /path/docs/latest\n... headType symlink\n... headAction edit\n\n"
+            . "... clientFile /path/docs/latest/old.md\n... headType text\n... headAction delete\n\n"
+            . "... clientFile /path/docs/latest-notes.md\n... headType text\n... headAction add\n\n";
+
+        $this->processExecutor->expects(
+            [
+                ['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot', '-p', 'port', 'fstat', '-T', 'clientFile,headType,headAction', '//composer_perforce_TEST_depot/...@label'], 'stdout' => $fstat],
+                ['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot', '-p', 'port', 'sync', '-f', '@label']],
+            ],
+            true
+        );
+
+        $this->perforce->syncCodeBase('label');
+    }
+
+    public function testSyncCodeBaseAllowsBackslashInFileNamesOutsideWindows(): void
+    {
+        $this->createNewPerforceWithWindowsFlag(false);
+        $fstat = "... clientFile /path/docs/latest\n... headType symlink\n... headAction add\n\n"
+            . "... clientFile /path/docs/latest\\\\notes.md\n... headType text\n... headAction add\n\n";
+
+        $this->processExecutor->expects(
+            [
+                ['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot', '-p', 'port', 'fstat', '-T', 'clientFile,headType,headAction', '//composer_perforce_TEST_depot/...@label'], 'stdout' => $fstat],
+                ['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot', '-p', 'port', 'sync', '-f', '@label']],
+            ],
+            true
+        );
+
+        $this->perforce->syncCodeBase('label');
+    }
+
+    public function testSyncCodeBaseDoesNotSyncIfFilesCannotBeListed(): void
+    {
+        $this->processExecutor->expects(
+            [
+                ['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot', '-p', 'port', 'fstat', '-T', 'clientFile,headType,headAction', '//composer_perforce_TEST_depot/...@label'], 'return' => 1, 'stderr' => 'Request too large'],
+            ],
+            true
+        );
+
+        self::expectException(\RuntimeException::class);
+        self::expectExceptionMessage('Failed to list the files of the Perforce source //depot: Request too large');
+
+        $this->perforce->syncCodeBase('label');
+    }
+
+    /**
+     * @dataProvider provideFilesBelowSymlinks
+     */
+    public function testSyncCodeBaseRejectsFilesBelowSymlinks(string $fstat): void
+    {
+        $this->processExecutor->expects(
+            [
+                ['cmd' => ['p4', '-u', 'user', '-c', 'composer_perforce_TEST_depot', '-p', 'port', 'fstat', '-T', 'clientFile,headType,headAction', '//composer_perforce_TEST_depot/...@label'], 'stdout' => $fstat],
+            ],
+            true
+        );
+
+        self::expectException(\RuntimeException::class);
+        self::expectExceptionMessage('contains the symbolic link');
+
+        $this->perforce->syncCodeBase('label');
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideFilesBelowSymlinks(): array
+    {
+        return [
+            'direct child' => [
+                "... clientFile /path/docs/latest\n... headType symlink\n... headAction add\n\n"
+                . "... clientFile /path/docs/latest/file.md\n... headType text\n... headAction add\n\n",
+            ],
+            'nested, listed before the link, modified type' => [
+                "... clientFile /path/docs/latest/a/b/file.md\n... headType text\n... headAction edit\n\n"
+                . "... clientFile /path/docs/latest\n... headType symlink+w\n... headAction add\n\n",
+            ],
+            'link and directory differing in case' => [
+                "... clientFile /path/docs/Latest\n... headType symlink\n... headAction add\n\n"
+                . "... clientFile /path/docs/latest/file.md\n... headType text\n... headAction add\n\n",
+            ],
+            'windows paths and line endings' => [
+                "... clientFile C:\\path\\docs\\latest\r\n... headType symlink\r\n... headAction add\r\n\r\n"
+                . "... clientFile C:\\path\\docs\\latest\\file.md\r\n... headType text\r\n... headAction add\r\n\r\n",
+            ],
+        ];
     }
 
     public function testCheckServerExists(): void
@@ -677,7 +776,7 @@ class PerforceTest extends TestCase
         $expectedCommand = ['p4', '-p', 'perforce.does.exist:port', 'info', '-s'];
         $processExecutor->expects($this->once())
             ->method('execute')
-            ->with($this->equalTo($expectedCommand), $this->equalTo(null))
+            ->with($expectedCommand, null)
             ->willReturn(127);
 
         $result = $this->perforce->checkServerExists('perforce.does.exist:port', $processExecutor);

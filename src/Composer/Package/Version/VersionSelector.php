@@ -102,7 +102,7 @@ class VersionSelector
         $candidates = $this->repositorySet->findPackages(strtolower($packageName), $constraint, $repoSetFlags);
 
         $minPriority = BasePackage::STABILITIES[$preferredStability];
-        usort($candidates, static function (PackageInterface $a, PackageInterface $b) use ($minPriority) {
+        usort($candidates, static function (PackageInterface $a, PackageInterface $b) use ($minPriority): int {
             $aPriority = $a->getStabilityPriority();
             $bPriority = $b->getStabilityPriority();
 

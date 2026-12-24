@@ -32,7 +32,7 @@ class ArchiveDownloaderTest extends TestCase
         $packageMock = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $packageMock->expects($this->any())
             ->method('getDistUrl')
-            ->will($this->returnValue('http://example.com/script.js'))
+            ->willReturn('http://example.com/script.js')
         ;
 
         $downloader = $this->getArchiveDownloaderMock();
@@ -42,7 +42,7 @@ class ArchiveDownloaderTest extends TestCase
         $this->config->expects($this->any())
             ->method('get')
             ->with('vendor-dir')
-            ->will($this->returnValue('/vendor'));
+            ->willReturn('/vendor');
 
         $first = $method->invoke($downloader, $packageMock, '/path');
         self::assertMatchesRegularExpression('#/vendor/composer/tmp-[a-z0-9]+\.js#', $first);
@@ -116,7 +116,7 @@ class ArchiveDownloaderTest extends TestCase
         $package = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $package->expects($this->any())
             ->method('getDistReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $url = $method->invoke($downloader, $package, $url);
 
         self::assertEquals($expected, $url);
@@ -153,7 +153,7 @@ class ArchiveDownloaderTest extends TestCase
         $package = $this->getMockBuilder('Composer\Package\PackageInterface')->getMock();
         $package->expects($this->any())
             ->method('getDistReference')
-            ->will($this->returnValue('ref'));
+            ->willReturn('ref');
         $url = $method->invoke($downloader, $package, $url);
 
         self::assertEquals($expected, $url);
@@ -212,6 +212,75 @@ class ArchiveDownloaderTest extends TestCase
         } finally {
             (new Filesystem())->removeDirectory($testDir);
         }
+    }
+
+    /**
+     * @dataProvider provideSymlinkedDirArchives
+     * @requires function symlink
+     */
+    public function testInstallRefusesSymlinkedDirectories(bool $merge): void
+    {
+        $testDir = self::getUniqueTmpDirectory();
+        $path = $testDir.'/target';
+        $outsideDir = $testDir.'/outside';
+        mkdir($outsideDir.'/sub', 0777, true);
+        file_put_contents($outsideDir.'/sub/file', 'foo');
+        $vendorDir = $merge ? $path.'/vendor' : $testDir.'/vendor';
+        mkdir($vendorDir, 0777, true);
+        if ($merge) {
+            mkdir($path.'/sub', 0777, true);
+        }
+
+        $config = $this->getMockBuilder('Composer\Config')->getMock();
+        $config->method('get')->willReturn($vendorDir);
+        $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
+
+        $httpDownloader = new HttpDownloader($io, $config);
+        $process = new ProcessExecutor($io);
+        $downloader = new class($io, $config, $httpDownloader, null, null, new Filesystem($process), $process) extends ArchiveDownloader {
+            /** @var string */
+            public $outsideDir = '';
+            /** @var bool */
+            public $merge = false;
+
+            protected function extract(PackageInterface $package, string $file, string $path): PromiseInterface
+            {
+                if ($this->merge) {
+                    mkdir($path.'/pkg', 0777, true);
+                    symlink($this->outsideDir.'/sub', $path.'/pkg/sub');
+                } else {
+                    symlink($this->outsideDir, $path.'/pkg');
+                }
+
+                return \React\Promise\resolve(null);
+            }
+        };
+        $downloader->outsideDir = $outsideDir;
+        $downloader->merge = $merge;
+
+        $package = new Package('foo/bar', '1.0.0.0', '1.0.0');
+        $package->setDistUrl('https://example.org/foo.zip');
+
+        try {
+            $e = null;
+            try {
+                (new Loop($httpDownloader, $process))->wait([$downloader->install($package, $path, false)]);
+            } catch (\RuntimeException $e) {
+            }
+            self::assertInstanceOf(\RuntimeException::class, $e);
+            self::assertFalse(is_link($path));
+            self::assertFileExists($outsideDir.'/sub/file');
+        } finally {
+            (new Filesystem())->removeDirectory($testDir);
+        }
+    }
+
+    public static function provideSymlinkedDirArchives(): array
+    {
+        return [
+            'single top-level symlink' => [false],
+            'nested symlink merged into existing dir' => [true],
+        ];
     }
 
     public static function provideInstallTargets(): array

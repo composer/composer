@@ -15,6 +15,7 @@ namespace Composer\Test\DependencyResolver;
 use Composer\Repository\ArrayRepository;
 use Composer\Repository\LockArrayRepository;
 use Composer\DependencyResolver\DefaultPolicy;
+use Composer\DependencyResolver\Pool;
 use Composer\Package\Link;
 use Composer\Package\AliasPackage;
 use Composer\Repository\RepositorySet;
@@ -399,5 +400,94 @@ class DefaultPolicyTest extends TestCase
         $selected = $policy->selectPreferredPackages($pool, $literals);
 
         self::assertSame($expected, $selected);
+    }
+
+    public function testResultCacheKeyDoesNotCollideWithNumericPrefixedVendorName(): void
+    {
+        $pkg1 = self::getPackage('other/replacer', '1.0');
+        $pkg1->setReplaces([
+            '10up/pkg' => new Link('other/replacer', '10up/pkg', new Constraint('==', '1.0'), Link::TYPE_REPLACE),
+            'up/pkg' => new Link('other/replacer', 'up/pkg', new Constraint('==', '1.0'), Link::TYPE_REPLACE),
+        ]);
+
+        $pkg2 = self::getPackage('10up/replacer', '1.0');
+        $pkg2->setReplaces([
+            '10up/pkg' => new Link('10up/replacer', '10up/pkg', new Constraint('==', '1.0'), Link::TYPE_REPLACE),
+        ]);
+
+        $packages = [$pkg1, $pkg2];
+        for ($i = 3; $i <= 209; $i++) {
+            $packages[] = self::getPackage('filler/pkg-' . $i, '1.0');
+        }
+
+        $pkg210 = self::getPackage('zzz/replacer', '1.0');
+        $pkg210->setReplaces([
+            'up/pkg' => new Link('zzz/replacer', 'up/pkg', new Constraint('==', '1.0'), Link::TYPE_REPLACE),
+        ]);
+        $packages[] = $pkg210;
+
+        $pool = new Pool($packages);
+
+        self::assertSame([2, 1], $this->policy->selectPreferredPackages($pool, [1, 2], '10up/pkg'));
+        self::assertSame([1, 210], $this->policy->selectPreferredPackages($pool, [1, 210], 'up/pkg'));
+    }
+
+    public function testSortingCacheKeyDoesNotCollideWithNumericPrefixedVendorName(): void
+    {
+        $pkg1 = self::getPackage('other/replacer', '2.0');
+        $pkg1->setReplaces([
+            '10up/pkg' => new Link('other/replacer', '10up/pkg', new Constraint('==', '1.0'), Link::TYPE_REPLACE),
+            'up/pkg' => new Link('other/replacer', 'up/pkg', new Constraint('==', '1.0'), Link::TYPE_REPLACE),
+        ]);
+
+        $pkg2 = self::getPackage('10up/replacer', '1.0');
+        $pkg2->setReplaces([
+            '10up/pkg' => new Link('10up/replacer', '10up/pkg', new Constraint('==', '1.0'), Link::TYPE_REPLACE),
+        ]);
+
+        $pkg3 = self::getPackage('other/replacer', '1.0');
+        $pkg3->setReplaces([
+            '10up/pkg' => new Link('other/replacer', '10up/pkg', new Constraint('==', '1.0'), Link::TYPE_REPLACE),
+            'up/pkg' => new Link('other/replacer', 'up/pkg', new Constraint('==', '1.0'), Link::TYPE_REPLACE),
+        ]);
+
+        $packages = [$pkg1, $pkg2, $pkg3];
+        for ($i = 4; $i <= 209; $i++) {
+            $packages[] = self::getPackage('filler/pkg-' . $i, '1.0');
+        }
+
+        $pkg210 = self::getPackage('zzz/replacer', '1.0');
+        $pkg210->setReplaces([
+            'up/pkg' => new Link('zzz/replacer', 'up/pkg', new Constraint('==', '1.0'), Link::TYPE_REPLACE),
+        ]);
+        $packages[] = $pkg210;
+
+        $pool = new Pool($packages);
+
+        // Result cache keys differ ('1,2,3...' vs '1,210...'), isolating the sorting cache key ('1.2' + '10up/pkg' vs '1.210' + 'up/pkg')
+        self::assertSame([2, 1], $this->policy->selectPreferredPackages($pool, [1, 2, 3], '10up/pkg'));
+        self::assertSame([1, 210], $this->policy->selectPreferredPackages($pool, [1, 210], 'up/pkg'));
+    }
+
+    public function testWithinGroupSortingCacheKeyDoesNotCollideWithNumericPrefixedVendorName(): void
+    {
+        $pkg1 = self::getPackage('pkg/foo', 'dev-a');
+        $pkg2 = new AliasPackage(self::getPackage('pkg/foo', 'dev-origin'), 'dev-b', 'dev-b');
+        $pkg3 = self::getPackage('extra/pkg', '1.0');
+
+        $packages = [$pkg1, $pkg2, $pkg3];
+        for ($i = 4; $i <= 209; $i++) {
+            $packages[] = self::getPackage('filler/pkg-' . $i, '1.0');
+        }
+
+        $pkg210 = self::getPackage('pkg/foo', 'dev-c');
+        $packages[] = $pkg210;
+
+        $pool = new Pool($packages);
+
+        // Distinct dev branches preserve within-group usort order through pruneToBestVersion;
+        // 'i1.2' + '10up/pkg' (AliasPackage id 2 beats id 1) must not collide with 'i1.210' + 'up/pkg' (id 1 beats id 210).
+        self::assertSame([2, 3], $this->policy->selectPreferredPackages($pool, [1, 2, 3], '10up/pkg'));
+        self::assertSame([1], $this->policy->selectPreferredPackages($pool, [1, 210], 'up/pkg'));
     }
 }

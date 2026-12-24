@@ -54,7 +54,7 @@ class GitHubDriverTest extends TestCase
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->expects($this->any())
             ->method('isInteractive')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $httpDownloader = $this->getHttpDownloaderMock($io, $this->config);
         $httpDownloader->expects(
@@ -71,12 +71,12 @@ class GitHubDriverTest extends TestCase
 
         $io->expects($this->once())
             ->method('askAndHideAnswer')
-            ->with($this->equalTo('Token (hidden): '))
-            ->will($this->returnValue('sometoken'));
+            ->with('Token (hidden): ')
+            ->willReturn('sometoken');
 
         $io->expects($this->any())
             ->method('setAuthentication')
-            ->with($this->equalTo('github.com'), $this->matchesRegularExpression('{sometoken}'), $this->matchesRegularExpression('{x-oauth-basic}'));
+            ->with('github.com', $this->matchesRegularExpression('{sometoken}'), $this->matchesRegularExpression('{x-oauth-basic}'));
 
         $configSource = $this->getMockBuilder('Composer\Config\ConfigSourceInterface')->getMock();
         $authConfigSource = $this->getMockBuilder('Composer\Config\ConfigSourceInterface')->getMock();
@@ -115,7 +115,7 @@ class GitHubDriverTest extends TestCase
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->expects($this->any())
             ->method('isInteractive')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $httpDownloader = $this->getHttpDownloaderMock($io, $this->config);
         $httpDownloader->expects(
@@ -158,7 +158,7 @@ class GitHubDriverTest extends TestCase
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->expects($this->any())
             ->method('isInteractive')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $httpDownloader = $this->getHttpDownloaderMock($io, $this->config);
         $httpDownloader->expects(
@@ -209,7 +209,7 @@ class GitHubDriverTest extends TestCase
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->expects($this->any())
             ->method('isInteractive')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $httpDownloader = $this->getHttpDownloaderMock($io, $this->config);
         $httpDownloader->expects(
@@ -251,7 +251,7 @@ class GitHubDriverTest extends TestCase
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->expects($this->any())
             ->method('isInteractive')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $httpDownloader = $this->getHttpDownloaderMock($io, $this->config);
         $httpDownloader->expects(
@@ -434,7 +434,7 @@ FUNDING;
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->expects($this->any())
             ->method('isInteractive')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $httpDownloader = $this->getHttpDownloaderMock($io, $this->config);
         $httpDownloader->expects(
@@ -472,7 +472,7 @@ FUNDING;
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->expects($this->any())
             ->method('isInteractive')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         $httpDownloader = $this->getHttpDownloaderMock($io, $this->config);
         $httpDownloader->expects(
@@ -543,7 +543,7 @@ FUNDING;
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->expects($this->any())
             ->method('isInteractive')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
         $io->expects($this->atLeastOnce())
             ->method('writeError')
             ->willReturnCallback(static function (...$args) use (&$messages): void {
@@ -648,7 +648,7 @@ FUNDING;
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->expects($this->any())
             ->method('isInteractive')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
 
         $httpDownloader = $this->getHttpDownloaderMock($io, $this->config);
         $httpDownloader->expects(

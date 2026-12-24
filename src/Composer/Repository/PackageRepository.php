@@ -92,7 +92,7 @@ class PackageRepository extends ArrayRepository implements AdvisoryProviderInter
             if (isset($packageConstraintMap[$packageName])) {
                 $advisories[$packageName] = array_values(array_filter(array_map(static function (array $data) use ($packageName, $packageConstraintMap, $parser) {
                     $advisory = PartialSecurityAdvisory::create($packageName, $data, $parser);
-                    if (!$advisory->affectedVersions->matches($packageConstraintMap[$packageName])) {
+                    if (!$advisory->affectsVersions($packageConstraintMap[$packageName])) {
                         return null;
                     }
 

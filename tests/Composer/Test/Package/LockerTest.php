@@ -40,11 +40,11 @@ class LockerTest extends TestCase
         $json
             ->expects($this->any())
             ->method('exists')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
         $json
             ->expects($this->any())
             ->method('read')
-            ->will($this->returnValue(['packages' => []]));
+            ->willReturn(['packages' => []]);
 
         self::assertTrue($locker->isLocked());
     }
@@ -59,7 +59,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('exists')
-            ->will($this->returnValue(false));
+            ->willReturn(false);
 
         self::expectException('LogicException');
 
@@ -76,16 +76,16 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('exists')
-            ->will($this->returnValue(true));
+            ->willReturn(true);
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue([
+            ->willReturn([
                 'packages' => [
                     ['name' => 'pkg1', 'version' => '1.0.0-beta'],
                     ['name' => 'pkg2', 'version' => '0.1.10'],
                 ],
-            ]));
+            ]);
 
         $repo = $locker->getLockedRepository();
         self::assertNotNull($repo->findPackage('pkg1', '1.0.0-beta'));
@@ -143,7 +143,7 @@ class LockerTest extends TestCase
         $package1
             ->expects($this->once())
             ->method('getPrettyName')
-            ->will($this->returnValue('pkg1'));
+            ->willReturn('pkg1');
 
         self::expectException('LogicException');
 
@@ -161,7 +161,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue(['hash' => hash('md5', $jsonContent)]));
+            ->willReturn(['hash' => hash('md5', $jsonContent)]);
 
         self::assertTrue($locker->isFresh());
     }
@@ -176,7 +176,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue(['hash' => $this->getJsonContent(['name' => 'test2'])]));
+            ->willReturn(['hash' => $this->getJsonContent(['name' => 'test2'])]);
 
         self::assertFalse($locker->isFresh());
     }
@@ -192,7 +192,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue(['hash' => hash('md5', $jsonContent . '  '), 'content-hash' => hash('md5', $jsonContent)]));
+            ->willReturn(['hash' => hash('md5', $jsonContent . '  '), 'content-hash' => hash('md5', $jsonContent)]);
 
         self::assertTrue($locker->isFresh());
     }
@@ -208,7 +208,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue(['content-hash' => hash('md5', $jsonContent)]));
+            ->willReturn(['content-hash' => hash('md5', $jsonContent)]);
 
         self::assertTrue($locker->isFresh());
     }
@@ -225,7 +225,7 @@ class LockerTest extends TestCase
         $json
             ->expects($this->once())
             ->method('read')
-            ->will($this->returnValue(['hash' => $differentHash, 'content-hash' => $differentHash]));
+            ->willReturn(['hash' => $differentHash, 'content-hash' => $differentHash]);
 
         self::assertFalse($locker->isFresh());
     }
@@ -240,6 +240,56 @@ class LockerTest extends TestCase
 
         self::assertNotSame(Locker::getContentHash(JsonFile::encode($base)), Locker::getContentHash(JsonFile::encode($withPolicy)));
         self::assertSame(Locker::getContentHash(JsonFile::encode($base)), Locker::getContentHash(JsonFile::encode($withOtherConfig)));
+    }
+
+    public function testUpdateHashKeepsTheNewLockMtimeAndTouchesAnUpToDateVendorDir(): void
+    {
+        [$lockPath, $vendorDir, $composerJson] = $this->setUpHashUpdate(time() - 30, time() - 20);
+
+        $locker = new Locker(new NullIO(), new JsonFile($lockPath), $this->createInstallationManagerMock(), $composerJson);
+        $locker->updateHash(new JsonFile(dirname($lockPath).'/composer.json'), null, $vendorDir);
+
+        clearstatcache();
+        $lock = json_decode((string) file_get_contents($lockPath), true);
+        self::assertIsArray($lock);
+        self::assertArrayHasKey('content-hash', $lock);
+        self::assertSame(Locker::getContentHash($composerJson), $lock['content-hash']);
+        self::assertGreaterThan(time() - 20, filemtime($lockPath));
+        self::assertGreaterThanOrEqual(filemtime($lockPath), filemtime($vendorDir));
+    }
+
+    public function testUpdateHashLeavesAnOutdatedVendorDirAlone(): void
+    {
+        $vendorMtime = time() - 30;
+        [$lockPath, $vendorDir, $composerJson] = $this->setUpHashUpdate(time() - 20, $vendorMtime);
+
+        $locker = new Locker(new NullIO(), new JsonFile($lockPath), $this->createInstallationManagerMock(), $composerJson);
+        $locker->updateHash(new JsonFile(dirname($lockPath).'/composer.json'), null, $vendorDir);
+
+        clearstatcache();
+        self::assertSame($vendorMtime, filemtime($vendorDir));
+    }
+
+    /**
+     * @return array{string, string, string} lock path, vendor dir and the new composer.json contents
+     */
+    private function setUpHashUpdate(int $lockMtime, int $vendorMtime): array
+    {
+        $dir = $this->initTempComposer(['require' => ['acme/foo' => '^1.0']], [], [
+            'content-hash' => 'stale',
+            'packages' => [],
+            'packages-dev' => [],
+            'stability-flags' => new \stdClass(),
+            'platform' => new \stdClass(),
+            'platform-dev' => new \stdClass(),
+        ]);
+        $composerJson = JsonFile::encode(['require' => ['acme/foo' => '^2.0']])."\n";
+        file_put_contents($dir.'/composer.json', $composerJson);
+        mkdir($dir.'/vendor');
+        touch($dir.'/composer.lock', $lockMtime);
+        touch($dir.'/vendor', $vendorMtime);
+
+        return [$dir.'/composer.lock', $dir.'/vendor', $composerJson];
     }
 
     /**

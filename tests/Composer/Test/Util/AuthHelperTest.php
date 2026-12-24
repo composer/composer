@@ -132,6 +132,7 @@ class AuthHelperTest extends TestCase
         ];
         $this->expectsAuthentication($origin, $auth);
         $options = $this->authHelper->addAuthenticationOptions($options, $origin, $url);
+        self::assertArrayHasKey('ssl', $options);
 
         self::assertSame($certificateConfiguration, $options['ssl']);
     }
@@ -751,7 +752,7 @@ class AuthHelperTest extends TestCase
     public function testAddAuthenticationHeaderDeprecation(): void
     {
         set_error_handler(
-            static function (int $errno, string $errstr) {
+            static function (int $errno, string $errstr): void {
                 throw new \RuntimeException($errstr);
             },
             E_USER_DEPRECATED
@@ -794,7 +795,7 @@ class AuthHelperTest extends TestCase
     public function testFindAuthOrigin(string $origin, bool $originResult, string $originToPass, bool $originToPassResult, ?string $expectedResult = null): void
     {
         $this->io->method('hasAuthentication')
-            ->willReturnCallback(function ($originInTheCall) use ($origin, $originResult, $originToPass, $originToPassResult) {
+            ->willReturnCallback(function ($originInTheCall) use ($origin, $originResult, $originToPass, $originToPassResult): bool {
                if ($origin === $originInTheCall) {
                    return $originResult;
                }
@@ -833,6 +834,29 @@ class AuthHelperTest extends TestCase
         );
 
         self::assertSame(['retry' => true, 'storeAuth' => false], $result);
+    }
+
+    public function testPromptAuthIfNeededReportsWhyGitHubRefusedTheTokenWhenNotInteractive(): void
+    {
+        $this->config->method('get')->willReturnMap([
+            ['github-domains', 0, ['github.com']],
+            ['gitlab-domains', 0, []],
+        ]);
+        $this->io->method('hasAuthentication')->with('github.com')->willReturn(true);
+        $this->io->method('isInteractive')->willReturn(false);
+
+        self::expectException('Composer\Downloader\TransportException');
+        self::expectExceptionMessage('Could not authenticate against github.com: Could not fetch https://api.github.com/repos/acme/sdk/zipball/abc: `acme` forbids access via a personal access token (classic).');
+
+        $this->authHelper->promptAuthIfNeeded(
+            'https://api.github.com/repos/acme/sdk/zipball/abc',
+            'github.com',
+            403,
+            'HTTP/2 403 ',
+            [],
+            1,
+            '{"message":"`acme` forbids access via a personal access token (classic).","status":"403"}'
+        );
     }
 
     public static function findAuthOriginProvider() : array
@@ -885,10 +909,10 @@ class AuthHelperTest extends TestCase
 
     public function testStripCredentialHeadersOnRedirect(): void
     {
-        $options = ['http' => ['header' => ['Authorization: Bearer abc', 'Proxy-Authorization: Basic xyz', 'Cookie: a=b', 'Accept: */*']]];
+        $options = ['http' => ['header' => ['Authorization: Bearer abc', 'Proxy-Authorization: Basic xyz', 'Cookie: a=b', 'Accept: */*', 'X-Api-Key: secret', 'Private-Token: secret', 'User-Agent: Composer', 'If-Modified-Since: Mon, 09 Nov 2026 00:00:00 GMT']]];
 
         self::assertSame($options, AuthHelper::stripCredentialHeadersOnRedirect($options, 'https://example.org/a', 'https://EXAMPLE.org:443/b'));
-        self::assertSame(['Proxy-Authorization: Basic xyz', 'Accept: */*'], AuthHelper::stripCredentialHeadersOnRedirect($options, 'https://example.org/a', 'https://example.net/b')['http']['header']);
+        self::assertSame(['Proxy-Authorization: Basic xyz', 'Accept: */*', 'User-Agent: Composer', 'If-Modified-Since: Mon, 09 Nov 2026 00:00:00 GMT'], AuthHelper::stripCredentialHeadersOnRedirect($options, 'https://example.org/a', 'https://example.net/b')['http']['header']);
 
         $stringHeaders = ['http' => ['header' => "Accept: */*\nAuthorization: Bearer abc"]];
         self::assertSame(['Accept: */*'], AuthHelper::stripCredentialHeadersOnRedirect($stringHeaders, 'https://example.org/a', 'http://example.org/b')['http']['header']);

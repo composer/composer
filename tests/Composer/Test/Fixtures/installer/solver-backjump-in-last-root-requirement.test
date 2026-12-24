@@ -1,0 +1,37 @@
+--TEST--
+Root requirements are decided again after the solver backjumps to level 1 while deciding the last root requirement
+--COMPOSER--
+{
+    "repositories": [
+        {
+            "type": "package",
+            "package": [
+                { "name": "root/req", "version": "1.0.0", "require": { "dep/contracts": "1.0.0" } },
+                { "name": "root/req", "version": "1.0.x-dev", "require": { "dep/contracts": "1.1.0" } },
+                { "name": "dep/contracts", "version": "1.0.0" },
+                { "name": "dep/contracts", "version": "1.1.0" },
+                { "name": "lib/yaml", "version": "1.0.0", "require": { "dep/contracts": "^1.0" } },
+                { "name": "z/a", "version": "2.0.0", "require": { "lib/b": "1.0.0", "lib/c": "^2.0" } },
+                { "name": "z/a", "version": "1.0.0" },
+                { "name": "tool/meta", "version": "1.0.0", "require": { "lib/yaml": "*" } },
+                { "name": "lib/b", "version": "1.0.0", "conflict": { "lib/c": "^2.0" } },
+                { "name": "lib/c", "version": "2.0.0" }
+            ]
+        }
+    ],
+    "require": {
+        "tool/meta": "^1.0",
+        "root/req": "^1.0",
+        "z/a": "*"
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
+--RUN--
+update
+--EXPECT--
+Installing dep/contracts (1.0.0)
+Installing root/req (1.0.0)
+Installing lib/yaml (1.0.0)
+Installing tool/meta (1.0.0)
+Installing z/a (1.0.0)

@@ -32,6 +32,7 @@ use Composer\Config;
 use Composer\EventDispatcher\EventDispatcher;
 use Composer\Util\Platform;
 use PHPUnit\Framework\MockObject\MockObject;
+use Symfony\Component\Process\Process;
 
 class AutoloadGeneratorTest extends TestCase
 {
@@ -119,7 +120,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->config->expects($this->atLeastOnce())
             ->method('get')
-            ->will($this->returnCallback(function ($arg) {
+            ->willReturnCallback(function ($arg) {
                 $ret = null;
                 if (isset($this->configValueMap[$arg])) {
                     $ret = $this->configValueMap[$arg];
@@ -129,7 +130,7 @@ class AutoloadGeneratorTest extends TestCase
                 }
 
                 return $ret;
-            }));
+            });
 
         $this->origDir = Platform::getCwd();
         chdir($this->workingDir);
@@ -139,7 +140,7 @@ class AutoloadGeneratorTest extends TestCase
             ->getMock();
         $this->im->expects($this->any())
             ->method('getInstallPath')
-            ->will($this->returnCallback(function ($package): ?string {
+            ->willReturnCallback(function ($package): ?string {
                 if ($package->getType() === 'metapackage') {
                     return null;
                 }
@@ -147,7 +148,7 @@ class AutoloadGeneratorTest extends TestCase
                 $targetDir = $package->getTargetDir();
 
                 return $this->vendorDir.'/'.$package->getName() . ($targetDir ? '/'.$targetDir : '');
-            }));
+            });
         $this->repository = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
         $this->repository->expects($this->any())
             ->method('getDevPackageNames')
@@ -174,6 +175,86 @@ class AutoloadGeneratorTest extends TestCase
         }
     }
 
+    /**
+     * @dataProvider provideClassLoaderPrecedence
+     */
+    public function testClassLoaderRespectsAutoloaderPrecedence(bool $prepend, string $mode, string $expected): void
+    {
+        $this->configValueMap['prepend-autoloader'] = $prepend;
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, 'Precedence');
+
+        // Use a fresh process because PHPUnit has already loaded ClassLoader
+        $script = <<<'PHP'
+<?php
+$mode = $argv[1];
+
+if ('preloaded' === $mode) {
+    require __DIR__.'/composer/ClassLoader.php';
+}
+
+spl_autoload_register(static function ($class) use ($mode) {
+    if ('Composer\Autoload\ClassLoader' === $class) {
+        echo 'called ';
+
+        if ('provide' === $mode) {
+            require __DIR__.'/composer/ClassLoader.php';
+        }
+    }
+});
+$loader = require __DIR__.'/autoload.php';
+echo spl_autoload_functions()[0] === [$loader, 'loadClass'] ? 'first' : 'last';
+PHP;
+        file_put_contents($this->vendorDir.'/check.php', $script);
+        $process = new Process([PHP_BINARY, '-n', $this->vendorDir.'/check.php', $mode]);
+        $process->run();
+
+        self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        self::assertSame($expected, $process->getOutput());
+    }
+
+    /**
+     * @return iterable<string, array{bool, string, string}>
+     */
+    public static function provideClassLoaderPrecedence(): iterable
+    {
+        yield 'prepend bypasses existing loader' => [true, 'provide', 'first'];
+        yield 'prepend reuses loaded class' => [true, 'preloaded', 'first'];
+        yield 'append uses existing loader' => [false, 'provide', 'called last'];
+        yield 'append falls back to bundled class' => [false, 'miss', 'called last'];
+        yield 'append reuses loaded class' => [false, 'preloaded', 'last'];
+    }
+
+    /**
+     * @requires PHP < 8.0
+     */
+    public function testAppendingDoesNotInvokeLegacyAutoload(): void
+    {
+        $this->configValueMap['prepend-autoloader'] = false;
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, 'Legacy');
+
+        // Define __autoload() in isolation, before any SPL autoloader is registered
+        $script = <<<'PHP'
+<?php
+function __autoload($class)
+{
+    throw new RuntimeException('Unexpected legacy autoload of '.$class);
+}
+
+$loader = require __DIR__.'/autoload.php';
+echo spl_autoload_functions() === [[$loader, 'loadClass']] ? 'ok' : 'unexpected autoloaders';
+PHP;
+        file_put_contents($this->vendorDir.'/legacy.php', $script);
+        $process = new Process([PHP_BINARY, '-n', '-d', 'error_reporting=E_ALL & ~E_DEPRECATED', $this->vendorDir.'/legacy.php']);
+        $process->run();
+
+        self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        self::assertSame('ok', $process->getOutput());
+    }
+
     public function testRootPackageAutoloading(): void
     {
         $package = new RootPackage('root/a', '1.0', '1.0');
@@ -191,7 +272,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->fs->ensureDirectoryExists($this->workingDir.'/composer');
         $this->fs->ensureDirectoryExists($this->workingDir.'/src/Lala/Test');
@@ -236,7 +317,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->fs->ensureDirectoryExists($this->workingDir.'/composer');
         $this->fs->ensureDirectoryExists($this->workingDir.'/src/Main');
@@ -271,7 +352,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->fs->ensureDirectoryExists($this->workingDir.'/composer');
         $this->fs->ensureDirectoryExists($this->workingDir.'/src/Main');
@@ -306,7 +387,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/src/Main');
@@ -319,6 +400,26 @@ class AutoloadGeneratorTest extends TestCase
         self::assertAutoloadFiles('main3', $this->vendorDir.'/composer');
         self::assertAutoloadFiles('psr4_3', $this->vendorDir.'/composer', 'psr4');
         self::assertAutoloadFiles('classmap3', $this->vendorDir.'/composer', 'classmap');
+    }
+
+    public function testRootPackageAutoloadingFromVendorDir(): void
+    {
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $package->setAutoload([
+            'psr-4' => ['' => 'composer-test-autoload/'],
+        ]);
+
+        $this->repository->expects($this->once())
+            ->method('getCanonicalPackages')
+            ->willReturn([]);
+
+        $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
+
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', false, 'VendorDirPsr4');
+        self::assertStringContainsString(
+            "public static \$fallbackDirsPsr4 = array (\n        0 => __DIR__ . '/..',\n    );",
+            (string) file_get_contents($this->vendorDir.'/composer/autoload_static.php')
+        );
     }
 
     public function testRootPackageAutoloadingAlternativeVendorDir(): void
@@ -335,7 +436,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->vendorDir .= '/subdir';
 
@@ -362,7 +463,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a');
         $this->fs->ensureDirectoryExists($this->workingDir.'/src');
@@ -390,7 +491,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a');
         $this->fs->ensureDirectoryExists($this->workingDir.'/src');
@@ -423,7 +524,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a/a/src');
@@ -455,7 +556,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/b/b/src');
@@ -490,7 +591,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a/a/src');
@@ -520,7 +621,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/b/b/src/C');
         file_put_contents($this->vendorDir.'/b/b/src/C/C.php', '<?php namespace B\\C; class C {}');
@@ -557,7 +658,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a/a/src');
@@ -602,7 +703,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a/a/src');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/b/b/src');
@@ -653,7 +754,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([$vendorPackage]));
+            ->willReturn([$vendorPackage]);
 
         $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, 'Phar');
 
@@ -673,7 +774,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, '_8');
         self::assertFileExists($this->vendorDir.'/composer/autoload_classmap.php', "ClassMap file needs to be generated.");
@@ -696,7 +797,7 @@ class AutoloadGeneratorTest extends TestCase
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->fs->ensureDirectoryExists($this->workingDir.'/psr0/psr0');
         $this->fs->ensureDirectoryExists($this->workingDir.'/psr4');
@@ -742,7 +843,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a/a/src');
@@ -783,7 +884,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([$vendorPackage]));
+            ->willReturn([$vendorPackage]);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/b/b/src');
@@ -823,7 +924,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([$vendorPackage]));
+            ->willReturn([$vendorPackage]);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/b/b/src');
@@ -870,7 +971,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a/a/target/src');
@@ -912,7 +1013,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a/a/src');
@@ -957,7 +1058,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a/a/src');
@@ -1006,7 +1107,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a/a/src');
@@ -1057,7 +1158,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a/a');
         $this->fs->ensureDirectoryExists($this->vendorDir.'/b/b');
@@ -1196,7 +1297,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir . '/z/foo');
         $this->fs->ensureDirectoryExists($this->vendorDir . '/b/bar');
@@ -1257,7 +1358,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->workingDir.'/lib/A/B');
         $this->fs->ensureDirectoryExists($this->workingDir.'/src/');
@@ -1347,7 +1448,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method("getCanonicalPackages")
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
 
@@ -1376,7 +1477,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method("getCanonicalPackages")
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         mkdir($this->vendorDir."/composer", 0777, true);
 
@@ -1405,7 +1506,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method("getCanonicalPackages")
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         mkdir($this->vendorDir."/composer", 0777, true);
 
@@ -1434,7 +1535,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method("getCanonicalPackages")
-            ->will($this->returnValue($packages));
+            ->willReturn($packages);
 
         mkdir($this->vendorDir."/composer", 0777, true);
 
@@ -1448,7 +1549,7 @@ EOF;
         $this->eventDispatcher
             ->expects($this->exactly(2))
             ->method('dispatchScript')
-            ->willReturnCallback(static function ($type, $dev) {
+            ->willReturnCallback(static function ($type, $dev): int {
                 static $series = [
                     [ScriptEvents::PRE_AUTOLOAD_DUMP, false],
                     [ScriptEvents::POST_AUTOLOAD_DUMP, false],
@@ -1464,7 +1565,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->generator->setRunScripts(true);
         $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, '_8');
@@ -1480,7 +1581,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->configValueMap['use-include-path'] = true;
 
@@ -1520,18 +1621,18 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([$vendorPackage]));
+            ->willReturn([$vendorPackage]);
 
         $im = $this->getMockBuilder('Composer\Installer\InstallationManager')
             ->disableOriginalConstructor()
             ->getMock();
         $im->expects($this->any())
             ->method('getInstallPath')
-            ->will($this->returnCallback(static function ($package) use ($vendorDir): string {
+            ->willReturnCallback(static function ($package) use ($vendorDir): string {
                 $targetDir = $package->getTargetDir();
 
                 return $vendorDir.'/'.$package->getName() . ($targetDir ? '/'.$targetDir : '');
-            }));
+            });
 
         $this->fs->ensureDirectoryExists($workingDir.'/src/Foo');
         $this->fs->ensureDirectoryExists($workingDir.'/classmap');
@@ -1622,7 +1723,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->fs->ensureDirectoryExists($this->workingDir.'/src/Foo');
         $this->fs->ensureDirectoryExists($this->workingDir.'/classmap/excluded');
@@ -1699,7 +1800,7 @@ EOF;
 
         $this->repository->expects($this->any())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([$dep]));
+            ->willReturn([$dep]);
 
         $dep->setAutoload([
             'psr-0' => ['Foo' => './src'],
@@ -1764,6 +1865,7 @@ EOF;
         ]);
         $map = $this->generator->buildPackageMap($this->im, $package, [$dep]);
         $parsed = $this->generator->parseAutoloads($map, $package);
+        self::assertArrayHasKey('exclude-from-classmap', $parsed);
         self::assertSame([
             preg_quote(strtr((string) realpath(dirname($this->workingDir)), '\\', '/')).'/excludedroot($|/)',
             preg_quote(strtr((string) realpath($this->workingDir), '\\', '/')).'/root/excl($|/)',
@@ -1781,7 +1883,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->fs->ensureDirectoryExists($this->workingDir.'/Foo');
         file_put_contents($this->workingDir.'/Foo/Bar.php', '<?php namespace Foo; class Bar {}');
@@ -1848,7 +1950,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->fs->ensureDirectoryExists($this->vendorDir.'/a');
 
@@ -1911,7 +2013,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->fs->ensureDirectoryExists($this->workingDir.'/composer');
         $this->fs->ensureDirectoryExists($this->workingDir.'/src/Lala/Test');
@@ -1977,7 +2079,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $this->generator->setPlatformRequirementFilter(PlatformRequirementFilterFactory::fromBoolOrList($ignorePlatformReqs));
         $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, '_1');
@@ -2144,7 +2246,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         // Capture IO output to check for warnings
         $io = new BufferIO();
@@ -2190,7 +2292,7 @@ EOF;
 
         $this->repository->expects($this->once())
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $classMap = $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', false, '_9');
 

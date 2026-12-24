@@ -55,6 +55,7 @@ class FilterListApiClient
 
         $options = $this->options;
         $options['http']['method'] = 'POST';
+        $options['idempotent'] = true;
         if (isset($options['http']['header'])) {
             $options['http']['header'] = (array) $options['http']['header'];
         }

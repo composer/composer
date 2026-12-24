@@ -6,13 +6,6 @@ class ComposerAutoloaderInitFilesAutoload
 {
     private static $loader;
 
-    public static function loadClassLoader($class)
-    {
-        if ('Composer\Autoload\ClassLoader' === $class) {
-            require __DIR__ . '/ClassLoader.php';
-        }
-    }
-
     /**
      * @return \Composer\Autoload\ClassLoader
      */
@@ -22,9 +15,10 @@ class ComposerAutoloaderInitFilesAutoload
             return self::$loader;
         }
 
-        spl_autoload_register(array('ComposerAutoloaderInitFilesAutoload', 'loadClassLoader'), true, true);
+        if (!class_exists('Composer\Autoload\ClassLoader', false)) {
+            require __DIR__ . '/ClassLoader.php';
+        }
         self::$loader = $loader = new \Composer\Autoload\ClassLoader(\dirname(__DIR__));
-        spl_autoload_unregister(array('ComposerAutoloaderInitFilesAutoload', 'loadClassLoader'));
 
         $includePaths = require __DIR__ . '/include_paths.php';
         $includePaths[] = get_include_path();

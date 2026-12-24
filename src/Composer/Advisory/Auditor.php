@@ -90,9 +90,9 @@ class Auditor
             $allAdvisories = $result['advisories'];
             $unreachableRepos = $result['unreachableRepos'];
 
-            // we need the CVE & remote IDs set to filter ignores correctly so if we have any matches using the optimized codepath above
+            // we need the CVE & remote IDs and severity set to filter ignores correctly so if we have any matches using the optimized codepath above
             // and ignores are set then we need to query again the full data to make sure it can be filtered
-            if ($format === self::FORMAT_SUMMARY && $this->needsCompleteAdvisoryLoad($allAdvisories, $ignoreList)) {
+            if ($format === self::FORMAT_SUMMARY && $this->needsCompleteAdvisoryLoad($allAdvisories, $ignoreList, $ignoredSeverities)) {
                 $result = $repoSet->getMatchingSecurityAdvisories($packages, false, $policyConfig->ignoreUnreachable->audit);
                 $allAdvisories = $result['advisories'];
                 $unreachableRepos = array_merge($unreachableRepos, $result['unreachableRepos']);
@@ -174,8 +174,8 @@ class Auditor
 
                 return $carry;
             }, []);
-            $json['filter'] = array_map(static function (array $entries) {
-                return array_map(static function (FilterListEntry $entry) {
+            $json['filter'] = array_map(static function (array $entries): array {
+                return array_map(static function (FilterListEntry $entry): array {
                     $data = (array) $entry;
                     $data['constraint'] = $entry->constraint->getPrettyString();
 
@@ -271,8 +271,9 @@ class Auditor
     /**
      * @param array<string, array<SecurityAdvisory|PartialSecurityAdvisory>> $advisories
      * @param array<string, string|null> $ignoreList
+     * @param array<string, string|null> $ignoredSeverities
      */
-    public function needsCompleteAdvisoryLoad(array $advisories, array $ignoreList): bool
+    public function needsCompleteAdvisoryLoad(array $advisories, array $ignoreList, array $ignoredSeverities): bool
     {
         if (\count($advisories) === 0) {
             return false;
@@ -280,14 +281,19 @@ class Auditor
 
         // no partial advisories present
         if (array_all($advisories, static function (array $pkgAdvisories) {
-            return array_all($pkgAdvisories, static function ($advisory) { return $advisory instanceof SecurityAdvisory; });
+            return array_all($pkgAdvisories, static function ($advisory): bool { return $advisory instanceof SecurityAdvisory; });
         })) {
             return false;
         }
 
+        // partial advisories have no severity so they need to be fully loaded to be filtered by severity
+        if (\count($ignoredSeverities) > 0) {
+            return true;
+        }
+
         $ignoredIds = array_keys($ignoreList);
 
-        return array_any($ignoredIds, static function (string $id) {
+        return array_any($ignoredIds, static function (string $id): bool {
             return !str_starts_with($id, 'PKSA-');
         });
     }

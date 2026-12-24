@@ -13,6 +13,7 @@
 namespace Composer\Command;
 
 use Composer\Package\CompletePackageInterface;
+use Composer\Pcre\Preg;
 use Composer\Repository\RepositoryInterface;
 use Composer\Repository\RootPackageRepository;
 use Composer\Repository\RepositoryFactory;
@@ -104,7 +105,8 @@ EOT
             $url = $package->getHomepage();
         }
 
-        if (!$url || !filter_var($url, FILTER_VALIDATE_URL)) {
+        // only web URLs are handed to the system, as it may execute other kinds
+        if (!$url || !filter_var($url, FILTER_VALIDATE_URL) || !Preg::isMatch('{^https?://}i', $url)) {
             return false;
         }
 

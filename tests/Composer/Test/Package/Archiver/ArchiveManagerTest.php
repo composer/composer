@@ -13,8 +13,10 @@
 namespace Composer\Test\Package\Archiver;
 
 use Composer\IO\NullIO;
+use Composer\Downloader\DownloadManager;
 use Composer\Factory;
 use Composer\Package\Archiver\ArchiveManager;
+use Composer\Package\Archiver\ArchiverInterface;
 use Composer\Package\CompletePackage;
 use Composer\Util\Loop;
 use Composer\Test\Mock\FactoryMock;
@@ -99,6 +101,76 @@ class ArchiveManagerTest extends ArchiverTestCase
         unlink($target);
     }
 
+    public function testArchiveWithoutOverwriteCleansUpDownloadedSources(): void
+    {
+        $sourcePaths = [];
+        $manager = $this->createManagerWithFakeDownloads($sourcePaths);
+        $manager->setOverwriteFiles(false);
+
+        $package = $this->setupPackage();
+        $target = $this->getTargetName($package, 'tar');
+        $this->filesystem->ensureDirectoryExists($this->targetDir);
+        file_put_contents($target, 'existing archive');
+        touch($target, $mtime = time() - 3600);
+
+        $result = $manager->archive($package, 'tar', $this->targetDir);
+
+        self::assertSame(realpath($target), realpath($result));
+        self::assertStringEqualsFile($target, 'existing archive');
+        clearstatcache(true, $target);
+        self::assertSame($mtime, filemtime($target));
+        self::assertCount(1, $sourcePaths);
+        self::assertDirectoryDoesNotExist($sourcePaths[0]);
+    }
+
+    public function testArchiveWithoutOverwriteSkipsDownloadForExistingCustomFileName(): void
+    {
+        $dm = $this->getMockBuilder(DownloadManager::class)->disableOriginalConstructor()->getMock();
+        $dm->expects($this->never())->method('download');
+        $dm->expects($this->never())->method('install');
+        $manager = (new Factory())->createArchiveManager(Factory::createConfig(), $dm, new Loop(Factory::createHttpDownloader(new NullIO, FactoryMock::createConfig())));
+        $manager->setOverwriteFiles(false);
+
+        $target = $this->targetDir.'/custom-name.tar';
+        $this->filesystem->ensureDirectoryExists($this->targetDir);
+        file_put_contents($target, 'existing archive');
+
+        $result = $manager->archive($this->setupPackage(), 'tar', $this->targetDir, 'custom-name');
+
+        self::assertSame(realpath($target), realpath($result));
+        self::assertStringEqualsFile($target, 'existing archive');
+    }
+
+    public function testArchiveFailureCleansUpDownloadedSourcesAndTempArchive(): void
+    {
+        $tempTargets = [];
+        $archiver = $this->getMockBuilder(ArchiverInterface::class)->getMock();
+        $archiver->method('supports')->willReturn(true);
+        $archiver->method('archive')->willReturnCallback(static function (string $sources, string $target) use (&$tempTargets): string {
+            $tempTargets[] = $target;
+            file_put_contents($target, 'partial');
+
+            throw new \RuntimeException('Archiving failed');
+        });
+
+        $sourcePaths = [];
+        $manager = $this->createManagerWithFakeDownloads($sourcePaths, $archiver);
+        $package = $this->setupPackage();
+
+        try {
+            $manager->archive($package, 'tar', $this->targetDir);
+            self::fail('Expected the archiver exception to propagate');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Archiving failed', $e->getMessage());
+        }
+
+        self::assertCount(1, $sourcePaths);
+        self::assertDirectoryDoesNotExist($sourcePaths[0]);
+        self::assertCount(1, $tempTargets);
+        self::assertFileDoesNotExist($tempTargets[0]);
+        self::assertFileDoesNotExist($this->getTargetName($package, 'tar'));
+    }
+
     public function testGetPackageFilenameParts(): void
     {
         $expected = [
@@ -121,6 +193,32 @@ class ArchiveManagerTest extends ArchiverTestCase
             'archivertest-archivertest-master-4f26ae',
             $this->manager->getPackageFilename($package)
         );
+    }
+
+    /**
+     * @param list<string> $sourcePaths receives the paths the sources were downloaded to
+     */
+    protected function createManagerWithFakeDownloads(array &$sourcePaths, ?ArchiverInterface $archiver = null): ArchiveManager
+    {
+        $dm = $this->getMockBuilder(DownloadManager::class)->disableOriginalConstructor()->getMock();
+        $dm->method('download')->willReturnCallback(static function ($package, string $path) use (&$sourcePaths) {
+            $sourcePaths[] = $path;
+            file_put_contents($path.'/file.txt', 'content');
+
+            return \React\Promise\resolve(null);
+        });
+        $dm->method('install')->willReturn(\React\Promise\resolve(null));
+
+        $loop = new Loop(Factory::createHttpDownloader(new NullIO, FactoryMock::createConfig()));
+
+        if (null !== $archiver) {
+            $manager = new ArchiveManager($dm, $loop);
+            $manager->addArchiver($archiver);
+
+            return $manager;
+        }
+
+        return (new Factory())->createArchiveManager(Factory::createConfig(), $dm, $loop);
     }
 
     protected function getTargetName(CompletePackage $package, string $format, ?string $fileName = null): string

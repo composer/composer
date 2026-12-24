@@ -212,6 +212,11 @@ parameters:
 			path: ../src/Composer/Util/NoProxyPattern.php
 
 		-
+			message: "#^Casting to string something that's already string\\.$#"
+			count: 1
+			path: ../src/Composer/Util/Perforce.php
+
+		-
 			message: "#^Parameter \\#1 \\$stream of function fclose expects resource, resource\\|false given\\.$#"
 			count: 2
 			path: ../src/Composer/Util/Perforce.php

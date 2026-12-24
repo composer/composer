@@ -242,8 +242,11 @@ class RepositorySet
                 break;
             }
 
-            $result = $repository->loadPackages($nameMap, $this->acceptableStabilities, $this->stabilityFlags);
-            foreach ($result['namesFound'] as $name) {
+            // Subclasses may override loadPackages to restrict which names are visible.
+            $namesFound = get_class($repository) === ComposerRepository::class
+                ? $repository->preloadPackages($nameMap, $this->acceptableStabilities, $this->stabilityFlags)
+                : $repository->loadPackages($nameMap, $this->acceptableStabilities, $this->stabilityFlags)['namesFound'];
+            foreach ($namesFound as $name) {
                 // like findPackages, do not query lower priority repositories for names already found
                 unset($nameMap[$name]);
             }

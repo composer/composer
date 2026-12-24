@@ -466,6 +466,7 @@ class JsonFileTest extends TestCase
         $data = (string) file_get_contents(__DIR__ . '/Fixtures/composer-lock-merge-conflict-extended.txt');
 
         $json = JsonFile::parseJson($data, '/path/to/composer.lock');
+        self::assertArrayHasKey('content-hash', $json);
         self::assertSame('VCS merge conflict detected. Please run `composer update --lock`.', $json['content-hash']);
     }
 

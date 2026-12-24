@@ -116,5 +116,15 @@ OUTPUT
         ,
             ['vendor/devpackage' => 'https://example.org/dev'],
         ];
+
+        yield 'A URL which is not a web URL' => [
+            ['repositories' => []],
+            ['packages' => ['vendor/package']],
+            <<<OUTPUT
+<warning>Invalid or missing repository URL for vendor/package</warning>
+OUTPUT
+        ,
+            ['vendor/package' => 'file:///srv/example'],
+        ];
     }
 }

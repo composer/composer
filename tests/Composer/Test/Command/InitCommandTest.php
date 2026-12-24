@@ -38,7 +38,9 @@ class InitCommandTest extends TestCase
     public function testParseValidAuthorString(string $name, ?string $email, string $input): void
     {
         $author = $this->callParseAuthorString(new InitCommand, $input);
+        self::assertArrayHasKey('name', $author);
         self::assertSame($name, $author['name']);
+        self::assertArrayHasKey('email', $author);
         self::assertSame($email, $author['email']);
     }
 
@@ -377,6 +379,11 @@ class InitCommandTest extends TestCase
             InvalidArgumentException::class,
             null,
             ['--name' => 'test'],
+        ];
+        yield 'invalid name argument that used to exhaust the backtrack limit' => [
+            InvalidArgumentException::class,
+            'The package name php-regex/regex-parser-symfony-Bundle is invalid',
+            ['--name' => 'php-regex/regex-parser-symfony-Bundle'],
         ];
         yield 'invalid author argument' => [
             InvalidArgumentException::class,

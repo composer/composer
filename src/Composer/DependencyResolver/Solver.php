@@ -622,6 +622,7 @@ class Solver
             // handle root require/fixed package rules
             if ($level < $systemLevel) {
                 $iterator = $this->rules->getIteratorFor(RuleSet::TYPE_REQUEST);
+                $backjumped = false;
                 foreach ($iterator as $rule) {
                     if ($rule->isEnabled()) {
                         $decisionQueue = [];
@@ -658,6 +659,7 @@ class Solver
                                 return;
                             }
                             if ($level <= $oLevel) {
+                                $backjumped = true;
                                 break;
                             }
                         }
@@ -666,9 +668,8 @@ class Solver
 
                 $systemLevel = $level + 1;
 
-                // root requires/fixed packages left
-                $iterator->next();
-                if ($iterator->valid()) {
+                // the backjump may have undone earlier root decisions, so go over all of them again
+                if ($backjumped) {
                     continue;
                 }
             }
@@ -731,6 +732,11 @@ class Solver
 
                 if (0 === $level) {
                     return;
+                }
+
+                // backjumped below the root requirements, redo those first
+                if ($level < $systemLevel) {
+                    break;
                 }
 
                 // something changed, so look at all rules again

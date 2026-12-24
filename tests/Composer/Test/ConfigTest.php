@@ -173,6 +173,43 @@ class ConfigTest extends TestCase
         self::assertEquals(['foo' => 'bar', 'bar' => 'baz'], $config->get('github-oauth'));
     }
 
+    /**
+     * @dataProvider dataMergeDomains
+     * @param array<string> $default
+     */
+    public function testMergeDomains(string $key, array $default): void
+    {
+        $config = new Config(false);
+        $config->merge(['config' => [$key => ['global.example.org']]]);
+        $config->merge(['config' => [$key => ['project.example.org']]]);
+
+        self::assertSame(array_merge($default, ['global.example.org', 'project.example.org']), $config->get($key));
+    }
+
+    /**
+     * @dataProvider dataMergeDomains
+     * @param array<string> $default
+     */
+    public function testMergeDomainsRepeatingDefaultKeepsList(string $key, array $default): void
+    {
+        $config = new Config(false);
+        $config->merge(['config' => [$key => [$default[0], 'project.example.org']]]);
+
+        self::assertSame([$default[0], 'project.example.org'], $config->get($key));
+    }
+
+    /**
+     * @return array<string, array{string, array<string>}>
+     */
+    public static function dataMergeDomains(): array
+    {
+        return [
+            'github-domains' => ['github-domains', ['github.com']],
+            'gitlab-domains' => ['gitlab-domains', ['gitlab.com']],
+            'forgejo-domains' => ['forgejo-domains', ['codeberg.org']],
+        ];
+    }
+
     public function testMergeCustomHeaders(): void
     {
         $config = new Config(false);
@@ -195,6 +232,15 @@ class ConfigTest extends TestCase
         self::assertEquals('b', $config->get('c'));
         self::assertEquals($home, $config->get('bin-dir'));
         self::assertEquals($home.'/foo', $config->get('cache-dir'));
+    }
+
+    public function testVarReplacementWithSeveralReferences(): void
+    {
+        $config = new Config(false);
+        $config->merge(['config' => ['a' => 'x', 'b' => 'y', 'c' => '{$a}/{$b}', 'vendor-dir' => 'vendor', 'cache-dir' => '{$vendor-dir}/{$a}/{$b}']]);
+
+        self::assertSame('x/y', $config->get('c'));
+        self::assertSame('vendor/x/y', $config->get('cache-dir', Config::RELATIVE_PATHS));
     }
 
     public function testRealpathReplacement(): void

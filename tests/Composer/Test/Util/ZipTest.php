@@ -106,7 +106,7 @@ class ZipTest extends TestCase
         }
 
         self::expectException('RuntimeException');
-        self::expectExceptionMessage('Archive has more than one top level directories, and no composer.json was found on the top level, so it\'s an invalid archive. Top level paths found were: folder1/,folder2/');
+        self::expectExceptionMessage('Archive has more than one top level entry, and no composer.json was found on the top level, so it\'s an invalid archive. Top level paths found were: folder1/,folder2/');
 
         Zip::getComposerJson(__DIR__.'/Fixtures/Zip/multiple.zip');
     }

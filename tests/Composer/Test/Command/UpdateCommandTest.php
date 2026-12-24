@@ -13,6 +13,7 @@
 namespace Composer\Test\Command;
 
 use Composer\Json\JsonFile;
+use Composer\Package\BasePackage;
 use Composer\Package\Link;
 use Composer\Package\Locker;
 use Composer\Semver\Constraint\MatchAllConstraint;
@@ -45,7 +46,7 @@ class UpdateCommandTest extends TestCase
 
         if ($createLockPackages !== null) {
             $this->createComposerLock(array_map(
-                static function (string $packages) {
+                static function (string $packages): BasePackage {
                     return self::getPackage($packages);
                 },
                 $createLockPackages
