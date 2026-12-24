@@ -383,6 +383,8 @@ class Perforce
 
     public function syncCodeBase(?string $sourceReference): void
     {
+        $this->assertNoFilesBelowSymlinks($sourceReference);
+
         $prevDir = Platform::getCwd();
         chdir($this->path);
         $p4SyncCommand = $this->generateP4Command(['sync', '-f']);
@@ -391,6 +393,51 @@ class Perforce
         }
         $this->executeCommand($p4SyncCommand);
         chdir($prevDir);
+    }
+
+    /**
+     * Syncing a file below a path which is itself a symlink would write it wherever the link points to
+     */
+    private function assertNoFilesBelowSymlinks(?string $sourceReference): void
+    {
+        $fileSpec = '//' . $this->getClient() . '/...';
+        if (null !== $sourceReference) {
+            $fileSpec .= '@' . $sourceReference;
+        }
+        if (0 !== $this->executeCommand($this->generateP4Command(['fstat', '-T', 'clientFile,headType,headAction', $fileSpec]))) {
+            throw new \RuntimeException('Failed to list the files of the Perforce source '.$this->getStream().': '.$this->process->getErrorOutput());
+        }
+
+        $files = [];
+        $symlinks = [];
+        foreach (Preg::split('{\r?\n\s*\r?\n}', $this->commandResult) as $record) {
+            if (!Preg::isMatch('{^\.\.\. clientFile (.+?)\r?$}m', $record, $match)) {
+                continue;
+            }
+            if (Preg::isMatch('{^\.\.\. headAction (?:move/)?(?:delete|purge|archive)\r?$}m', $record)) {
+                continue;
+            }
+            $file = $this->windowsFlag ? strtr($match[1], '\\', '/') : $match[1];
+            $files[] = $file;
+            if (Preg::isMatch('{^\.\.\. headType symlink}m', $record)) {
+                // compared case-insensitively as the target filesystem may be case-insensitive
+                $symlinks[strtolower($file)] = true;
+            }
+        }
+
+        if (0 === count($symlinks)) {
+            return;
+        }
+
+        foreach ($files as $file) {
+            $dir = strtolower($file);
+            while (false !== ($pos = strrpos($dir, '/'))) {
+                $dir = (string) substr($dir, 0, $pos);
+                if (isset($symlinks[$dir])) {
+                    throw new \RuntimeException('The Perforce source '.$this->getStream().' contains the symbolic link "'.substr($file, 0, strlen($dir)).'" as well as files below it ("'.$file.'"), which is not supported.');
+                }
+            }
+        }
     }
 
     /**

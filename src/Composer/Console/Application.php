@@ -311,7 +311,10 @@ class Application extends BaseApplication
                 || ($commandName === '_complete' && !$isNonAllowedRoot)
             );
 
-        $mayNeedScriptCommand = $mayNeedPluginCommand || $commandName === 'run-script' || $rawCommandName !== $commandName;
+        // scripts can't override an exact built-in name or alias, so only abbreviations and unknown names need them
+        $mayNeedScriptCommand = $mayNeedPluginCommand
+            || $commandName === 'run-script'
+            || (is_string($rawCommandName) && $rawCommandName !== $commandName && !$this->has($rawCommandName));
 
         if ($mayNeedPluginCommand && !$this->disablePluginsByDefault && !$this->hasPluginCommands) {
             // at this point plugins are needed, so if we are running as root and it is not allowed we need to prompt
@@ -438,7 +441,8 @@ class Application extends BaseApplication
 
                                 $aliases = $composerJson['scripts-aliases'][$script] ?? [];
 
-                                if (!$projectLoaderRegistered) {
+                                // with --no-scripts no project code may run, so script classes are not loaded
+                                if (!$projectLoaderRegistered && !$this->disableScriptsByDefault) {
                                     $projectLoaderRegistered = true;
                                     $composer = $this->getComposer(false);
                                     if ($composer !== null) {
@@ -454,7 +458,7 @@ class Application extends BaseApplication
                                 }
 
                                 // if the command is not an array of commands, and points to a valid Command subclass, import its details directly
-                                if (is_string($dummy) && class_exists($dummy) && is_subclass_of($dummy, SymfonyCommand::class)) {
+                                if (!$this->disableScriptsByDefault && is_string($dummy) && class_exists($dummy) && is_subclass_of($dummy, SymfonyCommand::class)) {
                                     if (is_subclass_of($dummy, SingleCommandApplication::class)) {
                                         $io->writeError('<warning>The script named '.$script.' extends SingleCommandApplication which is not compatible with Composer 2.9+, make sure you extend Symfony\Component\Console\Command instead.</warning>');
                                     }

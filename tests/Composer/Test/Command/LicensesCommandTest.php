@@ -69,7 +69,7 @@ class LicensesCommandTest extends TestCase
             ["third/pkg", "1.5.4", "none"],
         ];
 
-        array_walk_recursive($expected, static function (&$value) {
+        array_walk_recursive($expected, static function (&$value): void {
             $value = preg_quote($value, '/');
         });
 
@@ -102,7 +102,7 @@ class LicensesCommandTest extends TestCase
             ["third/pkg", "1.5.4", "none"],
         ];
 
-        array_walk_recursive($expected, static function (&$value) {
+        array_walk_recursive($expected, static function (&$value): void {
             $value = preg_quote($value, '/');
         });
 
@@ -206,7 +206,7 @@ class LicensesCommandTest extends TestCase
             ["third/pkg", "1.5.4", "none"],
         ];
 
-        array_walk_recursive($expected, static function (&$value) {
+        array_walk_recursive($expected, static function (&$value): void {
             $value = preg_quote($value, '/');
         });
 
@@ -239,7 +239,7 @@ class LicensesCommandTest extends TestCase
             ["third/pkg", "1.5.4", "none"],
         ];
 
-        array_walk_recursive($expected, static function (&$value) {
+        array_walk_recursive($expected, static function (&$value): void {
             $value = preg_quote($value, '/');
         });
 

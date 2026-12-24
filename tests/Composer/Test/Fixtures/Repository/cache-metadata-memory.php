@@ -64,7 +64,7 @@ $measure = static function (string $mode, string $cacheDir, array $statuses): ar
                 $url = 'https://example.org/p2/'.$name.'.json';
                 $status = $this->statuses[$name];
                 $body = $status === 200 ? JsonFile::encode(['packages' => [$name => [['name' => $name, 'version' => '2.0.0']]]]) : '';
-                $headers = $status === 200 ? ['Last-Modified: Wed, 02 Jan 2030 00:00:00 GMT'] : [];
+                $headers = $status === 200 ? ['Last-Modified: Thu, 02 Jan 2020 00:00:00 GMT'] : [];
                 $deferred->resolve(new Response(['url' => $url], $status, $headers, $body));
             }
             $this->pending = [];

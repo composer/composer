@@ -23,6 +23,18 @@ use Composer\Pcre\Preg;
  */
 class GitExcludeFilter extends BaseExcludeFilter
 {
+    private const ATTRIBUTE_NAME = '(?!builtin_)[A-Za-z0-9_.][A-Za-z0-9_.-]*';
+
+    /**
+     * @var array<string, bool>
+     */
+    private $excludedDirs = [];
+
+    /**
+     * @var array<string, list<array{string, bool}>> macro name => [attribute name, whether it is set]
+     */
+    private $macros = [];
+
     /**
      * Parses .gitattributes if it exists
      */
@@ -31,14 +43,48 @@ class GitExcludeFilter extends BaseExcludeFilter
         parent::__construct($sourcePath);
 
         if (file_exists($sourcePath.'/.gitattributes')) {
+            $lines = file($sourcePath.'/.gitattributes');
+            if ($lines === false) {
+                throw new \RuntimeException('Could not read '.$sourcePath.'/.gitattributes');
+            }
+
+            // macros apply to every line, wherever they are defined
+            foreach ($lines as $line) {
+                $parsed = $this->parseLine(trim($line));
+                if ($parsed !== null && null !== ($name = $this->getMacroName($parsed[0]))) {
+                    $this->macros[$name] = $parsed[1];
+                }
+            }
+
             $this->excludePatterns = array_merge(
                 $this->excludePatterns,
-                $this->parseLines(
-                    file($sourcePath.'/.gitattributes'),
-                    [$this, 'parseGitAttributesLine']
-                )
+                $this->parseLines($lines, [$this, 'parseGitAttributesLine'])
             );
         }
+    }
+
+    /**
+     * git archive skips export-ignored directories without looking inside,
+     * so a later rule cannot re-include anything below them
+     */
+    public function filter(string $relativePath, bool $exclude): bool
+    {
+        $pos = strrpos($relativePath, '/');
+        if ($pos > 0 && $this->isExcludedDir(substr($relativePath, 0, $pos))) {
+            return true;
+        }
+
+        return parent::filter($relativePath, $exclude);
+    }
+
+    private function isExcludedDir(string $dir): bool
+    {
+        if (!isset($this->excludedDirs[$dir])) {
+            $pos = strrpos($dir, '/');
+            $this->excludedDirs[$dir] = ($pos > 0 && $this->isExcludedDir(substr($dir, 0, $pos))) || parent::filter($dir, false);
+        }
+
+        return $this->excludedDirs[$dir];
     }
 
     /**
@@ -50,16 +96,80 @@ class GitExcludeFilter extends BaseExcludeFilter
      */
     public function parseGitAttributesLine(string $line): ?array
     {
-        $parts = Preg::split('#\s+#', $line);
-
-        if (count($parts) === 2 && $parts[1] === 'export-ignore') {
-            return $this->generatePattern($parts[0]);
+        $parsed = $this->parseLine($line);
+        if ($parsed === null) {
+            return null;
         }
 
-        if (count($parts) === 2 && $parts[1] === '-export-ignore') {
-            return $this->generatePattern('!'.$parts[0]);
+        [$pattern, $attributes] = $parsed;
+        if ($pattern[0] === '!' || (strlen($pattern) > strlen('[attr]') && 0 === strpos($pattern, '[attr]'))) {
+            return null;
+        }
+
+        $exportIgnore = $this->resolveExportIgnore($attributes, []);
+        if ($exportIgnore === null) {
+            return null;
+        }
+
+        return $this->generatePattern(($exportIgnore ? '' : '!').$pattern);
+    }
+
+    /**
+     * @return array{non-empty-string, list<array{string, bool}>}|null
+     */
+    private function parseLine(string $line): ?array
+    {
+        if (Preg::isMatch('~^"((?:[^"\\\\]|\\\\(?:[abfnrtv"\\\\]|[0-3][0-7]{2}))*)"(.*)$~D', $line, $matches)) {
+            $pattern = stripcslashes($matches[1]);
+            $attributeList = $matches[2];
+        } else {
+            $parts = Preg::split('#\s+#', $line, 2);
+            $pattern = $parts[0];
+            $attributeList = $parts[1] ?? '';
+        }
+
+        if ($pattern === '') {
+            return null;
+        }
+
+        $attributes = [];
+        foreach (Preg::split('#\s+#', $attributeList, -1, PREG_SPLIT_NO_EMPTY) as $attribute) {
+            if (!Preg::isMatch('{^([!-]?)('.self::ATTRIBUTE_NAME.')(=.*)?$}D', $attribute, $matches)) {
+                return null;
+            }
+
+            $attributes[] = [$matches[2], $matches[1] === '' && !isset($matches[3])];
+        }
+
+        return [$pattern, $attributes];
+    }
+
+    private function getMacroName(string $pattern): ?string
+    {
+        if (Preg::isMatch('{^\[attr\]('.self::ATTRIBUTE_NAME.')$}D', $pattern, $matches)) {
+            return $matches[1];
         }
 
         return null;
+    }
+
+    /**
+     * Applies attributes in order, expanding set macros in place
+     *
+     * @param list<array{string, bool}> $attributes
+     * @param array<string, true> $expanding
+     */
+    private function resolveExportIgnore(array $attributes, array $expanding): ?bool
+    {
+        $exportIgnore = null;
+        foreach ($attributes as [$name, $set]) {
+            if ($name === 'export-ignore') {
+                $exportIgnore = $set;
+            } elseif ($set && isset($this->macros[$name]) && !isset($expanding[$name])) {
+                $exportIgnore = $this->resolveExportIgnore($this->macros[$name], $expanding + [$name => true]) ?? $exportIgnore;
+            }
+        }
+
+        return $exportIgnore;
     }
 }

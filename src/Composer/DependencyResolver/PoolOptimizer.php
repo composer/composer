@@ -414,12 +414,14 @@ class PoolOptimizer
             $packageIndex[$package->getName()][$package->id] = $package;
         }
 
+        $requiredPackageNames = $this->getRequiredPackageNames($request);
+
         foreach ($request->getLockedPackages() as $package) {
-            // If this locked package is no longer required by root or anything in the pool, it may get uninstalled so do not apply its requirements
-            // In a case where a requirement WERE to appear in the pool by a package that would not be used, it would've been unlocked and so not filtered still
+            // Only a locked package required by root, directly or through other such locked packages, is sure to remain installed,
+            // others may get uninstalled by the update so do not apply their requirements
             $isUnusedPackage = true;
             foreach ($package->getNames(false) as $packageName) {
-                if (isset($this->requireConstraintsPerPackage[$packageName])) {
+                if (isset($requiredPackageNames[$packageName])) {
                     $isUnusedPackage = false;
                     break;
                 }
@@ -444,6 +446,41 @@ class PoolOptimizer
                 }
             }
         }
+    }
+
+    /**
+     * Returns the names required by root, directly or through the requirements of the locked packages it requires
+     *
+     * Packages being updated are not followed, as the update may pick a version which does not have the same requirements.
+     *
+     * @return array<string, true>
+     */
+    private function getRequiredPackageNames(Request $request): array
+    {
+        $lockedPackagesPerName = [];
+        foreach ($request->getLockedPackages() as $package) {
+            foreach ($package->getNames(false) as $name) {
+                $lockedPackagesPerName[$name][] = $package;
+            }
+        }
+
+        $requiredNames = [];
+        $names = array_keys($request->getRequires());
+        while (\count($names) > 0) {
+            $name = array_pop($names);
+            if (isset($requiredNames[$name])) {
+                continue;
+            }
+
+            $requiredNames[$name] = true;
+            foreach ($lockedPackagesPerName[$name] ?? [] as $package) {
+                foreach ($package->getRequires() as $link) {
+                    $names[] = $link->getTarget();
+                }
+            }
+        }
+
+        return $requiredNames;
     }
 
     /**

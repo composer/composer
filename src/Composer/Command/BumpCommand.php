@@ -121,17 +121,16 @@ EOT
         unset($contents);
 
         $composer = $this->requireComposer();
-        $hasLockfileDisabled = !$composer->getConfig()->has('lock') || $composer->getConfig()->get('lock');
-        if (!$hasLockfileDisabled) {
-            $repo = $composer->getLocker()->getLockedRepository(true);
-        } elseif ($composer->getLocker()->isLocked()) {
-            if (!$composer->getLocker()->isFresh()) {
+        $locker = $composer->getLocker();
+        if ($locker->isLocked()) {
+            // if the lock file is disabled, this is the lock data an update kept in memory, so there is no file to compare with
+            if ($composer->getConfig()->get('lock') && !$locker->isFresh()) {
                 $io->writeError('<error>The lock file is not up to date with the latest changes in composer.json. Run the appropriate `update` to fix that before you use the `bump` command.</error>');
 
                 return self::ERROR_LOCK_OUTDATED;
             }
 
-            $repo = $composer->getLocker()->getLockedRepository(true);
+            $repo = $locker->getLockedRepository(true);
         } else {
             $repo = $composer->getRepositoryManager()->getLocalRepository();
         }
@@ -158,7 +157,7 @@ EOT
 
         if (count($packagesFilter) > 0) {
             // support proxied args from the update command that contain constraints together with the package names
-            $packagesFilter = array_map(static function ($constraint) {
+            $packagesFilter = array_map(static function ($constraint): string {
                 return Preg::replace('{[:= ].+}', '', $constraint);
             }, $packagesFilter);
             $pattern = BasePackage::packageNamesToRegexp(array_unique(array_map('strtolower', $packagesFilter)));
@@ -225,7 +224,7 @@ EOT
         }
 
         if (!$dryRun && $composer->getLocker()->isLocked() && $composer->getConfig()->get('lock') && $changeCount > 0) {
-            $composer->getLocker()->updateHash($composerJson);
+            $composer->getLocker()->updateHash($composerJson, null, $composer->getConfig()->get('vendor-dir'));
         }
 
         if ($dryRun && $changeCount > 0) {

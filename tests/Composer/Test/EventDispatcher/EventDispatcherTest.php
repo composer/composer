@@ -80,7 +80,7 @@ class EventDispatcherTest extends TestCase
         $listener = [$command];
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnValue($listener));
+            ->willReturn($listener);
 
         $dispatcher->dispatchScript(ScriptEvents::POST_INSTALL_CMD, false);
     }
@@ -100,7 +100,7 @@ class EventDispatcherTest extends TestCase
         $composer->setAutoloadGenerator($generator);
 
         $package = $this->getMockBuilder('Composer\Package\RootPackageInterface')->getMock();
-        $package->method('getScripts')->will($this->returnValue(['scriptName' => ['ClassName::testMethod']]));
+        $package->method('getScripts')->willReturn(['scriptName' => ['ClassName::testMethod']]);
         $composer->setPackage($package);
 
         $composer->setRepositoryManager($this->getRepositoryManagerMockForDevModePassingTest());
@@ -115,10 +115,10 @@ class EventDispatcherTest extends TestCase
         $event = $this->getMockBuilder('Composer\Script\Event')
             ->disableOriginalConstructor()
             ->getMock();
-        $event->method('getName')->will($this->returnValue('scriptName'));
+        $event->method('getName')->willReturn('scriptName');
         $event->expects($this->atLeastOnce())
             ->method('isDevMode')
-            ->will($this->returnValue($devMode));
+            ->willReturn($devMode);
 
         $dispatcher->dispatch('scriptName', $event);
     }
@@ -147,13 +147,13 @@ class EventDispatcherTest extends TestCase
             ->getMock();
         $generator
             ->method('buildPackageMap')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
         $generator
             ->method('parseAutoloads')
-            ->will($this->returnValue(['psr-0' => [], 'psr-4' => [], 'classmap' => [], 'files' => [], 'exclude-from-classmap' => []]));
+            ->willReturn(['psr-0' => [], 'psr-4' => [], 'classmap' => [], 'files' => [], 'exclude-from-classmap' => []]);
         $generator
             ->method('createLoader')
-            ->will($this->returnValue($this->getMockBuilder('Composer\Autoload\ClassLoader')->getMock()));
+            ->willReturn($this->getMockBuilder('Composer\Autoload\ClassLoader')->getMock());
 
         return $generator;
     }
@@ -171,11 +171,11 @@ class EventDispatcherTest extends TestCase
         $repo = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
         $repo
             ->method('getCanonicalPackages')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $rm
             ->method('getLocalRepository')
-            ->will($this->returnValue($repo));
+            ->willReturn($repo);
 
         return $rm;
     }
@@ -250,7 +250,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnValue($listeners));
+            ->willReturn($listeners);
 
         $dispatcher->dispatchScript(ScriptEvents::POST_INSTALL_CMD, false);
 
@@ -280,7 +280,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnValue($listeners));
+            ->willReturn($listeners);
 
         $dispatcher->dispatchScript(ScriptEvents::POST_INSTALL_CMD, false);
 
@@ -309,7 +309,7 @@ class EventDispatcherTest extends TestCase
             'Composer\\Test\\EventDispatcher\\EventDispatcherTest::createsVendorBinFolderChecksEnvContainsBin',
         ];
 
-        $dispatcher->expects($this->atLeastOnce())->method('getListeners')->will($this->returnValue($listeners));
+        $dispatcher->expects($this->atLeastOnce())->method('getListeners')->willReturn($listeners);
 
         $dispatcher->dispatchScript(ScriptEvents::POST_INSTALL_CMD, false);
         rmdir(__DIR__ . '/vendor/bin');
@@ -346,23 +346,26 @@ class EventDispatcherTest extends TestCase
         $args = ProcessExecutor::escape('ARG').' '.ProcessExecutor::escape('ARG2').' '.ProcessExecutor::escape('--arg');
         $process->expects([
             'echo -n foo',
+            $phpCmd.' no-args.php',
             $phpCmd.' foo.php '.$args.' then the rest',
             'echo -n bar '.$args,
         ], true);
 
         $listeners = [
             'echo -n foo @no_additional_args',
+            '@no_additional_args @php no-args.php',
             '@php foo.php @additional_args then the rest',
             'echo -n bar',
         ];
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnValue($listeners));
+            ->willReturn($listeners);
 
         $dispatcher->dispatchScript(ScriptEvents::POST_INSTALL_CMD, false, ['ARG', 'ARG2', '--arg']);
 
         $expected = '> post-install-cmd: echo -n foo'.PHP_EOL.
+            '> post-install-cmd: @php no-args.php'.PHP_EOL.
             '> post-install-cmd: @php foo.php '.$args.' then the rest'.PHP_EOL.
             '> post-install-cmd: echo -n bar '.$args.PHP_EOL;
         self::assertEquals($expected, $io->getOutput());
@@ -405,7 +408,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnValue($listeners));
+            ->willReturn($listeners);
 
         try {
             $dispatcher->dispatchScript('foo', false, ['; echo foo', '$(echo bar)']);
@@ -446,7 +449,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnCallback(static function (Event $event): array {
+            ->willReturnCallback(static function (Event $event): array {
                 if ($event->getName() === 'outer') {
                     return ['@inner --working-dir "my project" --opt="a b" "it\'s"'];
                 }
@@ -456,7 +459,7 @@ class EventDispatcherTest extends TestCase
                 }
 
                 return [];
-            }));
+            });
 
         try {
             $dispatcher->dispatch('outer', new ScriptEvent('outer', $composer, $io, false, ['ARG']));
@@ -485,7 +488,7 @@ class EventDispatcherTest extends TestCase
         $innerEvents = [];
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnCallback(static function (Event $event) use (&$innerEvents): array {
+            ->willReturnCallback(static function (Event $event) use (&$innerEvents): array {
                 if ($event->getName() === 'outer') {
                     return ['@inner @additional_args --x @additional_args', '@inner --y'];
                 }
@@ -497,7 +500,7 @@ class EventDispatcherTest extends TestCase
                 }
 
                 return [];
-            }));
+            });
 
         $dispatcher->dispatch('outer', new ScriptEvent('outer', $composer, $io, false, ['ARG', 'ARG 2'], ['script-alias-input' => "ARG 'ARG 2'"]));
 
@@ -561,7 +564,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnCallback(static function (Event $event): array {
+            ->willReturnCallback(static function (Event $event): array {
                 if ($event->getName() === 'root') {
                     return ['@group'];
                 }
@@ -575,7 +578,7 @@ class EventDispatcherTest extends TestCase
                 }
 
                 return [];
-            }));
+            });
 
         $dispatcher->dispatch('root', new ScriptEvent('root', $composer, $io));
         $expected = '> root: @group'.PHP_EOL.
@@ -606,7 +609,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnCallback(static function (Event $event): array {
+            ->willReturnCallback(static function (Event $event): array {
                 if ($event->getName() === 'hello') {
                     return ['echo Hello'];
                 }
@@ -616,7 +619,7 @@ class EventDispatcherTest extends TestCase
                 }
 
                 return [];
-            }));
+            });
 
         $dispatcher->dispatch('helloWorld', new ScriptEvent('helloWorld', $composer, $io));
         $expected = "> helloWorld: @hello World".PHP_EOL.
@@ -642,7 +645,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnCallback(static function (Event $event): array {
+            ->willReturnCallback(static function (Event $event): array {
                 if ($event->getName() === 'root') {
                     return ['@recurse'];
                 }
@@ -652,7 +655,7 @@ class EventDispatcherTest extends TestCase
                 }
 
                 return [];
-            }));
+            });
 
         $dispatcher->dispatch('root', new ScriptEvent('root', $composer, $io));
     }
@@ -674,7 +677,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnValue($listeners));
+            ->willReturn($listeners);
 
         return $dispatcher;
     }
@@ -702,15 +705,15 @@ class EventDispatcherTest extends TestCase
         $listener = ['echo foo'];
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnValue($listener));
+            ->willReturn($listener);
 
         $io->expects($this->once())
             ->method('writeError')
-            ->with($this->equalTo('> echo foo'));
+            ->with('> echo foo');
 
         $io->expects($this->once())
             ->method('writeRaw')
-            ->with($this->equalTo('foo'.PHP_EOL), false);
+            ->with('foo'.PHP_EOL, false);
 
         $dispatcher->dispatchScript(ScriptEvents::POST_INSTALL_CMD, false);
     }
@@ -730,7 +733,7 @@ class EventDispatcherTest extends TestCase
         $listener = [$code];
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnValue($listener));
+            ->willReturn($listener);
 
         $io->expects([
             ['text' => '> exit 1'],
@@ -755,7 +758,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnValue([]));
+            ->willReturn([]);
 
         $transaction = $this->getMockBuilder('Composer\DependencyResolver\LockTransaction')->disableOriginalConstructor()->getMock();
 
@@ -768,7 +771,7 @@ class EventDispatcherTest extends TestCase
         $composer = $this->createComposerInstance();
 
         $package = $this->getMockBuilder('Composer\Package\RootPackageInterface')->getMock();
-        $package->method('getScripts')->will($this->returnValue(['scriptName' => ['scriptName']]));
+        $package->method('getScripts')->willReturn(['scriptName' => ['scriptName']]);
         $composer->setPackage($package);
 
         $dispatcher = new EventDispatcher(
@@ -780,7 +783,7 @@ class EventDispatcherTest extends TestCase
         $event = $this->getMockBuilder('Composer\Script\Event')
             ->disableOriginalConstructor()
             ->getMock();
-        $event->method('getName')->will($this->returnValue('scriptName'));
+        $event->method('getName')->willReturn('scriptName');
 
         $this->assertFalse($dispatcher->hasEventListeners($event));
     }
@@ -823,7 +826,7 @@ class EventDispatcherTest extends TestCase
 
         $dispatcher->expects($this->atLeastOnce())
             ->method('getListeners')
-            ->will($this->returnValue($listeners));
+            ->willReturn($listeners);
 
         $dispatcher->dispatchScript(ScriptEvents::POST_INSTALL_CMD, false);
 

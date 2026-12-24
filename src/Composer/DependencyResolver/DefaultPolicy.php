@@ -86,7 +86,7 @@ class DefaultPolicy implements PolicyInterface
     public function selectPreferredPackages(Pool $pool, array $literals, ?string $requiredPackage = null): array
     {
         sort($literals);
-        $resultCacheKey = implode(',', $literals).$requiredPackage;
+        $resultCacheKey = implode(',', $literals).':'.$requiredPackage;
         $poolId = spl_object_id($pool);
 
         if (isset($this->preferredPackageResultCachePerPool[$poolId][$resultCacheKey])) {
@@ -97,7 +97,7 @@ class DefaultPolicy implements PolicyInterface
 
         foreach ($packages as &$nameLiterals) {
             usort($nameLiterals, function ($a, $b) use ($pool, $requiredPackage, $poolId): int {
-                $cacheKey = 'i'.$a.'.'.$b.$requiredPackage; // i prefix -> ignoreReplace = true
+                $cacheKey = 'i'.$a.'.'.$b.':'.$requiredPackage; // i prefix -> ignoreReplace = true
 
                 if (isset($this->sortingCachePerPool[$poolId][$cacheKey])) {
                     return $this->sortingCachePerPool[$poolId][$cacheKey];
@@ -116,7 +116,7 @@ class DefaultPolicy implements PolicyInterface
 
         // now sort the result across all packages to respect replaces across packages
         usort($selected, function ($a, $b) use ($pool, $requiredPackage, $poolId): int {
-            $cacheKey = $a.'.'.$b.$requiredPackage; // no i prefix -> ignoreReplace = false
+            $cacheKey = $a.'.'.$b.':'.$requiredPackage; // no i prefix -> ignoreReplace = false
 
             if (isset($this->sortingCachePerPool[$poolId][$cacheKey])) {
                 return $this->sortingCachePerPool[$poolId][$cacheKey];

@@ -13,6 +13,7 @@
 namespace Composer\Command;
 
 use Composer\Package\Link;
+use Composer\Package\PackageInterface;
 use Composer\Semver\Constraint\Constraint;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
@@ -98,6 +99,12 @@ EOT
         foreach ($requires as $require => $links) {
             if (PlatformRepository::isPlatformPackage($require)) {
                 $candidates = $installedRepo->findPackagesWithReplacersAndProviders($require);
+                if ([] !== $removePackages) {
+                    $candidates = array_filter($candidates, static function (PackageInterface $candidate) use ($removePackages): bool {
+                        return !in_array($candidate->getName(), $removePackages, true);
+                    });
+                }
+
                 if ($candidates) {
                     $reqResults = [];
                     foreach ($candidates as $candidate) {

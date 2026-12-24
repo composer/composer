@@ -49,6 +49,7 @@ class ArrayDumperTest extends TestCase
         $package->setMinimumStability('dev');
 
         $config = $this->dumper->dump($package);
+        self::assertArrayHasKey('minimum-stability', $config);
         self::assertSame('dev', $config['minimum-stability']);
     }
 
@@ -66,6 +67,7 @@ class ArrayDumperTest extends TestCase
         $package = self::getPackage();
         $package->setAbandoned('foo/bar');
         $config = $this->dumper->dump($package);
+        self::assertArrayHasKey('abandoned', $config);
 
         self::assertSame('foo/bar', $config['abandoned']);
     }
@@ -84,6 +86,7 @@ class ArrayDumperTest extends TestCase
         $package->{'set'.ucfirst($method ?? $key)}($value);
 
         $config = $this->dumper->dump($package);
+        self::assertArrayHasKey($key, $config);
 
         self::assertSame($expectedValue ?: $value, $config[$key]);
     }

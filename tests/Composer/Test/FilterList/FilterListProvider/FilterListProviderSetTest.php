@@ -68,8 +68,10 @@ class FilterListProviderSetTest extends TestCase
             ['malware'],
             true
         );
+        self::assertArrayHasKey('filter', $result);
 
         $this->assertSame([], $result['filter']);
+        self::assertArrayHasKey('unreachableRepos', $result);
         $this->assertSame(['repo.example.com could not be reached'], $result['unreachableRepos']);
     }
 

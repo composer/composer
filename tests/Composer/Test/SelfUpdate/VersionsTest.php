@@ -125,6 +125,7 @@ class VersionsTest extends TestCase
 
         $blocked = $versions->getNewerPhpBlockedVersion('stable');
         self::assertNotNull($blocked);
+        self::assertArrayHasKey('version', $blocked);
         self::assertSame('2.10.0', $blocked['version']);
     }
 

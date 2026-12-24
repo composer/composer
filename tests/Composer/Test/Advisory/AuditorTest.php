@@ -663,7 +663,7 @@ Found 2 abandoned packages:
             ->getMock();
 
         $repoSet->method('getMatchingSecurityAdvisories')
-            ->willReturnCallback(static function ($packages, $allowPartialAdvisories, $ignoreUnreachable) use ($errorMessage) {
+            ->willReturnCallback(static function ($packages, $allowPartialAdvisories, $ignoreUnreachable) use ($errorMessage): array {
                 if (!$ignoreUnreachable) {
                     throw new \Composer\Downloader\TransportException($errorMessage, 404);
                 }
@@ -981,9 +981,13 @@ vendor/other matched dependency policy "test-list". Reason: internal.',
         self::assertCount(1, $json['filter']['vendor/package']);
 
         $entry = $json['filter']['vendor/package'][0];
+        self::assertArrayHasKey('packageName', $entry);
         self::assertSame('vendor/package', $entry['packageName']);
+        self::assertArrayHasKey('listName', $entry);
         self::assertSame('test-list', $entry['listName']);
+        self::assertArrayHasKey('url', $entry);
         self::assertSame('https://example.com/filtered', $entry['url']);
+        self::assertArrayHasKey('reason', $entry);
         self::assertSame('Some reason', $entry['reason']);
         self::assertIsString($entry['constraint']);
     }
@@ -1169,6 +1173,7 @@ vendor/other matched dependency policy "test-list". Reason: internal.',
         $json = json_decode($io->getOutput(), true);
         self::assertSame(['acme/aliased'], array_keys($json['advisories']));
         self::assertSame('ID-ALIAS', $json['advisories']['acme/aliased'][0]['advisoryId']);
+        self::assertArrayHasKey('abandoned', $json);
         self::assertSame(['acme/aliased' => null], $json['abandoned']);
 
         $auditor->audit($io = new BufferIO(), $repoSet, $this->createPolicyConfig(ListPolicyConfig::AUDIT_FAIL), [$devOnly, $aliased, $branchAlias], Auditor::FORMAT_PLAIN, false);
@@ -1266,7 +1271,7 @@ Affected versions: <1.0.1', trim(str_replace("\r", '', $io->getOutput())));
 
         $repo
             ->method('getSecurityAdvisories')
-            ->willReturnCallback(static function (array $packageConstraintMap, bool $allowPartialAdvisories) {
+            ->willReturnCallback(static function (array $packageConstraintMap, bool $allowPartialAdvisories): array {
                 $advisories = [];
 
                 $parser = new VersionParser();
@@ -1485,15 +1490,16 @@ Affected versions: <1.0.1', trim(str_replace("\r", '', $io->getOutput())));
      * @dataProvider needsCompleteLoadProvider
      * @param array<string, array<SecurityAdvisory|PartialSecurityAdvisory>> $advisories
      * @param array<string> $ignoreList
+     * @param array<string, string|null> $ignoredSeverities
      */
-    public function testNeedsCompleteAdvisoryLoad(array $advisories, array $ignoreList, bool $expected): void
+    public function testNeedsCompleteAdvisoryLoad(array $advisories, array $ignoreList, bool $expected, array $ignoredSeverities = []): void
     {
         $auditor = new Auditor();
-        self::assertSame($expected, $auditor->needsCompleteAdvisoryLoad($advisories, $ignoreList));
+        self::assertSame($expected, $auditor->needsCompleteAdvisoryLoad($advisories, $ignoreList, $ignoredSeverities));
     }
 
     /**
-     * @return array<array{array<string, array<SecurityAdvisory|PartialSecurityAdvisory>>, array<string, string|null>, bool}>
+     * @return array<array{0: array<string, array<SecurityAdvisory|PartialSecurityAdvisory>>, 1: array<string, string|null>, 2: bool, 3?: array<string, string|null>}>
      */
     public static function needsCompleteLoadProvider(): array
     {
@@ -1529,6 +1535,14 @@ Affected versions: <1.0.1', trim(str_replace("\r", '', $io->getOutput())));
                 ],
                 ['CVE-2025-1234' => null],
                 false,
+            ],
+            'severity filter needs to fully load if partial advisories are present' => [
+                ['vendor1/package1' => [
+                    new PartialSecurityAdvisory('foo/bar', '1234', new Constraint('=', '1.0.0.0')),
+                ]],
+                [],
+                true,
+                ['low' => null],
             ],
         ];
     }

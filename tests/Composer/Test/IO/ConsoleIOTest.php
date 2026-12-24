@@ -216,7 +216,7 @@ class ConsoleIOTest extends TestCase
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, true);
         $helper = $this->getMockBuilder(QuestionHelper::class)->getMock();
         $helper->method('getName')->willReturn('question');
-        $helper->expects($this->once())->method('ask')->willReturnCallback(static function () use ($output, $kind) {
+        $helper->expects($this->once())->method('ask')->willReturnCallback(static function () use ($output, $kind): bool {
             self::assertSame("\033]7501;state=blocked:app=composer:kind=".$kind.':msg='.base64_encode('Continue?')."\033\\", $output->fetch());
 
             return true;
@@ -300,7 +300,7 @@ class ConsoleIOTest extends TestCase
             ->willReturn(OutputInterface::VERBOSITY_NORMAL);
         $outputMock->expects($this->once())
             ->method('write')
-            ->with($this->equalTo('some information about something'), $this->equalTo(false));
+            ->with('some information about something', false);
         $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
@@ -319,7 +319,7 @@ class ConsoleIOTest extends TestCase
             ->willReturn($outputMock);
         $outputMock->expects($this->once())
             ->method('write')
-            ->with($this->equalTo('some information about something'), $this->equalTo(false));
+            ->with('some information about something', false);
         $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $helperMock);
@@ -342,7 +342,7 @@ class ConsoleIOTest extends TestCase
 
                     return $result;
                 }),
-                $this->equalTo(false)
+                false
             );
         $helperMock = $this->getMockBuilder('Symfony\Component\Console\Helper\HelperSet')->getMock();
 
@@ -365,7 +365,7 @@ class ConsoleIOTest extends TestCase
         $outputMock->method('isDecorated')->willReturn(true);
         $outputMock->expects($this->atLeast(7))
             ->method('write')
-            ->willReturnCallback(static function (...$args) {
+            ->willReturnCallback(static function (...$args): void {
                 static $series = null;
 
                 if ($series === null) {
@@ -485,8 +485,8 @@ class ConsoleIOTest extends TestCase
         $setMock
             ->expects($this->once())
             ->method('get')
-            ->with($this->equalTo('question'))
-            ->will($this->returnValue($helperMock))
+            ->with('question')
+            ->willReturn($helperMock)
         ;
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $setMock);
@@ -513,8 +513,8 @@ class ConsoleIOTest extends TestCase
         $setMock
             ->expects($this->once())
             ->method('get')
-            ->with($this->equalTo('question'))
-            ->will($this->returnValue($helperMock))
+            ->with('question')
+            ->willReturn($helperMock)
         ;
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $setMock);
@@ -541,8 +541,8 @@ class ConsoleIOTest extends TestCase
         $setMock
             ->expects($this->once())
             ->method('get')
-            ->with($this->equalTo('question'))
-            ->will($this->returnValue($helperMock))
+            ->with('question')
+            ->willReturn($helperMock)
         ;
 
         $validator = static function ($value): bool {
@@ -567,13 +567,13 @@ class ConsoleIOTest extends TestCase
                 $this->isInstanceOf('Symfony\Component\Console\Output\OutputInterface'),
                 $this->isInstanceOf('Symfony\Component\Console\Question\Question')
             )
-            ->will($this->returnValue(['item2']));
+            ->willReturn(['item2']);
 
         $setMock
             ->expects($this->once())
             ->method('get')
-            ->with($this->equalTo('question'))
-            ->will($this->returnValue($helperMock))
+            ->with('question')
+            ->willReturn($helperMock)
         ;
 
         $consoleIO = new ConsoleIO($inputMock, $outputMock, $setMock);

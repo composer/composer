@@ -50,6 +50,21 @@ class CheckPlatformReqsCommandTest extends TestCase
         self::assertSame(trim($expected), trim($appTester->getDisplay(true)));
     }
 
+    public function testNoDevIgnoresPlatformPackagesProvidedByDevDependencies(): void
+    {
+        $this->initTempComposer(['require' => ['ext-foobar' => '*', 'ext-barbaz' => '*']]);
+        $runtime = self::getPackage('vendor/runtime');
+        self::configureLinks($runtime, ['provide' => ['ext-barbaz' => '*']]);
+        $dev = self::getPackage('vendor/dev');
+        self::configureLinks($dev, ['provide' => ['ext-foobar' => '*']]);
+        $this->createInstalledJson([$runtime], [$dev]);
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(2, $appTester->run(['command' => 'check-platform-reqs', '--no-dev' => true, '--format' => 'json']));
+        self::assertStringContainsString('"status": "missing"', $appTester->getDisplay(true));
+        self::assertStringContainsString('provided by vendor/runtime', $appTester->getDisplay(true));
+    }
+
     public function testExceptionThrownIfNoLockfileFound(): void
     {
         $this->expectException(LogicException::class);

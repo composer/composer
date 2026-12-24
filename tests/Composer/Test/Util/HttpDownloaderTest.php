@@ -27,11 +27,11 @@ class HttpDownloaderTest extends TestCase
         $config = $this->getMockBuilder('Composer\Config')->getMock();
         $config->expects($this->any())
             ->method('get')
-            ->will($this->returnCallback(static function ($key) {
+            ->willReturnCallback(static function ($key) {
                 if ($key === 'github-domains' || $key === 'gitlab-domains') {
                     return [];
                 }
-            }));
+            });
 
         return $config;
     }
@@ -44,7 +44,7 @@ class HttpDownloaderTest extends TestCase
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
         $io->expects($this->once())
             ->method('setAuthentication')
-            ->with($this->equalTo('github.com'), $this->equalTo('user'), $this->equalTo('pass'));
+            ->with('github.com', 'user', 'pass');
 
         $fs = new HttpDownloader($io, $this->getConfigMock());
         try {

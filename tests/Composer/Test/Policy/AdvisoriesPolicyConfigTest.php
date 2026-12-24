@@ -346,6 +346,7 @@ class AdvisoriesPolicyConfigTest extends TestCase
         $updated = $advisories->withIgnoreSeverity(['low', 'medium']);
 
         $auditRules = $updated->getIgnoreSeverityForOperation('audit');
+        self::assertArrayHasKey('low', $auditRules);
         self::assertSame('configured low', $auditRules['low']);
         self::assertNull($auditRules['medium']);
     }

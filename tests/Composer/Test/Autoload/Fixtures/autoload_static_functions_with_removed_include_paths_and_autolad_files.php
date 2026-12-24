@@ -7,7 +7,7 @@ namespace Composer\Autoload;
 class ComposerStaticInitFilesAutoload
 {
     public static $classMap = array (
-        'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
+        'Composer\\InstalledVersions' => __DIR__ . '/../composer/InstalledVersions.php',
     );
 
     public static function getInitializer(ClassLoader $loader)

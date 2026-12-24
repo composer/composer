@@ -210,8 +210,8 @@ class Config
                     // then merging local one again to make sure the values from local win over global ones for keys present in both
                     $this->config[$key] = array_merge($val, $this->config[$key], $val);
                     $this->setSourceOfConfigValue($val, $key, $source);
-                } elseif (in_array($key, ['gitlab-domains', 'github-domains'], true) && isset($this->config[$key])) {
-                    $this->config[$key] = array_unique(array_merge($this->config[$key], $val));
+                } elseif (in_array($key, ['gitlab-domains', 'github-domains', 'forgejo-domains'], true) && isset($this->config[$key])) {
+                    $this->config[$key] = array_values(array_unique(array_merge($this->config[$key], $val)));
                     $this->setSourceOfConfigValue($val, $key, $source);
                 } elseif ('preferred-install' === $key && isset($this->config[$key])) {
                     if (is_array($val) || is_array($this->config[$key])) {
@@ -639,7 +639,7 @@ class Config
             return $value;
         }
 
-        return Preg::replaceCallback('#\{\$(.+)\}#', function ($match) use ($flags) {
+        return Preg::replaceCallback('#\{\$(.+?)\}#', function ($match) use ($flags) {
             return $this->get($match[1], $flags);
         }, $value);
     }

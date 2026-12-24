@@ -184,7 +184,7 @@ class InstallationManager
         /** @var array<callable(): ?PromiseInterface<void|null>> $cleanupPromises */
         $cleanupPromises = [];
 
-        $signalHandler = SignalHandler::create([SignalHandler::SIGINT, SignalHandler::SIGTERM, SignalHandler::SIGHUP], function (string $signal, SignalHandler $handler) use (&$cleanupPromises) {
+        $signalHandler = SignalHandler::create([SignalHandler::SIGINT, SignalHandler::SIGTERM, SignalHandler::SIGHUP], function (string $signal, SignalHandler $handler) use (&$cleanupPromises): void {
             $this->io->writeError('Received '.$signal.', aborting', true, IOInterface::DEBUG);
             $this->runCleanup($cleanupPromises);
             if ($this->io instanceof ConsoleIO) {

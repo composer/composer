@@ -155,7 +155,7 @@ class ProcessExecutor
 
         $signalHandler = SignalHandler::create(
             [SignalHandler::SIGINT, SignalHandler::SIGTERM, SignalHandler::SIGHUP],
-            function (string $signal) {
+            function (string $signal): void {
                 if ($this->io !== null) {
                     $this->io->writeError(
                         'Received '.$signal.', aborting when child process is done',

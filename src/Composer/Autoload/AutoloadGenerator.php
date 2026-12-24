@@ -1049,13 +1049,6 @@ class ComposerAutoloaderInit$suffix
 {
     private static \$loader;
 
-    public static function loadClassLoader(\$class)
-    {
-        if ('Composer\\Autoload\\ClassLoader' === \$class) {
-            require __DIR__ . '/ClassLoader.php';
-        }
-    }
-
     /**
      * @return \Composer\Autoload\ClassLoader
      */
@@ -1076,13 +1069,7 @@ HEADER;
 PLATFORM_CHECK;
         }
 
-        $file .= <<<CLASSLOADER_INIT
-        spl_autoload_register(array('ComposerAutoloaderInit$suffix', 'loadClassLoader'), true, $prependAutoloader);
-        self::\$loader = \$loader = new \\Composer\\Autoload\\ClassLoader(\\dirname(__DIR__));
-        spl_autoload_unregister(array('ComposerAutoloaderInit$suffix', 'loadClassLoader'));
-
-
-CLASSLOADER_INIT;
+        $file .= $this->getClassLoaderInitialization('true' === $prependAutoloader);
 
         if ($useIncludePath) {
             $file .= <<<'INCLUDE_PATH'
@@ -1170,6 +1157,41 @@ METHOD_FOOTER;
 FOOTER;
     }
 
+    private function getClassLoaderInitialization(bool $prependAutoloader): string
+    {
+        if ($prependAutoloader) {
+            return <<<'PHP'
+        if (!class_exists('Composer\Autoload\ClassLoader', false)) {
+            require __DIR__ . '/ClassLoader.php';
+        }
+        self::$loader = $loader = new \Composer\Autoload\ClassLoader(\dirname(__DIR__));
+
+
+PHP;
+        }
+
+        // When appending, give existing SPL autoloaders priority without invoking legacy __autoload()
+        return <<<'PHP'
+        if (PHP_VERSION_ID < 80000) {
+            $fallback = static function ($class) {
+                if ('Composer\Autoload\ClassLoader' === $class) {
+                    require __DIR__ . '/ClassLoader.php';
+                }
+            };
+            spl_autoload_register($fallback);
+        } elseif (!class_exists('Composer\Autoload\ClassLoader', true)) {
+            require __DIR__ . '/ClassLoader.php';
+        }
+        self::$loader = $loader = new \Composer\Autoload\ClassLoader(\dirname(__DIR__));
+
+        if (PHP_VERSION_ID < 80000) {
+            spl_autoload_unregister($fallback);
+        }
+
+
+PHP;
+    }
+
     /**
      * @param string $vendorPath input for findShortestPathCode
      * @param string $basePath input for findShortestPathCode
@@ -1212,15 +1234,23 @@ HEADER;
 
         $filesystem = new Filesystem();
 
-        $vendorPathCode = ' => ' . $filesystem->findShortestPathCode(realpath($targetDir), $vendorPath, true, true) . " . '/";
-        $vendorPharPathCode = ' => \'phar://\' . ' . $filesystem->findShortestPathCode(realpath($targetDir), $vendorPath, true, true) . " . '/";
-        $appBaseDirCode = ' => ' . $filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true) . " . '/";
-        $appBaseDirPharCode = ' => \'phar://\' . ' . $filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true) . " . '/";
+        // extend the last string literal where there is one, to save a concatenation per path when the file is compiled
+        $pathPrefixCode = static function (string $dirCode): string {
+            return str_ends_with($dirCode, "'") ? substr($dirCode, 0, -1) . '/' : $dirCode . " . '/";
+        };
+        $vendorDirCode = ' => ' . $filesystem->findShortestPathCode(realpath($targetDir), $vendorPath, true, true);
+        $vendorPathCode = $pathPrefixCode($vendorDirCode);
+        $vendorPharPathCode = ' => \'phar://\' . ' . $pathPrefixCode($filesystem->findShortestPathCode(realpath($targetDir), $vendorPath, true, true));
+        $appBaseDirCode = ' => ' . $pathPrefixCode($filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true));
+        $appBaseDirPharCode = ' => \'phar://\' . ' . $pathPrefixCode($filesystem->findShortestPathCode(realpath($targetDir), $basePath, true, true));
 
-        $absoluteVendorPathCode = ' => ' . substr(var_export(rtrim($vendorDir, '\\/') . '/', true), 0, -1);
-        $absoluteVendorPharPathCode = ' => ' . substr(var_export(rtrim('phar://' . $vendorDir, '\\/') . '/', true), 0, -1);
-        $absoluteAppBaseDirCode = ' => ' . substr(var_export(rtrim($baseDir, '\\/') . '/', true), 0, -1);
-        $absoluteAppBaseDirPharCode = ' => ' . substr(var_export(rtrim('phar://' . $baseDir, '\\/') . '/', true), 0, -1);
+        // paths are built as $vendorDir . '/path' (or $vendorDir . '' for the vendor dir itself), so match them as such,
+        // without trimming: $vendorDir and $baseDir end with a separator when they are a filesystem root like W:\
+        $absoluteVendorDirCode = ' => ' . var_export($vendorDir, true);
+        $absoluteVendorPathCode = ' => ' . substr(var_export($vendorDir . '/', true), 0, -1);
+        $absoluteVendorPharPathCode = ' => ' . substr(var_export('phar://' . $vendorDir . '/', true), 0, -1);
+        $absoluteAppBaseDirCode = ' => ' . substr(var_export($baseDir . '/', true), 0, -1);
+        $absoluteAppBaseDirPharCode = ' => ' . substr(var_export('phar://' . $baseDir . '/', true), 0, -1);
 
         $initializer = '';
         $prefix = "\0Composer\Autoload\ClassLoader\0";
@@ -1242,6 +1272,7 @@ HEADER;
             $value = strtr(
                 var_export($value, true),
                 [
+                    $absoluteVendorDirCode => $vendorDirCode,
                     $absoluteVendorPathCode => $vendorPathCode,
                     $absoluteVendorPharPathCode => $vendorPharPathCode,
                     $absoluteAppBaseDirCode => $appBaseDirCode,

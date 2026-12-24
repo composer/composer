@@ -140,7 +140,7 @@ class Git
             return $status;
         };
 
-        if (Preg::isMatch('{^ssh://[^@]+@[^:]+:[^0-9]+}', $url)) {
+        if (Preg::isMatch('{^ssh://[^@/]+@(?:\[[^\]]*\]|[^\[:/]+):(?![0-9]+(?:/|$)|$)}', $url)) {
             throw new \InvalidArgumentException('The source URL ' . Url::sanitize($url) . ' is invalid, ssh URLs should have a port number after ":".' . "\n" . 'Use ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port.');
         }
 
@@ -609,6 +609,31 @@ class Git
         return null;
     }
 
+    /**
+     * Stops git from fetching objects missing in a partial clone from its promisor remote
+     *
+     * @return string|false Previous state to pass to restoreLazyFetch() once done
+     */
+    public static function disableLazyFetch()
+    {
+        $previous = Platform::getEnv('GIT_NO_LAZY_FETCH');
+        Platform::putEnv('GIT_NO_LAZY_FETCH', '1');
+
+        return $previous;
+    }
+
+    /**
+     * @param string|false $previous
+     */
+    public static function restoreLazyFetch($previous): void
+    {
+        if ($previous === false) {
+            Platform::clearEnv('GIT_NO_LAZY_FETCH');
+        } else {
+            Platform::putEnv('GIT_NO_LAZY_FETCH', $previous);
+        }
+    }
+
     public static function cleanEnv(?ProcessExecutor $process = null): void
     {
         $gitVersion = self::getVersion($process ?? new ProcessExecutor());
@@ -621,6 +646,23 @@ class Git
             // added in git 1.7.1, prevents prompting the user for username/password
             if (Platform::getEnv('GIT_ASKPASS') !== 'echo') {
                 Platform::putEnv('GIT_ASKPASS', 'echo');
+            }
+        }
+
+        // added in git 2.31, makes sure no fsmonitor command configured in a repository is run
+        if ($gitVersion !== null && version_compare($gitVersion, '2.31.0', '>=')) {
+            $count = (int) Platform::getEnv('GIT_CONFIG_COUNT');
+            $configured = false;
+            for ($i = 0; $i < $count; $i++) {
+                if (Platform::getEnv('GIT_CONFIG_KEY_'.$i) === 'core.fsmonitor') {
+                    $configured = true;
+                    break;
+                }
+            }
+            if (!$configured) {
+                Platform::putEnv('GIT_CONFIG_KEY_'.$count, 'core.fsmonitor');
+                Platform::putEnv('GIT_CONFIG_VALUE_'.$count, 'false');
+                Platform::putEnv('GIT_CONFIG_COUNT', (string) ($count + 1));
             }
         }
 

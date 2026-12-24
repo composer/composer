@@ -466,6 +466,12 @@ Unlike update/install, this command will ignore config.platform settings and
 check the real platform packages so you can be certain you have the required
 platform dependencies.
 
+The command returns the following exit codes:
+
+* **0:** All platform requirements are satisfied.
+* **1:** All required platform packages are present, but at least one version constraint is not satisfied.
+* **2:** At least one required platform package is missing, even if other packages also fail version checks.
+
 ### Options
 
 * **--lock:** Checks requirements only from the lock file, not from installed packages.
@@ -487,13 +493,17 @@ This can be used to install CLI utilities globally. Here is an example:
 php composer.phar global require friendsofphp/php-cs-fixer
 ```
 
-Now the `php-cs-fixer` binary is available globally. Make sure your global
-[vendor binaries](articles/vendor-binaries.md) directory is in your `$PATH`
-environment variable, you can get its location with the following command :
+To run `php-cs-fixer` directly from any directory, add the global
+[vendor binaries](articles/vendor-binaries.md) directory to your shell's
+`PATH`. Print the absolute path to add:
 
 ```shell
 php composer.phar global config bin-dir --absolute
 ```
+
+Use the path printed by Composer rather than assuming it is
+`COMPOSER_HOME/vendor/bin`: a custom [`bin-dir`](06-config.md#bin-dir)
+setting or [`COMPOSER_BIN_DIR`](#composer-bin-dir) can change it.
 
 If you wish to update the binary later on you can run a global update:
 

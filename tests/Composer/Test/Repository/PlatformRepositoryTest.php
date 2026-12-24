@@ -1446,6 +1446,7 @@ Linked Version => 1.2.11',
             ['composer-plugin', false],
             ['composer-runtime-api', true],
             ['composer-runtime', false],
+            ['ext-'.str_repeat('a', 40).'/', false],
         ];
     }
 

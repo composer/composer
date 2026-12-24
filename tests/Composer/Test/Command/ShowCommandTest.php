@@ -18,6 +18,7 @@ use Composer\Pcre\Preg;
 use Composer\Pcre\Regex;
 use Composer\Repository\PlatformRepository;
 use Composer\Test\TestCase;
+use Composer\Util\Platform;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
@@ -34,6 +35,7 @@ class ShowCommandTest extends TestCase
 
         $appTester->assertCommandIsSuccessful();
         $json = JsonFile::parseJson($appTester->getDisplay(true));
+        self::assertArrayHasKey('licenses', $json);
         self::assertSame([
             ['name' => 'MIT License', 'osi' => 'MIT', 'url' => 'https://spdx.org/licenses/MIT.html#licenseText'],
         ], $json['licenses']);
@@ -352,6 +354,7 @@ Everything up to date", trim($appTester->getDisplay(true)));
     public function testOutdatedStrictFailsForPackagesMissingFromAllRepositories(): void
     {
         $this->initTempComposer([
+            'repositories' => [],
             'require' => ['vendor/removed' => '^1.0'],
         ]);
 
@@ -650,6 +653,39 @@ OUTPUT;
         );
     }
 
+    public function testLockedPathOfPackageWhichIsNotInstalled(): void
+    {
+        $this->initTempComposer();
+        $this->createComposerLock([static::getPackage('vendor/locked', '3.0.0')]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, '--path' => true]);
+        self::assertSame(0, $appTester->getStatusCode());
+        self::assertSame('vendor/locked null', trim($appTester->getDisplay(true)));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, '--path' => true, '--format' => 'json']);
+        self::assertSame(0, $appTester->getStatusCode());
+        self::assertSame([['name' => 'vendor/locked', 'direct-dependency' => false, 'homepage' => null, 'source' => null, 'path' => null, 'abandoned' => false]], json_decode($appTester->getDisplay(true), true)['locked']);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, '--path' => true, 'package' => 'vendor/locked']);
+        self::assertSame(0, $appTester->getStatusCode());
+        self::assertSame('vendor/locked null', trim($appTester->getDisplay(true)));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, 'package' => 'vendor/locked']);
+        self::assertSame(0, $appTester->getStatusCode());
+        self::assertStringContainsString("\npath     : null\n", $appTester->getDisplay(true));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, 'package' => 'vendor/locked', '--format' => 'json']);
+        self::assertSame(0, $appTester->getStatusCode());
+        $json = json_decode($appTester->getDisplay(true), true);
+        self::assertArrayHasKey('path', $json);
+        self::assertNull($json['path']);
+    }
+
     public function testInvalidOptionCombinations(): void
     {
         $appTester = $this->getApplicationTester();
@@ -740,13 +776,13 @@ OUTPUT;
             'homepage' => '',
             'source' => '[]  ',
             'dist' => '[]  ',
-            'path' => '',
+            'path' => getcwd(),
             'names' => 'vendor/package',
         ];
         $expectedString = implode(
             "\n",
             array_map(
-                static function ($k, $v) {
+                static function ($k, $v): string {
                     return sprintf('%-8s : %s', $k, $v);
                 },
                 array_keys($expected),
@@ -755,6 +791,42 @@ OUTPUT;
         ) . "\n";
 
         self::assertSame($expectedString, $appTester->getDisplay(true));
+    }
+
+    public function testSelfPathIsWorkingDir(): void
+    {
+        $this->initTempComposer(['name' => 'vendor/package', 'version' => '1.2.3']);
+        $this->createComposerLock([static::getPackage('vendor/locked', '3.0.0')]);
+        $cwd = getcwd();
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--self' => true, '--path' => true]);
+        self::assertSame('vendor/package ' . $cwd, trim($appTester->getDisplay(true)));
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--self' => true, '--format' => 'json']);
+        self::assertSame($cwd, json_decode($appTester->getDisplay(true), true)['path']);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--locked' => true, '--self' => true, '--path' => true]);
+        self::assertSame("vendor/locked null\nvendor/package $cwd", trim($appTester->getDisplay(true)));
+    }
+
+    public function testSelfPathFollowsComposerEnv(): void
+    {
+        $this->initTempComposer();
+        mkdir('sub');
+        file_put_contents('sub/composer.json', '{"name": "vendor/sub"}');
+        $expected = realpath('sub');
+
+        Platform::putEnv('COMPOSER', 'sub/composer.json');
+        try {
+            $appTester = $this->getApplicationTester();
+            $appTester->run(['command' => 'show', '--self' => true, '--path' => true]);
+        } finally {
+            Platform::clearEnv('COMPOSER');
+        }
+        self::assertSame('vendor/sub ' . $expected, trim($appTester->getDisplay(true)));
     }
 
     public function testNotInstalledError(): void
@@ -840,6 +912,7 @@ OUTPUT;
     public function testNotExistingPackage(string $package, array $options, string $expected): void
     {
         $dir = $this->initTempComposer([
+            'repositories' => [],
             'require' => [
                 'vendor/package' => '1.0.0',
             ],
@@ -921,7 +994,7 @@ OUTPUT;
     public function providePackageAndTree(): \Generator
     {
         yield 'just package' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
 
                 return [$pgk];
@@ -930,7 +1003,7 @@ OUTPUT;
             'vendor/package 1.0.0',
         ];
         yield 'package with one package requirement' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
                 $pgk->setRequires(['vendor/required-package' => new Link(
                     'vendor/package',
@@ -947,7 +1020,7 @@ OUTPUT;
 `--vendor/required-package 1.0.0',
         ];
         yield 'package with platform requirement' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
                 $pgk->setRequires(['php' => new Link(
                     'vendor/package',
@@ -964,7 +1037,7 @@ OUTPUT;
 `--php 8.2.0',
         ];
         yield 'package with json format' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
 
                 return [$pgk];
@@ -981,7 +1054,7 @@ OUTPUT;
 }',
         ];
         yield 'package with json format includes installed version of requirements' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
                 $pgk->setRequires(['vendor/required-package' => new Link(
                     'vendor/package',
@@ -1030,7 +1103,7 @@ OUTPUT;
 }',
         ];
         yield 'package with json format reports installed version of a provided requirement' => [
-            static function () {
+            static function (): array {
                 $pgk = static::getPackage('vendor/package', '1.0.0');
                 $pgk->setRequires(['vendor/virtual' => new Link(
                     'vendor/package',
@@ -1277,7 +1350,9 @@ vendor/longpackagename', trim($appTester->getDisplay(true))); // trim() is fine 
         $appTester = $this->getApplicationTester();
         $appTester->run(['command' => 'show', 'package' => 'vendor/package', '--latest' => true, '--format' => 'json']);
         $json = json_decode($appTester->getDisplay(true), true);
+        self::assertArrayHasKey('latest', $json);
         self::assertSame('2.0.0', $json['latest']);
+        self::assertArrayHasKey('latest-status', $json);
         self::assertSame('cooldown', $json['latest-status']);
         self::assertArrayHasKey('cooldown-available-in', $json);
     }

@@ -88,7 +88,7 @@ class EventDispatcher
         $this->eventStack = [];
         $this->skipScripts = array_values(array_filter(
             array_map('trim', explode(',', (string) Platform::getEnv('COMPOSER_SKIP_SCRIPTS'))),
-            static function ($val) {
+            static function ($val): bool {
                 return $val !== '';
             }
         ));
@@ -215,7 +215,7 @@ class EventDispatcher
 
                 $additionalArgs = $event->getArguments();
                 if (is_string($callable) && str_contains($callable, '@no_additional_args')) {
-                    $callable = Preg::replace('{ ?@no_additional_args}', '', $callable);
+                    $callable = ltrim(Preg::replace('{ ?@no_additional_args}', '', $callable));
                     $additionalArgs = [];
                 }
                 $formattedEventNameWithArgs = $event->getName() . ($additionalArgs !== [] ? ' (' . implode(', ', $additionalArgs) . ')' : '');
@@ -343,7 +343,7 @@ class EventDispatcher
                     }
                     $app->setDefaultCommand((string) $cmd->getName(), true);
                     try {
-                        $args = implode(' ', array_map(static function ($arg) { return ProcessExecutor::escape($arg); }, $additionalArgs));
+                        $args = implode(' ', array_map(static function ($arg): string { return ProcessExecutor::escape($arg); }, $additionalArgs));
                         // reusing the output from $this->io is mostly needed for tests, but generally speaking
                         // it does not hurt to keep the same stream as the current Application
                         if ($this->io instanceof ConsoleIO) {
@@ -784,7 +784,7 @@ class EventDispatcher
         $package = $this->composer->getPackage();
         $packages = $this->composer->getRepositoryManager()->getLocalRepository()->getCanonicalPackages();
         $generator = $this->composer->getAutoloadGenerator();
-        $hash = implode(',', array_map(static function (PackageInterface $p) {
+        $hash = implode(',', array_map(static function (PackageInterface $p): string {
             return $p->getName().'/'.$p->getVersion();
         }, $packages));
         if ($event instanceof ScriptEvent || $event instanceof PackageEvent || $event instanceof InstallerEvent) {

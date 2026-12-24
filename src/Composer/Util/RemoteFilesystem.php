@@ -279,6 +279,8 @@ class RemoteFilesystem
             $maxFileSize = $options['max_file_size'];
             unset($options['max_file_size']);
         }
+        // only the curl downloader retries, but the option must not reach the stream context
+        unset($options['idempotent']);
 
         $hostKey = TlsChainDenylist::getHostKey($fileUrl);
         if (null !== $hostKey && isset($this->distrustedHosts[$hostKey])) {

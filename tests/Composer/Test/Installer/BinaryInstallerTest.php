@@ -13,6 +13,7 @@
 namespace Composer\Test\Installer;
 
 use Composer\Installer\BinaryInstaller;
+use Composer\IO\BufferIO;
 use Composer\Util\Filesystem;
 use Composer\Test\TestCase;
 use Composer\Util\Platform;
@@ -117,6 +118,48 @@ class BinaryInstallerTest extends TestCase
         self::assertFileDoesNotExist($this->binDir.'/pwn', 'No vendor/bin proxy must be created for an escaping symlink bin');
         clearstatcache();
         self::assertSame($modeBefore, fileperms($victim), 'A bin symlink escaping the package dir must not be chmod\'d');
+    }
+
+    /**
+     * @dataProvider provideSymlinkedPackageBins
+     * @requires function symlink
+     */
+    public function testInstallBinaryDoesNotChmodFilesOfSymlinkedPackage(string $bin, string $contents, bool $expectWarning): void
+    {
+        $package = $this->createPackageMock();
+        $package->expects($this->any())
+            ->method('getBinaries')
+            ->willReturn([$bin]);
+
+        $sourceDir = $this->rootDir.'/source';
+        self::ensureDirectoryExistsAndClear($sourceDir);
+        file_put_contents($sourceDir.'/'.$bin, $contents);
+        chmod($sourceDir.'/'.$bin, 0600);
+        clearstatcache();
+        $modeBefore = fileperms($sourceDir.'/'.$bin);
+
+        self::ensureDirectoryExistsAndClear($this->vendorDir.'/foo');
+        $installPath = $this->vendorDir.'/foo/bar';
+        if (!@symlink($sourceDir, $installPath)) {
+            $this->markTestSkipped('Symbolic links are not supported on this platform');
+        }
+
+        $io = new BufferIO();
+        $installer = new BinaryInstaller($io, $this->binDir, 'auto', $this->fs);
+        $installer->installBinaries($package, $installPath);
+
+        self::assertFileExists($this->binDir.'/'.$bin);
+        clearstatcache();
+        self::assertSame($modeBefore, fileperms($sourceDir.'/'.$bin));
+        self::assertSame($expectWarning, str_contains($io->getOutput(), 'is not executable'));
+    }
+
+    public static function provideSymlinkedPackageBins(): array
+    {
+        return [
+            'shell script' => ['script.sh', "#!/bin/sh\necho foo\n", true],
+            'php script' => ['script.php', "#!/usr/bin/env php\n<?php echo 'foo';\n", false],
+        ];
     }
 
     public function testInstallBinaryRejectsTraversingBinPath(): void
