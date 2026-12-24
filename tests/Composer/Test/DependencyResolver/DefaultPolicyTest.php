@@ -210,6 +210,25 @@ class DefaultPolicyTest extends TestCase
         self::assertSame($expected, $selected);
     }
 
+    public function testSelectNewestWithPreferredVersionPicksItsAliasIfOnlyThatMatches(): void
+    {
+        $this->repo->addPackage($packageA1 = self::getPackage('A', '2.0.0'));
+        $this->repo->addPackage($packageA2 = self::getPackage('A', 'dev-main'));
+        $this->repo->addPackage($packageA2Alias = self::getAliasPackage($packageA2, '2.1.x-dev'));
+        $this->repo->addPackage($packageA3 = self::getPackage('A', '2.2.0'));
+        $this->repositorySet->addRepository($this->repo);
+
+        $pool = $this->repositorySet->createPoolForPackage('A', $this->repoLocked);
+
+        $literals = [$packageA1->getId(), $packageA2Alias->getId(), $packageA3->getId()];
+        $expected = [$packageA2Alias->getId()];
+
+        $policy = new DefaultPolicy(true, false, ['a' => 'dev-main']);
+        $selected = $policy->selectPreferredPackages($pool, $literals);
+
+        self::assertSame($expected, $selected);
+    }
+
     public function testSelectNewestWithPreferredVersionPicksNewestOtherwise(): void
     {
         $this->repo->addPackage($packageA1 = self::getPackage('A', '1.0.0'));
