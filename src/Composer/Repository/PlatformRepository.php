@@ -439,8 +439,17 @@ class PlatformRepository extends ArrayRepository
                 case 'pdo_mysql':
                     $info = $this->runtime->getExtensionInfo($name);
 
-                    if (Preg::isMatchStrictGroups('/^(?:Client API version|Version) => mysqlnd (?<version>.+?) /mi', $info, $matches)) {
-                        $this->addLibrary($libraries, $name.'-mysqlnd', $matches['version'], 'mysqlnd library version for '.$name);
+                    // Version => mysqlnd 5.0.12-dev - 20150407 - $Id$
+                    // Version => mysqlnd 8.3.10 (PHP_VERSION since PHP 7.4)
+                    if (Preg::isMatchStrictGroups('/^(?:Client API version|Version) => mysqlnd (?<version>\S+)/mi', $info, $matches)) {
+                        $mysqlndVersion = $matches['version'];
+                        try {
+                            $this->versionParser->normalize($mysqlndVersion);
+                        } catch (\UnexpectedValueException $e) {
+                            // strip distribution suffixes like in 8.1.2-1ubuntu2.14, same as for the php package
+                            $mysqlndVersion = Preg::replace('#^([^~+-]+).*$#', '$1', $mysqlndVersion);
+                        }
+                        $this->addLibrary($libraries, $name.'-mysqlnd', $mysqlndVersion, 'mysqlnd library version for '.$name);
                     }
                     break;
 

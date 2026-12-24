@@ -1038,6 +1038,50 @@ Directive => Local Value => Master Value
 pdo_mysql.default_socket => /tmp/mysql.sock => /tmp/mysql.sock',
                 ['lib-pdo_mysql-mysqlnd' => '5.0.10-dev'],
             ],
+            'mysqlnd as reported since PHP 7.4' => [
+                'mysqlnd',
+                '
+                mysqlnd
+
+mysqlnd => enabled
+Version => mysqlnd 8.3.10
+Compression => supported
+core SSL => supported
+extended SSL => supported
+Command buffer size => 4096
+Read buffer size => 32768
+Read timeout => 86400
+Collecting statistics => Yes
+Collecting memory statistics => No
+Tracing => n/a
+Loaded plugins => mysqlnd,debug_trace,auth_plugin_mysql_native_password,auth_plugin_mysql_clear_password,auth_plugin_caching_sha2_password,auth_plugin_sha256_password
+API Extensions => mysqli,pdo_mysql',
+                ['lib-mysqlnd-mysqlnd' => '8.3.10'],
+            ],
+            'pdo_mysql as reported since PHP 7.4' => [
+                'pdo_mysql',
+                '
+                pdo_mysql
+
+PDO Driver for MySQL => enabled
+Client API version => mysqlnd 8.3.10
+
+Directive => Local Value => Master Value
+pdo_mysql.default_socket => /tmp/mysql.sock => /tmp/mysql.sock',
+                ['lib-pdo_mysql-mysqlnd' => '8.3.10'],
+            ],
+            'pdo_mysql with a distribution suffixed PHP version' => [
+                'pdo_mysql',
+                '
+                pdo_mysql
+
+PDO Driver for MySQL => enabled
+Client API version => mysqlnd 8.1.2-1ubuntu2.14
+
+Directive => Local Value => Master Value
+pdo_mysql.default_socket => /var/run/mysqld/mysqld.sock => /var/run/mysqld/mysqld.sock',
+                ['lib-pdo_mysql-mysqlnd' => '8.1.2'],
+            ],
             'mongodb' => [
                 'mongodb',
                 '
