@@ -679,12 +679,12 @@ class Config
     }
 
     /**
-     * @param array<int|string, mixed> $previousRepos Repositories of the sources merged earlier, their list entries are matched by name
+     * @param array<int|string, mixed> $previousRepos Repositories of the sources merged earlier and not disabled yet, their list entries are matched by name
      */
-    private function disableRepoByName(string $name, array $previousRepos = []): void
+    private function disableRepoByName(string $name, array &$previousRepos = []): void
     {
         if (isset($this->repositories[$name])) {
-            unset($this->repositories[$name]);
+            unset($this->repositories[$name], $previousRepos[$name]);
         } elseif ($name === 'packagist') { // BC support for default "packagist" named repo
             unset($this->repositories['packagist.org']);
         }
@@ -692,7 +692,7 @@ class Config
         $names = in_array($name, ['packagist', 'packagist.org'], true) ? ['packagist', 'packagist.org'] : [$name];
         foreach ($previousRepos as $key => $repository) {
             if (is_int($key) && isset($repository['name']) && in_array($repository['name'], $names, true)) {
-                unset($this->repositories[$key]);
+                unset($this->repositories[$key], $previousRepos[$key]);
             }
         }
     }

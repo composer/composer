@@ -162,6 +162,24 @@ class ConfigTest extends TestCase
             ];
         }
 
+        foreach (['packagist.org', 1] as $name) {
+            $data['local config keeps its own list entry when it disables a system entry both as packagist and as '.$name] = [
+                [
+                    1 => ['name' => 'own', 'type' => 'vcs', 'url' => 'https://example.org/own'],
+                    0 => ['name' => 'bar', 'type' => 'vcs', 'url' => 'https://example.com/bar'],
+                ],
+                [
+                    ['packagist' => false],
+                    ['name' => 'own', 'type' => 'vcs', 'url' => 'https://example.org/own'],
+                    [$name => false],
+                ],
+                [
+                    ['name' => 'bar', 'type' => 'vcs', 'url' => 'https://example.com/bar'],
+                    ['name' => 'packagist.org', 'type' => 'composer', 'url' => 'https://mirror.example.com'],
+                ],
+            ];
+        }
+
         $data['local config can list several packagist.org mirrors'] = [
             [
                 ['type' => 'composer', 'url' => 'https://eu.packagist.org'],
