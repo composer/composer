@@ -73,6 +73,9 @@ class Filesystem
     {
         if (is_link($dir) && file_exists($dir)) {
             $this->unlink($dir);
+        } elseif ($this->isJunction($dir)) {
+            // is_link() returns false for junctions, and emptying one would delete the files of its target
+            $this->removeJunction($dir);
         }
 
         if ($ensureDirectoryExists) {

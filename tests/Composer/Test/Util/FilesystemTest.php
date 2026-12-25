@@ -400,6 +400,31 @@ class FilesystemTest extends TestCase
         self::assertTrue($fs->isJunction($target.'/../../junction'), $target.'/../../junction: is a junction');
     }
 
+    /**
+     * @link https://github.com/composer/composer/issues/9583
+     */
+    public function testEmptyDirectoryKeepsFilesOfLinkedDirectory(): void
+    {
+        $target = $this->workingDir.'/real';
+        $link = $this->workingDir.'/link';
+        mkdir($target.'/nesting', 0777, true);
+        touch($target.'/nesting/file');
+        $fs = new Filesystem();
+
+        if (Platform::isWindows()) {
+            $fs->junction($target, $link);
+        } elseif (!@symlink($target, $link)) {
+            $this->markTestSkipped('Symbolic links for directories not supported on this platform');
+        }
+
+        $fs->emptyDirectory($link);
+
+        self::assertFileExists($target.'/nesting/file', 'Files of the linked directory must not be deleted');
+        self::assertDirectoryExists($link);
+        self::assertFalse(is_link($link) || $fs->isJunction($link), $link.': is not a link anymore');
+        self::assertTrue($fs->isDirEmpty($link));
+    }
+
     public function testCopy(): void
     {
         @mkdir($this->workingDir . '/foo/bar', 0777, true);
