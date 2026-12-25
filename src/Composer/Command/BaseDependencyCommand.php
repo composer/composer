@@ -78,7 +78,12 @@ abstract class BaseDependencyCommand extends BaseCommand
             $localRepo = $composer->getRepositoryManager()->getLocalRepository();
             $rootPkg = $composer->getPackage();
 
-            if (count($localRepo->getPackages()) === 0 && (count($rootPkg->getRequires()) > 0 || count($rootPkg->getDevRequires()) > 0)) {
+            // requires the root package satisfies itself never get installed
+            $requires = array_diff_key(array_merge($rootPkg->getRequires(), $rootPkg->getDevRequires()), $rootPkg->getProvides(), $rootPkg->getReplaces());
+
+            if (count($localRepo->getPackages()) === 0 && count(array_filter(array_keys($requires), static function (string $name): bool {
+                return !PlatformRepository::isPlatformPackage($name);
+            })) > 0) {
                 $output->writeln('<warning>No dependencies installed. Try running composer install or update, or use --locked.</warning>');
 
                 return 1;

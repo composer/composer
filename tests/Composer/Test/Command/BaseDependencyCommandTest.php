@@ -210,6 +210,104 @@ class BaseDependencyCommandTest extends TestCase
     }
 
     /**
+     * Test that platform requirements are looked up when no packages are installed
+     *
+     * @covers       \Composer\Command\BaseDependencyCommand
+     * @covers       \Composer\Command\DependsCommand
+     * @covers       \Composer\Command\ProhibitsCommand
+     *
+     * @dataProvider caseNoPackagesInstalledProvider
+     *
+     * @param array<string, array<string, string>> $rootLinks
+     * @param array<string, string> $parameters
+     */
+    public function testPlatformRequirementsWhenNoPackagesAreInstalled(array $rootLinks, string $command, array $parameters, string $expectedOutput, int $expectedStatusCode): void
+    {
+        $this->initTempComposer($rootLinks + [
+            'repositories' => [],
+            'config' => [
+                'platform' => [
+                    'php' => '8.3.2',
+                    'ext-json' => '8.3.2',
+                ],
+            ],
+        ]);
+        $this->createInstalledJson();
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => $command] + $parameters);
+
+        self::assertSame(trim($expectedOutput), $this->trimLines($appTester->getDisplay(true)));
+        self::assertSame($expectedStatusCode, $appTester->getStatusCode());
+    }
+
+    /**
+     * @return Generator<string, array{array<string, array<string, string>>, string, array<string, string>, string, int}>
+     */
+    public static function caseNoPackagesInstalledProvider(): Generator
+    {
+        $platformOnly = [
+            'require' => ['php' => '^8'],
+            'require-dev' => ['ext-json' => '*'],
+        ];
+
+        yield '`why` command with only platform requirements' => [
+            $platformOnly,
+            'why',
+            ['package' => 'php'],
+            <<<OUTPUT
+Package "php *" found in version "8.3.2" (version provided by config.platform).
+__root__ - requires php (^8)
+OUTPUT
+,
+            0,
+        ];
+
+        yield '`why` command with a platform dev requirement' => [
+            $platformOnly,
+            'why',
+            ['package' => 'ext-json'],
+            <<<OUTPUT
+Package "ext-json *" found in version "8.3.2" (version provided by config.platform).
+__root__ - requires (for development) ext-json (*)
+OUTPUT
+,
+            0,
+        ];
+
+        yield '`why-not` command with only platform requirements' => [
+            $platformOnly,
+            'why-not',
+            ['package' => 'php', 'version' => '7.4'],
+            '__root__ - requires php (^8)',
+            1,
+        ];
+
+        yield '`why-not` command with requirements the root package provides or replaces' => [
+            [
+                'require' => ['php' => '^8', 'vendor1/package1' => '*', 'vendor1/package2' => '*'],
+                'provide' => ['vendor1/package1' => '1.0.0'],
+                'replace' => ['vendor1/package2' => '1.0.0'],
+            ],
+            'why-not',
+            ['package' => 'php', 'version' => '7.4'],
+            '__root__ - requires php (^8)',
+            1,
+        ];
+
+        yield '`why` command with a dev requirement that is not installed' => [
+            [
+                'require' => ['php' => '^8'],
+                'require-dev' => ['vendor1/package1' => '*'],
+            ],
+            'why',
+            ['package' => 'php'],
+            '<warning>No dependencies installed. Try running composer install or update, or use --locked.</warning>',
+            1,
+        ];
+    }
+
+    /**
      * Test that it finishes successfully and show some expected outputs depending on different command parameters
      *
      * @covers       \Composer\Command\BaseDependencyCommand
