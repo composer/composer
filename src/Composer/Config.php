@@ -304,18 +304,19 @@ class Config
 
         if (!empty($config['repositories']) && is_array($config['repositories'])) {
             $this->repositories = array_reverse($this->repositories, true);
+            $previousRepos = $this->repositories;
             $newRepos = array_reverse($config['repositories'], true);
             foreach ($newRepos as $name => $repository) {
                 // disable a repository by name
                 // this is a code path, that will be used less as the next check will be preferred
                 if (false === $repository) {
-                    $this->disableRepoByName((string) $name);
+                    $this->disableRepoByName((string) $name, $previousRepos);
                     continue;
                 }
 
                 // disable a repository with an anonymous {"name": false} repo
                 if (is_array($repository) && 1 === count($repository) && false === current($repository)) {
-                    $this->disableRepoByName((string) key($repository));
+                    $this->disableRepoByName((string) key($repository), $previousRepos);
                     continue;
                 }
 
@@ -677,12 +678,22 @@ class Config
         return false;
     }
 
-    private function disableRepoByName(string $name): void
+    /**
+     * @param array<int|string, mixed> $previousRepos Repositories of the sources merged earlier and not disabled yet, their list entries are matched by name
+     */
+    private function disableRepoByName(string $name, array &$previousRepos = []): void
     {
         if (isset($this->repositories[$name])) {
-            unset($this->repositories[$name]);
+            unset($this->repositories[$name], $previousRepos[$name]);
         } elseif ($name === 'packagist') { // BC support for default "packagist" named repo
             unset($this->repositories['packagist.org']);
+        }
+
+        $names = in_array($name, ['packagist', 'packagist.org'], true) ? ['packagist', 'packagist.org'] : [$name];
+        foreach ($previousRepos as $key => $repository) {
+            if (is_int($key) && isset($repository['name']) && in_array($repository['name'], $names, true)) {
+                unset($this->repositories[$key], $previousRepos[$key]);
+            }
         }
     }
 

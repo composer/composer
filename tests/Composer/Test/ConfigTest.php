@@ -110,6 +110,87 @@ class ConfigTest extends TestCase
             ],
         ];
 
+        $data['local config can disable a named list entry of the system config'] = [
+            [
+                1 => ['name' => 'bar', 'type' => 'vcs', 'url' => 'https://example.com/bar'],
+                'packagist.org' => ['type' => 'composer', 'url' => 'https://repo.packagist.org'],
+            ],
+            [
+                ['foo' => false],
+            ],
+            [
+                ['name' => 'foo', 'type' => 'vcs', 'url' => 'https://example.com/foo'],
+                ['name' => 'bar', 'type' => 'vcs', 'url' => 'https://example.com/bar'],
+            ],
+        ];
+
+        $data['local config can disable a named list entry of the system config using a named key'] = [
+            [
+                'packagist.org' => ['type' => 'composer', 'url' => 'https://repo.packagist.org'],
+            ],
+            [
+                'foo' => false,
+            ],
+            [
+                ['name' => 'foo', 'type' => 'vcs', 'url' => 'https://example.com/foo'],
+            ],
+        ];
+
+        $data['local config can disable a named list entry of the system config and redefine it'] = [
+            [
+                1 => ['name' => 'foo', 'type' => 'vcs', 'url' => 'https://example.org/foo'],
+                'packagist.org' => ['type' => 'composer', 'url' => 'https://repo.packagist.org'],
+            ],
+            [
+                ['foo' => false],
+                ['name' => 'foo', 'type' => 'vcs', 'url' => 'https://example.org/foo'],
+            ],
+            [
+                ['name' => 'foo', 'type' => 'vcs', 'url' => 'https://example.com/foo'],
+            ],
+        ];
+
+        foreach (['packagist', 'packagist.org'] as $name) {
+            $data['local config can disable a packagist.org mirror named '.$name.' in the system config'] = [
+                [],
+                [
+                    ['packagist.org' => false],
+                ],
+                [
+                    ['name' => $name, 'type' => 'composer', 'url' => 'https://mirror.example.com'],
+                ],
+            ];
+        }
+
+        foreach (['packagist.org', 1] as $name) {
+            $data['local config keeps its own list entry when it disables a system entry both as packagist and as '.$name] = [
+                [
+                    1 => ['name' => 'own', 'type' => 'vcs', 'url' => 'https://example.org/own'],
+                    0 => ['name' => 'bar', 'type' => 'vcs', 'url' => 'https://example.com/bar'],
+                ],
+                [
+                    ['packagist' => false],
+                    ['name' => 'own', 'type' => 'vcs', 'url' => 'https://example.org/own'],
+                    [$name => false],
+                ],
+                [
+                    ['name' => 'bar', 'type' => 'vcs', 'url' => 'https://example.com/bar'],
+                    ['name' => 'packagist.org', 'type' => 'composer', 'url' => 'https://mirror.example.com'],
+                ],
+            ];
+        }
+
+        $data['local config can list several packagist.org mirrors'] = [
+            [
+                ['type' => 'composer', 'url' => 'https://eu.packagist.org'],
+                ['name' => 'packagist.org', 'type' => 'composer', 'url' => 'https://repo.packagist.org'],
+            ],
+            [
+                ['type' => 'composer', 'url' => 'https://eu.packagist.org'],
+                ['name' => 'packagist.org', 'type' => 'composer', 'url' => 'https://repo.packagist.org'],
+            ],
+        ];
+
         $data['local config redefining packagist.org by URL override it if no named keys are used'] = [
             [
                 ['type' => 'composer', 'url' => 'https://repo.packagist.org'],
