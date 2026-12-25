@@ -129,6 +129,74 @@ class UrlTest extends TestCase
         ];
     }
 
+    /**
+     * @dataProvider resolveRedirectProvider
+     */
+    public function testResolveRedirect(string $expected, string $url, string $location): void
+    {
+        self::assertSame($expected, Url::resolveRedirect($url, $location));
+    }
+
+    public static function resolveRedirectProvider(): array
+    {
+        $rfcBase = 'http://a/b/c/d;p?q';
+
+        return [
+            // RFC 3986 section 5.4.1, normal examples
+            ['g:h', $rfcBase, 'g:h'],
+            ['http://a/b/c/g', $rfcBase, 'g'],
+            ['http://a/b/c/g', $rfcBase, './g'],
+            ['http://a/b/c/g/', $rfcBase, 'g/'],
+            ['http://a/g', $rfcBase, '/g'],
+            ['http://g', $rfcBase, '//g'],
+            ['http://a/b/c/d;p?y', $rfcBase, '?y'],
+            ['http://a/b/c/g?y', $rfcBase, 'g?y'],
+            ['http://a/b/c/d;p?q#s', $rfcBase, '#s'],
+            ['http://a/b/c/g#s', $rfcBase, 'g#s'],
+            ['http://a/b/c/g?y#s', $rfcBase, 'g?y#s'],
+            ['http://a/b/c/;x', $rfcBase, ';x'],
+            ['http://a/b/c/g;x', $rfcBase, 'g;x'],
+            ['http://a/b/c/g;x?y#s', $rfcBase, 'g;x?y#s'],
+            ['http://a/b/c/', $rfcBase, '.'],
+            ['http://a/b/c/', $rfcBase, './'],
+            ['http://a/b/', $rfcBase, '..'],
+            ['http://a/b/', $rfcBase, '../'],
+            ['http://a/b/g', $rfcBase, '../g'],
+            ['http://a/', $rfcBase, '../..'],
+            ['http://a/', $rfcBase, '../../'],
+            ['http://a/g', $rfcBase, '../../g'],
+            // RFC 3986 section 5.4.2, abnormal examples
+            ['http://a/g', $rfcBase, '../../../g'],
+            ['http://a/g', $rfcBase, '../../../../g'],
+            ['http://a/g', $rfcBase, '/./g'],
+            ['http://a/g', $rfcBase, '/../g'],
+            ['http://a/b/c/g.', $rfcBase, 'g.'],
+            ['http://a/b/c/.g', $rfcBase, '.g'],
+            ['http://a/b/c/g..', $rfcBase, 'g..'],
+            ['http://a/b/c/..g', $rfcBase, '..g'],
+            ['http://a/b/g', $rfcBase, './../g'],
+            ['http://a/b/c/g/', $rfcBase, './g/.'],
+            ['http://a/b/c/g/h', $rfcBase, 'g/./h'],
+            ['http://a/b/c/h', $rfcBase, 'g/../h'],
+            ['http://a/b/c/g;x=1/y', $rfcBase, 'g;x=1/./y'],
+            ['http://a/b/c/y', $rfcBase, 'g;x=1/../y'],
+            ['http://a/b/c/g?y/./x', $rfcBase, 'g?y/./x'],
+            ['http://a/b/c/g?y/../x', $rfcBase, 'g?y/../x'],
+            ['http://a/b/c/g#s/./x', $rfcBase, 'g#s/./x'],
+            ['http://a/b/c/g#s/../x', $rfcBase, 'g#s/../x'],
+            // a location starting with a digit is not read as a regex backreference
+            ['https://example.org/dist/1.0.0.zip', 'https://example.org/dist/latest', '1.0.0.zip'],
+            ['https://example.org/dist/$1.zip', 'https://example.org/dist/latest', '$1.zip'],
+            // the query of the requested URL is not part of its directory
+            ['https://example.org/dist/pkg/1.0.zip', 'https://example.org/dist/pkg/latest.zip?sig=ab/cd', '1.0.zip'],
+            ['https://example.org/files/x.zip', 'https://example.org/download?url=https://example.org/files/x.zip', '/files/x.zip'],
+            ['https://example.org/foo', 'https://example.org', 'foo'],
+            ['https://user:pass@example.org:8443/other.json', 'https://user:pass@example.org:8443/packages.json', 'other.json'],
+            ['https://[::1]:8080/other.json', 'https://[::1]:8080/packages.json', '/other.json'],
+            ['https://example.net/other.json', 'https://example.org/packages.json', '//example.net/other.json'],
+        ];
+    }
+
     public static function sanitizeProvider(): array
     {
         return [
