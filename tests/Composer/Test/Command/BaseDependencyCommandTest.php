@@ -291,6 +291,77 @@ class BaseDependencyCommandTest extends TestCase
     }
 
     /**
+     * Test that packages requiring what the inspected package provides are listed as well
+     *
+     * @covers       \Composer\Command\BaseDependencyCommand
+     * @covers       \Composer\Command\DependsCommand
+     *
+     * @dataProvider caseWhyWithProvidedPackageProvider
+     *
+     * @param array<string, string|bool> $parameters
+     */
+    public function testWhyCommandOutputsWithProvidedPackage(array $parameters, string $expectedOutput, int $expectedStatusCode): void
+    {
+        $this->initTempComposer([
+            'require' => [
+                'vendor1/client' => '^1',
+                'vendor1/log-implementation' => '^1',
+            ],
+        ]);
+
+        $client = self::getPackage('vendor1/client', '1.2.0');
+        self::configureLinks($client, ['require' => ['vendor1/http-implementation' => '^1']]);
+        $http = self::getPackage('vendor1/http', '2.0.0');
+        self::configureLinks($http, ['provide' => ['vendor1/http-implementation' => '1.0', 'vendor1/factory-implementation' => '1.0']]);
+        $log = self::getPackage('vendor1/log', '3.0.0');
+        self::configureLinks($log, ['provide' => ['vendor1/log-implementation' => '1.0']]);
+        $unused = self::getPackage('vendor1/unused', '1.0.0');
+        self::configureLinks($unused, ['provide' => ['vendor1/cache-implementation' => '1.0']]);
+        $this->createInstalledJson([$client, $http, $log, $unused]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'why'] + $parameters);
+
+        self::assertSame($expectedStatusCode, $appTester->getStatusCode());
+        self::assertSame(trim($expectedOutput), $this->trimLines($appTester->getDisplay(true)));
+    }
+
+    /**
+     * @return Generator<string, array{array<string, string|bool>, string, int}>
+     */
+    public static function caseWhyWithProvidedPackageProvider(): Generator
+    {
+        yield 'a provided package required by an installed package' => [
+            ['package' => 'vendor1/http'],
+            'vendor1/client 1.2.0 requires vendor1/http-implementation (^1)',
+            0,
+        ];
+
+        yield 'a provided package required by an installed package (tree mode)' => [
+            ['package' => 'vendor1/http', '--tree' => true],
+            <<<OUTPUT
+vendor1/http 2.0.0
+`--vendor1/client 1.2.0 (requires vendor1/http-implementation ^1)
+   `--__root__ (requires vendor1/client ^1)
+OUTPUT
+,
+            0,
+        ];
+
+        yield 'a provided package required by the root package' => [
+            ['package' => 'vendor1/log'],
+            '__root__ - requires vendor1/log-implementation (^1)',
+            0,
+        ];
+
+        yield 'a provided package nobody requires' => [
+            ['package' => 'vendor1/unused'],
+            'There is no installed package depending on "vendor1/unused"',
+            1,
+        ];
+    }
+
+    /**
      * @dataProvider provideTreeFlag
      */
     public function testPackageDataIsEscapedAndSanitized(bool $tree): void
