@@ -713,6 +713,9 @@ The `depends` command tells you which other packages depend on a certain
 package. As with installation `require-dev` relationships are only considered
 for the root package.
 
+Packages requiring a virtual package which the given package
+[provides](04-schema.md#provide) are listed as well.
+
 ```shell
 php composer.phar depends doctrine/lexer
 ```
