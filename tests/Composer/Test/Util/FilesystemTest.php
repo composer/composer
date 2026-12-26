@@ -14,6 +14,7 @@ namespace Composer\Test\Util;
 
 use Composer\Util\Platform;
 use Composer\Util\Filesystem;
+use Composer\Util\ProcessExecutor;
 use Composer\Test\TestCase;
 
 class FilesystemTest extends TestCase
@@ -578,5 +579,72 @@ class FilesystemTest extends TestCase
         self::assertDirectoryDoesNotExist($this->workingDir . '/foo/baz', 'Still a directory: ' . $this->workingDir . '/foo/baz');
         self::assertDirectoryDoesNotExist($this->workingDir . '/foo/bar', 'Still a directory: ' . $this->workingDir . '/foo/bar');
         self::assertDirectoryDoesNotExist($this->workingDir . '/foo', 'Still a directory: ' . $this->workingDir . '/foo');
+    }
+
+    public function testCopyThenRemoveKeepsSourceWhenCopyFails(): void
+    {
+        @mkdir($this->workingDir . '/foo/bar', 0777, true);
+        file_put_contents($this->workingDir . '/foo/foo.file', 'foo');
+        file_put_contents($this->workingDir . '/foo/bar/foobar.file', 'foobar');
+
+        $fs = new class extends Filesystem {
+            public function copy(string $source, string $target)
+            {
+                return false;
+            }
+        };
+
+        $failure = null;
+        try {
+            $fs->copyThenRemove($this->workingDir . '/foo', $this->workingDir . '/foop');
+        } catch (\RuntimeException $e) {
+            $failure = $e;
+        }
+
+        self::assertInstanceOf(\RuntimeException::class, $failure, 'copyThenRemove() must fail when copying fails');
+        self::assertStringContainsString('Could not copy '.$this->workingDir.'/foo', $failure->getMessage());
+        self::assertFileExists($this->workingDir . '/foo/foo.file');
+        self::assertFileExists($this->workingDir . '/foo/bar/foobar.file');
+        self::assertDirectoryDoesNotExist($this->workingDir . '/foop');
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testRenameOnWindowsCopiesLongPaths(): void
+    {
+        if (!defined('PHP_WINDOWS_VERSION_BUILD')) {
+            define('PHP_WINDOWS_VERSION_BUILD', 19045);
+        }
+
+        $longDir = str_repeat('a', 60);
+        $source = $this->workingDir.'/'.$longDir.'/'.$longDir.'/'.$longDir.'/'.$longDir;
+        $target = $this->workingDir.'/target';
+        @mkdir($source.'/nested', 0777, true);
+        file_put_contents($source.'/file.txt', 'file');
+        file_put_contents($source.'/nested/long.txt', 'long');
+        $this->fs->ensureDirectoryExists($target);
+        file_put_contents($target.'/existing.txt', 'existing');
+
+        // xcopy copies the short file, skips the long one, and reports success
+        $process = new class extends ProcessExecutor {
+            public function execute($command, &$output = null, ?string $cwd = null): int
+            {
+                if (is_array($command) && $command[0] === 'xcopy') {
+                    copy($command[1].'/file.txt', $command[2].'/file.txt');
+                }
+
+                return 0;
+            }
+        };
+
+        $fs = new Filesystem($process);
+        $fs->rename($source, $target);
+
+        self::assertFileExists($target.'/file.txt');
+        self::assertFileExists($target.'/nested/long.txt');
+        self::assertSame('long', file_get_contents($target.'/nested/long.txt'));
+        self::assertDirectoryDoesNotExist($source);
     }
 }

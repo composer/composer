@@ -357,11 +357,15 @@ class Filesystem
      * Some systems can't rename and also don't have proc_open,
      * which requires this solution.
      *
+     * @throws \RuntimeException
      * @return void
      */
     public function copyThenRemove(string $source, string $target)
     {
-        $this->copy($source, $target);
+        if (!$this->copy($source, $target)) {
+            throw new \RuntimeException('Could not copy '.$source.' to '.$target);
+        }
+
         if (!is_dir($source)) {
             $this->unlink($source);
 
@@ -439,19 +443,9 @@ class Filesystem
             return;
         }
 
-        if (Platform::isWindows()) {
-            // Try to copy & delete - this is a workaround for random "Access denied" errors.
-            $result = $this->getProcess()->execute(['xcopy', $source, $target, '/E', '/I', '/Q', '/Y'], $output);
-
-            // clear stat cache because external processes aren't tracked by the php stat cache
-            clearstatcache();
-
-            if (0 === $result) {
-                $this->remove($source);
-
-                return;
-            }
-        } else {
+        // On Windows we used to fall back to xcopy, which silently skips files with paths of about 260
+        // characters or more while exiting with status 0, so copy with PHP instead
+        if (!Platform::isWindows()) {
             // We do not use PHP's "rename" function here since it does not support
             // the case where $source, and $target are located on different partitions.
             $result = $this->getProcess()->execute(['mv', $source, $target], $output);
