@@ -443,8 +443,8 @@ class Filesystem
             return;
         }
 
-        // On Windows we used to fall back to xcopy, which silently skips files with paths of about 260
-        // characters or more while exiting with status 0, so copy with PHP instead
+        // Do not use xcopy on Windows, it can skip files with long paths and still exit with status 0,
+        // see https://github.com/composer/composer/issues/13471
         if (!Platform::isWindows()) {
             // We do not use PHP's "rename" function here since it does not support
             // the case where $source, and $target are located on different partitions.

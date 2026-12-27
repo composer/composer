@@ -618,21 +618,22 @@ class FilesystemTest extends TestCase
             define('PHP_WINDOWS_VERSION_BUILD', 19045);
         }
 
-        $longDir = str_repeat('a', 60);
-        $source = $this->workingDir.'/'.$longDir.'/'.$longDir.'/'.$longDir.'/'.$longDir;
+        $source = $this->workingDir.'/source';
         $target = $this->workingDir.'/target';
-        @mkdir($source.'/nested', 0777, true);
-        file_put_contents($source.'/file.txt', 'file');
-        file_put_contents($source.'/nested/long.txt', 'long');
+        $longPath = str_repeat(str_repeat('a', 60).'/', 4).'long.txt';
+        $this->fs->ensureDirectoryExists(dirname($source.'/'.$longPath));
+        file_put_contents($source.'/short.txt', 'short');
+        file_put_contents($source.'/'.$longPath, 'long');
+        // makes rename() fail
         $this->fs->ensureDirectoryExists($target);
         file_put_contents($target.'/existing.txt', 'existing');
 
-        // xcopy copies the short file, skips the long one, and reports success
+        // xcopy copies the file with the short path, skips the long one, and reports success
         $process = new class extends ProcessExecutor {
             public function execute($command, &$output = null, ?string $cwd = null): int
             {
                 if (is_array($command) && $command[0] === 'xcopy') {
-                    copy($command[1].'/file.txt', $command[2].'/file.txt');
+                    copy($command[1].'/short.txt', $command[2].'/short.txt');
                 }
 
                 return 0;
@@ -642,9 +643,10 @@ class FilesystemTest extends TestCase
         $fs = new Filesystem($process);
         $fs->rename($source, $target);
 
-        self::assertFileExists($target.'/file.txt');
-        self::assertFileExists($target.'/nested/long.txt');
-        self::assertSame('long', file_get_contents($target.'/nested/long.txt'));
+        self::assertStringEqualsFile($target.'/existing.txt', 'existing');
+        self::assertStringEqualsFile($target.'/short.txt', 'short');
+        self::assertFileExists($target.'/'.$longPath);
+        self::assertStringEqualsFile($target.'/'.$longPath, 'long');
         self::assertDirectoryDoesNotExist($source);
     }
 }
