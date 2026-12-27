@@ -14,12 +14,17 @@ namespace Composer\Test\Repository;
 
 use Composer\Test\TestCase;
 use Composer\Util\Platform;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\ExecutableFinder;
 use Composer\Package\Dumper\ArrayDumper;
+use Composer\Package\Version\VersionParser;
+use Composer\Pcre\Preg;
 use Composer\Repository\VcsRepository;
+use Composer\Repository\VersionCacheInterface;
 use Composer\Repository\Vcs\SvnDriver;
 use Composer\Util\Filesystem;
 use Composer\Util\ProcessExecutor;
+use Composer\IO\BufferIO;
 use Composer\IO\NullIO;
 use Composer\Config;
 
@@ -369,6 +374,106 @@ class VcsRepositoryTest extends TestCase
     }
 
     /**
+     * @dataProvider provideConflictingVersions
+     * @param array<string, array<string, mixed>> $tags
+     * @param array<string, array<string, mixed>> $branches
+     * @param list<string> $expectedPackages
+     * @param list<string> $expectedWarnings
+     */
+    public function testConflictingVersions(array $tags, array $branches, bool $cached, array $expectedPackages, array $expectedWarnings): void
+    {
+        $versionCache = null;
+        if ($cached) {
+            $versionCache = $this->getMockBuilder(VersionCacheInterface::class)->getMock();
+            $versionCache->method('getVersionPackage')->willReturnCallback(static function (string $version, string $identifier) use ($tags, $branches): array {
+                return ($tags + $branches)[$identifier] + ['version' => $version, 'version_normalized' => (new VersionParser)->normalize($version)];
+            });
+        }
+
+        $io = new BufferIO('', OutputInterface::VERBOSITY_VERY_VERBOSE);
+        $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $repo = new VcsRepository(
+            ['url' => 'svn://example.org/repo', 'type' => 'fake', 'fake-tags' => $tags, 'fake-branches' => $branches],
+            $io,
+            new Config(),
+            $httpDownloader,
+            null,
+            null,
+            ['fake' => FakeVersionsDriver::class],
+            $versionCache
+        );
+
+        $packages = array_map(static function ($package): string {
+            return $package->getPrettyString();
+        }, $repo->getPackages());
+
+        self::assertSame($expectedPackages, $packages);
+
+        Preg::matchAll('{Skipped .*(?=</warning>)}', $io->getOutput(), $warnings);
+        self::assertSame($expectedWarnings, $warnings[0]);
+    }
+
+    public static function provideConflictingVersions(): array
+    {
+        $package = ['name' => 'Foo/Bar'];
+        $aliased = $package + ['extra' => ['branch-alias' => ['dev-main' => '1.0.x-dev']]];
+
+        return [
+            'v prefix' => [
+                ['1.0.0' => $package, 'v1.0.0' => $package, '1.0.1' => $package], [], false,
+                ['Foo/Bar 1.0.0', 'Foo/Bar 1.0.1'],
+                ['Skipped tag v1.0.0, it conflicts with an another tag (1.0.0) as both resolve to 1.0.0.0 internally'],
+            ],
+            'v prefix, cached' => [
+                ['1.0.0' => $package, 'v1.0.0' => $package, '1.0.1' => $package], [], true,
+                ['Foo/Bar 1.0.0', 'Foo/Bar 1.0.1'],
+                [
+                    'Skipped cached version v1.0.0, it conflicts with an another tag (1.0.0) as both resolve to 1.0.0.0 internally',
+                    'Skipped tag v1.0.0, it conflicts with an another tag (1.0.0) as both resolve to 1.0.0.0 internally',
+                ],
+            ],
+            'leading zero' => [
+                ['1.01' => $package, '1.1' => $package, '1.10' => $package], [], false,
+                ['Foo/Bar 1.01', 'Foo/Bar 1.10'],
+                ['Skipped tag 1.1, it conflicts with an another tag (1.01) as both resolve to 1.1.0.0 internally'],
+            ],
+            'leading zero, cached' => [
+                ['1.01' => $package, '1.1' => $package, '1.10' => $package], [], true,
+                ['Foo/Bar 1.01', 'Foo/Bar 1.10'],
+                [
+                    'Skipped cached version 1.1, it conflicts with an another tag (1.01) as both resolve to 1.1.0.0 internally',
+                    'Skipped tag 1.1, it conflicts with an another tag (1.01) as both resolve to 1.1.0.0 internally',
+                ],
+            ],
+            'date with different separators' => [
+                ['2010.01.02' => $package, '2010-01-02' => $package], [], false,
+                ['Foo/Bar 2010.01.02'],
+                ['Skipped tag 2010-01-02, it conflicts with an another tag (2010.01.02) as both resolve to 2010.01.02 internally'],
+            ],
+            'different package names do not conflict' => [
+                ['1.0.0' => ['name' => 'foo/old'], 'v1.0.0' => ['name' => 'foo/new']], [], false,
+                ['foo/old 1.0.0', 'foo/new v1.0.0'],
+                [],
+            ],
+            'different package names do not conflict, cached' => [
+                ['1.0.0' => ['name' => 'foo/old'], 'v1.0.0' => ['name' => 'foo/new']], [], true,
+                ['foo/old 1.0.0', 'foo/new v1.0.0'],
+                [],
+            ],
+            'package names are case insensitive' => [
+                ['1.0.0' => ['name' => 'foo/bar'], 'v1.0.0' => $package], [], false,
+                ['foo/bar 1.0.0'],
+                ['Skipped tag v1.0.0, it conflicts with an another tag (1.0.0) as both resolve to 1.0.0.0 internally'],
+            ],
+            'branch matching the alias of another branch, cached' => [
+                [], ['main' => $aliased, '1.0' => $package], true,
+                ['foo/bar 1.0.x-dev', 'Foo/Bar dev-main', 'Foo/Bar 1.0.x-dev'],
+                ['Skipped cached version 1.0.x-dev, it conflicts with an another tag (1.0.x-dev) as both resolve to 1.0.9999999.9999999-dev internally'],
+            ],
+        ];
+    }
+
+    /**
      * @param array{only-branches?: list<string>, exclude-branches?: list<string>} $repoConfig
      * @param array<string, true> $expected
      * @param array<string, list<string>> $rootRequiredBranches
@@ -418,5 +523,23 @@ class FakeSvnDriver extends SvnDriver
     public function getComposerInformation(string $identifier): ?array
     {
         return ['name' => 'foo/bar'];
+    }
+}
+
+class FakeVersionsDriver extends SvnDriver
+{
+    public function initialize(): void
+    {
+        $this->baseUrl = $this->url;
+        $this->rootIdentifier = 'root';
+        $tags = array_map('strval', array_keys($this->repoConfig['fake-tags']));
+        $this->tags = array_combine($tags, $tags);
+        $branches = array_map('strval', array_keys($this->repoConfig['fake-branches']));
+        $this->branches = array_combine($branches, $branches);
+    }
+
+    public function getComposerInformation(string $identifier): ?array
+    {
+        return ($this->repoConfig['fake-tags'] + $this->repoConfig['fake-branches'])[$identifier] ?? null;
     }
 }
