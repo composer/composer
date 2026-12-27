@@ -163,6 +163,7 @@ class PathRepository extends ArrayRepository implements ConfigurableRepositoryIn
             throw new \RuntimeException('The `url` supplied for the path (' . Url::sanitize($this->url) . ') repository does not exist');
         }
 
+        $gitVersions = [];
         foreach ($urlMatches as $url) {
             $path = realpath($url) . DIRECTORY_SEPARATOR;
             $composerFilePath = $path.'composer.json';
@@ -220,7 +221,21 @@ class PathRepository extends ArrayRepository implements ConfigurableRepositoryIn
             }
 
             if (!isset($package['version'])) {
-                $versionData = $this->versionGuesser->guessVersion($package, $path);
+                $gitRoot = $this->findGitRoot($path);
+                $guessKey = serialize([
+                    $gitRoot,
+                    // ProcessExecutor may run git differently in directories without their own .git directory
+                    is_dir($path.'.git'),
+                    $package['non-feature-branches'] ?? null,
+                    $package['extra']['branch-alias'] ?? null,
+                    strpos((string) json_encode($package), '"self.version"') !== false,
+                ]);
+                $versionData = $gitVersions[$guessKey] ?? $this->versionGuesser->guessVersion($package, $path);
+                // only guesses made from git contain a commit
+                if (null !== $gitRoot && isset($versionData['commit']) && '' !== $versionData['commit']) {
+                    $gitVersions[$guessKey] = $versionData;
+                }
+
                 if (is_array($versionData) && $versionData['pretty_version']) {
                     // if there is a feature branch detected, we add a second packages with the feature branch version
                     if (!empty($versionData['feature_pretty_version'])) {
@@ -240,6 +255,28 @@ class PathRepository extends ArrayRepository implements ConfigurableRepositoryIn
                 throw new \RuntimeException('Failed loading the package in '.$composerFilePath, 0, $e);
             }
         }
+    }
+
+    private function findGitRoot(string $path): ?string
+    {
+        $dir = realpath($path);
+        while (false !== $dir) {
+            // silenced as parent directories may be outside of open_basedir
+            if (@file_exists($dir.'/.git')) {
+                return $dir;
+            }
+
+            $parent = dirname($dir);
+            $stat = @stat($dir);
+            $parentStat = @stat($parent);
+            // like git, do not look for a repository across filesystem boundaries
+            if ($parent === $dir || false === $stat || false === $parentStat || $stat['dev'] !== $parentStat['dev']) {
+                break;
+            }
+            $dir = $parent;
+        }
+
+        return null;
     }
 
     /**
