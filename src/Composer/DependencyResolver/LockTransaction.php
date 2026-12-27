@@ -83,15 +83,18 @@ class LockTransaction extends Transaction
             throw new SecurityException($package->getPrettyName().' from '.$repo->getRepoName().' has a path dist, which is only allowed in local repositories.');
         }
 
-        $urls = ['source.url' => $package->getSourceUrl(), 'dist.url' => $package->getDistUrl()];
-        foreach (['source' => $package->getSourceMirrors(), 'dist' => $package->getDistMirrors()] as $type => $mirrors) {
-            foreach ($mirrors ?? [] as $mirror) {
-                $urls[$type.' mirror'] = $mirror['url'];
-            }
-        }
-        foreach ($urls as $field => $url) {
-            if ($url !== null && (0 === stripos(trim($url), 'file:') || Filesystem::isLocalPath(trim($url)))) {
-                throw new SecurityException($package->getPrettyName().' from '.$repo->getRepoName().' has a '.$field.' pointing to a local path, which is only allowed in local repositories: '.$url);
+        // mirrors are templates, so the expanded urls are checked too as placeholders can hide a local path
+        $urls = [
+            'source.url' => [$package->getSourceUrl()],
+            'dist.url' => [$package->getDistUrl()],
+            'source mirror' => array_merge(array_column($package->getSourceMirrors() ?? [], 'url'), $package->getSourceUrls()),
+            'dist mirror' => array_merge(array_column($package->getDistMirrors() ?? [], 'url'), $package->getDistUrls()),
+        ];
+        foreach ($urls as $field => $fieldUrls) {
+            foreach ($fieldUrls as $url) {
+                if ($url !== null && (0 === stripos(trim($url), 'file:') || Filesystem::isLocalPath(trim($url)))) {
+                    throw new SecurityException($package->getPrettyName().' from '.$repo->getRepoName().' has a '.$field.' pointing to a local path, which is only allowed in local repositories: '.$url);
+                }
             }
         }
     }

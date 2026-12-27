@@ -64,10 +64,30 @@ class LockTransactionTest extends TestCase
                 $package->setSourceReference('abc');
             };
         };
-        $mirror = static function (Package $package): void {
-            $package->setDistType('zip');
-            $package->setDistUrl('https://example.org/foo.zip');
-            $package->setDistMirrors([['url' => 'file:///srv/%package%.zip', 'preferred' => true]]);
+        $distMirrors = static function (string ...$urls): callable {
+            return static function (Package $package) use ($urls): void {
+                $mirrors = [];
+                foreach ($urls as $url) {
+                    assert($url !== '');
+                    $mirrors[] = ['url' => $url, 'preferred' => true];
+                }
+                $package->setDistType('zip');
+                $package->setDistUrl('https://example.org/foo.zip');
+                $package->setDistMirrors($mirrors);
+            };
+        };
+        $sourceMirrors = static function (string ...$urls): callable {
+            return static function (Package $package) use ($urls): void {
+                $mirrors = [];
+                foreach ($urls as $url) {
+                    assert($url !== '');
+                    $mirrors[] = ['url' => $url, 'preferred' => true];
+                }
+                $package->setSourceType('git');
+                $package->setSourceUrl('https://example.org/foo.git');
+                $package->setSourceReference('abc');
+                $package->setSourceMirrors($mirrors);
+            };
         };
 
         return [
@@ -77,7 +97,21 @@ class LockTransactionTest extends TestCase
             'bare path dist from http repo' => ['https://example.org/packages.json', $dist('zip', '/srv/foo.zip'), true],
             'file source from http repo' => ['https://example.org/packages.json', $source('file:///srv/foo.git'), true],
             'relative source from http repo' => ['https://example.org/packages.json', $source('../foo'), true],
-            'local mirror from http repo' => ['https://example.org/packages.json', $mirror, true],
+            'local dist mirror only from http repo' => ['https://example.org/packages.json', $distMirrors('file:///srv/%package%.zip'), true],
+            'local dist mirror first from http repo' => ['https://example.org/packages.json', $distMirrors('file:///srv/%package%.zip', 'https://a.example.org/%package%.zip', 'https://b.example.org/%package%.zip'), true],
+            'local dist mirror in the middle from http repo' => ['https://example.org/packages.json', $distMirrors('https://a.example.org/%package%.zip', 'file:///srv/%package%.zip', 'https://b.example.org/%package%.zip'), true],
+            'local dist mirror last from http repo' => ['https://example.org/packages.json', $distMirrors('https://a.example.org/%package%.zip', 'https://b.example.org/%package%.zip', 'file:///srv/%package%.zip'), true],
+            'remote dist mirrors from http repo' => ['https://example.org/packages.json', $distMirrors('https://a.example.org/%package%.zip', 'https://b.example.org/%package%.zip'), false],
+            'local dist mirrors from local repo' => ['file:///srv/repo/packages.json', $distMirrors('file:///srv/%package%.zip', 'https://a.example.org/%package%.zip'), false],
+            'local source mirror only from http repo' => ['https://example.org/packages.json', $sourceMirrors('file:///srv/%normalizedUrl%.git'), true],
+            'local source mirror first from http repo' => ['https://example.org/packages.json', $sourceMirrors('file:///srv/%normalizedUrl%.git', 'https://a.example.org/%normalizedUrl%.git', 'https://b.example.org/%normalizedUrl%.git'), true],
+            'local source mirror in the middle from http repo' => ['https://example.org/packages.json', $sourceMirrors('https://a.example.org/%normalizedUrl%.git', 'file:///srv/%normalizedUrl%.git', 'https://b.example.org/%normalizedUrl%.git'), true],
+            'local source mirror last from http repo' => ['https://example.org/packages.json', $sourceMirrors('https://a.example.org/%normalizedUrl%.git', 'https://b.example.org/%normalizedUrl%.git', 'file:///srv/%normalizedUrl%.git'), true],
+            'local dist mirror through empty reference from http repo' => ['https://example.org/packages.json', $distMirrors('%reference%/srv/foo.zip'), true],
+            'local dist url through empty reference from http repo' => ['https://example.org/packages.json', $dist('zip', '%reference%/srv/foo.zip'), true],
+            'local source mirror through type from http repo' => ['https://example.org/packages.json', $sourceMirrors('%type%/foo.git'), true],
+            'remote source mirrors from http repo' => ['https://example.org/packages.json', $sourceMirrors('https://a.example.org/%normalizedUrl%.git', 'https://b.example.org/%normalizedUrl%.git'), false],
+            'local source mirrors from local repo' => ['file:///srv/repo/packages.json', $sourceMirrors('file:///srv/%normalizedUrl%.git', 'https://a.example.org/%normalizedUrl%.git'), false],
             'remote urls from http repo' => ['https://example.org/packages.json', $source('git@example.org:foo/bar.git'), false],
             'path dist from local repo' => ['file:///srv/repo/packages.json', $dist('path', '/srv/foo'), false],
             'file dist from local repo' => ['file:///srv/repo/packages.json', $dist('zip', 'file:///srv/foo.zip'), false],
