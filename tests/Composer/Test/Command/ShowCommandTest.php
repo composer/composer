@@ -742,6 +742,37 @@ OUTPUT;
         self::assertStringContainsString('You are using the option "ignore"', $appTester->getDisplay(true));
     }
 
+    public function testLatestIsShownForIgnoredPackagesWithoutOutdated(): void
+    {
+        $this->initTempComposer([
+            'repositories' => [
+                'packages' => [
+                    'type' => 'package',
+                    'package' => [
+                        ['name' => 'vendor/current', 'version' => '1.0.0'],
+                        ['name' => 'vendor/old', 'version' => '1.1.0'],
+                    ],
+                ],
+            ],
+            'require' => ['vendor/current' => '^1.0', 'vendor/old' => '^1.0'],
+        ]);
+
+        $this->createInstalledJson([
+            self::getPackage('vendor/current', '1.0.0'),
+            self::getPackage('vendor/old', '1.0.0'),
+        ]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--latest' => true, '--ignore' => ['vendor/*']]);
+        $display = $appTester->getDisplay(true);
+        self::assertStringContainsString('You are using the option "ignore"', $display);
+        self::assertStringContainsString('vendor/current 1.0.0 = 1.0.0', $display);
+        self::assertStringContainsString('vendor/old     1.0.0 <highlight>! 1.1.0</highlight>', $display);
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(0, $appTester->run(['command' => 'show', 'package' => 'vendor/current', '--latest' => true, '--strict' => true, '--ignore' => ['vendor/current']]));
+    }
+
     public function testSelfAndNameOnly(): void
     {
         $this->initTempComposer(['name' => 'vendor/package', 'version' => '1.2.3']);
