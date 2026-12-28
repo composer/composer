@@ -1516,6 +1516,10 @@ If set to `1`, it is the equivalent of passing the `--no-security-blocking` opti
 
 If set to `1`, enables blocking of packages with security advisories during dependency resolution (equivalent to setting `policy.advisories.block` to `true`). If set to `0`, disables blocking.
 
+### COMPOSER_POLICY_ADVISORIES_IGNORE_IDS
+
+A comma separated list of advisory IDs (CVE, GHSA, PKSA, …) to ignore for both blocking and audits, e.g. `COMPOSER_POLICY_ADVISORIES_IGNORE_IDS=CVE-1234,GHSA-xx`. The IDs are added to the ones configured in [policy.advisories.ignore-id](06-config.md#ignore-id). An ID which is configured there with a narrower `on-block`/`on-audit` scope is ignored for both as well.
+
 ### COMPOSER_POLICY_MALWARE_BLOCK
 
 If set to `1`, enables blocking of packages flagged as malware during dependency resolution (equivalent to setting `policy.malware.block` to `true`). If set to `0`, disables blocking.

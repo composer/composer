@@ -241,6 +241,9 @@ Setting `policy.advisories` or the whole `policy` config to `false` implies `ign
 A list of advisory IDs (CVE, GHSA, PKSA, …) to ignore. Each entry can optionally include a reason
 and scoping (`on-block`/`on-audit`) to limit where the ignore applies.
 
+The [COMPOSER_POLICY_ADVISORIES_IGNORE_IDS](03-cli.md#composer_policy_advisories_ignore_ids) env var
+can be used to ignore additional IDs without changing `composer.json`, for example in CI.
+
 ##### Simple list:
 
 ```json
