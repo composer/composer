@@ -346,8 +346,8 @@ class GitTest extends TestCase
 
         $this->process->expects([
             ['cmd' => ['git', 'clone', '--mirror', '--', $url, $nonExistentDir], 'return' => 0],
-            ['cmd' => ['git', 'remote', '-v'], 'return' => 0],
-            ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', 'https://example.com/repo.git'], 'return' => 0],
+            ['cmd' => Git::addMirrorSafeBareRepositoryConfig(['git', 'remote', '-v']), 'return' => 0],
+            ['cmd' => Git::addMirrorSafeBareRepositoryConfig(['git', 'remote', 'set-url', 'origin', '--', 'https://example.com/repo.git']), 'return' => 0],
         ], true);
 
         $this->fs->method('removeDirectory')->willReturn(true);
@@ -378,13 +378,13 @@ class GitTest extends TestCase
         $this->mockSyncMirrorConfig();
 
         $this->process->expects([
-            ['cmd' => ['git', 'rev-parse', '--git-dir'], 'stdout' => ".\n", 'return' => 0],
-            ['cmd' => ['git', 'remote', '-v'], 'return' => 0],
-            ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', 'https://user:secret@example.com/repo.git'], 'return' => 0],
-            ['cmd' => ['git', '-c', 'remote.origin.followRemoteHEAD=always', 'remote', 'update', '--prune', 'origin'], 'return' => 1],
+            ['cmd' => Git::addMirrorSafeBareRepositoryConfig(['git', 'rev-parse', '--git-dir']), 'stdout' => ".\n", 'return' => 0],
+            ['cmd' => Git::addMirrorSafeBareRepositoryConfig(['git', 'remote', '-v']), 'return' => 0],
+            ['cmd' => Git::addMirrorSafeBareRepositoryConfig(['git', 'remote', 'set-url', 'origin', '--', 'https://user:secret@example.com/repo.git']), 'return' => 0],
+            ['cmd' => Git::addMirrorSafeBareRepositoryConfig(['git', '-c', 'remote.origin.followRemoteHEAD=always', 'remote', 'update', '--prune', 'origin']), 'return' => 1],
             ['cmd' => ['git', '--version'], 'return' => 0],
-            ['cmd' => ['git', 'remote', '-v'], 'return' => 0],
-            ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', 'https://example.com/repo.git'], 'return' => 0],
+            ['cmd' => Git::addMirrorSafeBareRepositoryConfig(['git', 'remote', '-v']), 'return' => 0],
+            ['cmd' => Git::addMirrorSafeBareRepositoryConfig(['git', 'remote', 'set-url', 'origin', '--', 'https://example.com/repo.git']), 'return' => 0],
         ], true);
 
         $result = $this->git->syncMirror('https://user:secret@example.com/repo.git', $dir);
