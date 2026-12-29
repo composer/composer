@@ -109,3 +109,18 @@ optimization above.
 
 > Note: This cannot be combined with Level 2/A optimizations. You have to choose one as
 > they address the same issue in different ways.
+
+## Opcache configuration
+
+Opcache uses two keys for most files included by the Composer autoloader: one for
+the resolved path of the file, and one for the path used to include it, which
+contains `/..`. Both count towards the
+[`opcache.max_accelerated_files`](https://www.php.net/manual/en/opcache.configuration.php#ini.opcache.max-accelerated-files)
+ini setting, so it should be set to at least twice the number of PHP files your
+application uses.
+
+Once all keys are used, opcache does not cache any more files, and those get
+compiled again on every request. To see how close you are to the limit, compare
+`num_cached_keys` to `max_cached_keys` in the `opcache_statistics` returned by
+[`opcache_get_status()`](https://www.php.net/opcache_get_status). Make sure to call
+it through your web server, as the CLI does not share its cache.
