@@ -128,6 +128,42 @@ class ConfigTest extends TestCase
             ],
         ];
 
+        foreach (['packagist', 'packagist.org'] as $name) {
+            $mirror = ['name' => $name, 'type' => 'composer', 'url' => 'https://mirror.example.org'];
+            $foo = ['name' => 'foo', 'type' => 'vcs', 'url' => 'https://example.org/foo'];
+
+            $data['local list entry named '.$name.' replaces the default packagist.org'] = [
+                [$mirror],
+                [$mirror],
+            ];
+
+            $data['system list entry named '.$name.' replaces the default packagist.org'] = [
+                [$mirror],
+                [],
+                [$mirror],
+            ];
+
+            $data['list entry named '.$name.' replaces the default packagist.org next to other repositories'] = [
+                [$foo, $mirror],
+                [$foo, $mirror],
+            ];
+
+            $data['list entry named '.$name.' is kept when packagist.org is also disabled explicitly'] = [
+                [1 => $mirror],
+                [['packagist.org' => false], $mirror],
+            ];
+        }
+
+        $data['list entry with another name does not replace the default packagist.org'] = [
+            [
+                ['name' => 'mirror', 'type' => 'composer', 'url' => 'https://mirror.example.org'],
+                'packagist.org' => ['type' => 'composer', 'url' => 'https://repo.packagist.org'],
+            ],
+            [
+                ['name' => 'mirror', 'type' => 'composer', 'url' => 'https://mirror.example.org'],
+            ],
+        ];
+
         $data['incorrect local config does not cause ErrorException'] = [
             [
                 'packagist.org' => ['type' => 'composer', 'url' => 'https://repo.packagist.org'],

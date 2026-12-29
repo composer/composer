@@ -324,6 +324,11 @@ class Config
                     $this->disableRepoByName('packagist.org');
                 }
 
+                // same if a list entry takes over its name, as named keys do below
+                if (is_int($name) && in_array($repository['name'] ?? null, ['packagist', 'packagist.org'], true)) {
+                    $this->disableRepoByName('packagist.org');
+                }
+
                 // store repo
                 if (is_int($name)) {
                     if (!isset($this->repositories[$name])) {
