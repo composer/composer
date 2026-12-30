@@ -76,7 +76,7 @@ class FundCommandTest extends TestCase
             "No funding links were found in your package dependencies. This doesn't mean they don't need your support!",
         ];
 
-        yield 'funding links set locally are used as fallback if not found remotely' => [
+        yield 'local funding fallback shows the same package name under each vendor' => [
             [
                 'repositories' => [],
                 'require' => [
