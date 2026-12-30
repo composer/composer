@@ -25,6 +25,7 @@ use Composer\Package\BasePackage;
 use Composer\DependencyResolver\Operation\InstallOperation;
 use Composer\Package\Version\VersionSelector;
 use Composer\Package\AliasPackage;
+use Composer\Package\Loader\ValidatingArrayLoader;
 use Composer\Package\LocalPathValidator;
 use Composer\Pcre\Preg;
 use Composer\Plugin\PluginBlockedException;
@@ -447,6 +448,7 @@ EOT
             throw new \InvalidArgumentException($errorMessage .'.');
         }
 
+        ValidatingArrayLoader::validatePackage($package);
         LocalPathValidator::validate($package);
 
         // handler Ctrl+C for unix-like systems

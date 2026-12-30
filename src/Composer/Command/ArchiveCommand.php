@@ -18,6 +18,7 @@ use Composer\Config;
 use Composer\Composer;
 use Composer\Package\BasePackage;
 use Composer\Package\CompletePackageInterface;
+use Composer\Package\Loader\ValidatingArrayLoader;
 use Composer\Package\LocalPathValidator;
 use Composer\Repository\CompositeRepository;
 use Composer\Repository\RepositoryFactory;
@@ -143,6 +144,7 @@ EOT
                 return 1;
             }
 
+            ValidatingArrayLoader::validatePackage($package);
             LocalPathValidator::validate($package);
         } else {
             $package = $this->getComposer()->getPackage();
