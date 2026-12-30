@@ -32,6 +32,8 @@ jobs:
           persist-credentials: false
 
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        env:
+          update: "false" # updated PHP builds fail to start in the i386 container due to a missing libxml2.so.2
         with:
           coverage: "none"
           extensions: "intl, zip"
