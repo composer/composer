@@ -491,18 +491,18 @@ FUNDING;
         $process->expects([
             ['cmd' => ['git', 'config', 'github.accesstoken'], 'return' => 1],
             ['git', 'clone', '--mirror', '--', $repoSshUrl, $this->config->get('cache-vcs-dir').'/git-github.com-composer-packagist.git/'],
-            ['git', 'remote', '-v'],
-            ['git', 'remote', 'set-url', 'origin', '--', $repoSshUrl],
+            ['git', '-c', 'safe.bareRepository=all', 'remote', '-v'],
+            ['git', '-c', 'safe.bareRepository=all', 'remote', 'set-url', 'origin', '--', $repoSshUrl],
             [
-                'cmd' => ['git', 'show-ref', '--tags', '--dereference'],
+                'cmd' => ['git', '-c', 'safe.bareRepository=all', 'show-ref', '--tags', '--dereference'],
                 'stdout' => $sha.' refs/tags/'.$identifier,
             ],
             [
-                'cmd' => ['git', 'branch', '--no-color', '--no-abbrev', '-v'],
+                'cmd' => ['git', '-c', 'safe.bareRepository=all', 'branch', '--no-color', '--no-abbrev', '-v'],
                 'stdout' => '  test_master     edf93f1fccaebd8764383dc12016d0a1a9672d89 Fix test & behavior',
             ],
             [
-                'cmd' => ['git', 'branch', '--no-color'],
+                'cmd' => ['git', '-c', 'safe.bareRepository=all', 'branch', '--no-color'],
                 'stdout' => '* test_master',
             ],
         ], true);
