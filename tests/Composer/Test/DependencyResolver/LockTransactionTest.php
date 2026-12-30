@@ -57,9 +57,9 @@ class LockTransactionTest extends TestCase
                 $package->setDistUrl($url);
             };
         };
-        $source = static function (string $url): callable {
-            return static function (Package $package) use ($url): void {
-                $package->setSourceType('git');
+        $source = static function (string $url, string $type = 'git'): callable {
+            return static function (Package $package) use ($url, $type): void {
+                $package->setSourceType($type);
                 $package->setSourceUrl($url);
                 $package->setSourceReference('abc');
             };
@@ -112,6 +112,38 @@ class LockTransactionTest extends TestCase
             'local source mirror through type from http repo' => ['https://example.org/packages.json', $sourceMirrors('%type%/foo.git'), true],
             'remote source mirrors from http repo' => ['https://example.org/packages.json', $sourceMirrors('https://a.example.org/%normalizedUrl%.git', 'https://b.example.org/%normalizedUrl%.git'), false],
             'local source mirrors from local repo' => ['file:///srv/repo/packages.json', $sourceMirrors('file:///srv/%normalizedUrl%.git', 'https://a.example.org/%normalizedUrl%.git'), false],
+            'local dist url through version from http repo' => ['https://example.org/packages.json', static function (Package $package): void {
+                $package->replaceVersion('https:', '1.0.0');
+                $package->setDistType('zip');
+                $package->setDistUrl('%version%/../../srv/foo.zip');
+            }, true],
+            'local dist mirror hidden by reference from http repo' => ['https://example.org/packages.json', static function (Package $package): void {
+                $package->setDistType('zip');
+                $package->setDistUrl('https://example.org/foo.zip');
+                $package->setDistReference('abc');
+                $package->setDistMirrors([['url' => '%reference%file:///srv/foo.zip', 'preferred' => true]]);
+            }, true],
+            'stream wrapper dist from http repo' => ['https://example.org/packages.json', $dist('zip', 'compress.zlib:///srv/foo.zip'), true],
+            'unknown scheme dist from http repo' => ['https://example.org/packages.json', $dist('zip', 'foo://bar/../../srv/foo.zip'), true],
+            'incomplete scheme dist from http repo' => ['https://example.org/packages.json', $dist('zip', 'https:/../srv/foo.zip'), true],
+            'dist with leading space from http repo' => ['https://example.org/packages.json', $dist('zip', ' https://example.org/../../srv/foo.zip'), true],
+            'stream wrapper dist mirror from http repo' => ['https://example.org/packages.json', $distMirrors('phar:///srv/foo.phar/foo.zip'), true],
+            'bare filename dist from http repo' => ['https://example.org/packages.json', $dist('zip', 'auth.json'), true],
+            'parent dir source from http repo' => ['https://example.org/packages.json', $source('..'), true],
+            'bare dirname source from http repo' => ['https://example.org/packages.json', $source('foo'), true],
+            'special char relative source from http repo' => ['https://example.org/packages.json', $source('@a/b:c'), true],
+            'drive letter source from http repo' => ['https://example.org/packages.json', $source('C:foo'), true],
+            'hg bundle source from http repo' => ['https://example.org/packages.json', $source('bundle:foo.hg', 'hg'), true],
+            'unknown scheme fossil source from http repo' => ['https://example.org/packages.json', $source('foo:/../srv/foo.fossil', 'fossil'), true],
+            'hg source from http repo' => ['https://example.org/packages.json', $source('https://example.org/foo', 'hg'), false],
+            'local source mirror through placeholder prefix from http repo' => ['https://example.org/packages.json', $sourceMirrors('%type%:foo'), true],
+            'remote dist with placeholders from http repo' => ['https://example.org/packages.json', $dist('zip', 'https://example.org/%package%/%version%-%reference%.%type%'), false],
+            'ftp dist from http repo' => ['https://example.org/packages.json', $dist('zip', 'ftp://example.org/foo.zip'), false],
+            'ssh source from http repo' => ['https://example.org/packages.json', $source('ssh://git@example.org:22/foo/bar.git'), false],
+            'svn+ssh source from http repo' => ['https://example.org/packages.json', $source('svn+ssh://example.org/foo', 'svn'), false],
+            'scp-like source without user from http repo' => ['https://example.org/packages.json', $source('example.org:foo/bar.git'), false],
+            'ipv6 scp-like source from http repo' => ['https://example.org/packages.json', $source('[::1]:foo/bar.git'), false],
+            'perforce source from http repo' => ['https://example.org/packages.json', $source('perforce.example.org:1666', 'perforce'), false],
             'remote urls from http repo' => ['https://example.org/packages.json', $source('git@example.org:foo/bar.git'), false],
             'path dist from local repo' => ['file:///srv/repo/packages.json', $dist('path', '/srv/foo'), false],
             'file dist from local repo' => ['file:///srv/repo/packages.json', $dist('zip', 'file:///srv/foo.zip'), false],

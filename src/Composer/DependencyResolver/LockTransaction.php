@@ -18,7 +18,6 @@ use Composer\Package\BasePackage;
 use Composer\Package\Package;
 use Composer\Pcre\Preg;
 use Composer\Repository\ComposerRepository;
-use Composer\Util\Filesystem;
 
 /**
  * @author Nils Adermann <naderman@naderman.de>
@@ -83,20 +82,42 @@ class LockTransaction extends Transaction
             throw new SecurityException($package->getPrettyName().' from '.$repo->getRepoName().' has a path dist, which is only allowed in local repositories.');
         }
 
-        // mirrors are templates, so the expanded urls are checked too as placeholders can hide a local path
+        // these are checked before placeholders are expanded, as the values used when installing from the lock file can differ
         $urls = [
             'source.url' => [$package->getSourceUrl()],
             'dist.url' => [$package->getDistUrl()],
-            'source mirror' => array_merge(array_column($package->getSourceMirrors() ?? [], 'url'), $package->getSourceUrls()),
-            'dist mirror' => array_merge(array_column($package->getDistMirrors() ?? [], 'url'), $package->getDistUrls()),
+            'source mirror' => array_column($package->getSourceMirrors() ?? [], 'url'),
+            'dist mirror' => array_column($package->getDistMirrors() ?? [], 'url'),
         ];
         foreach ($urls as $field => $fieldUrls) {
+            $isDist = 0 === strpos($field, 'dist');
             foreach ($fieldUrls as $url) {
-                if ($url !== null && (0 === stripos(trim($url), 'file:') || Filesystem::isLocalPath(trim($url)))) {
-                    throw new SecurityException($package->getPrettyName().' from '.$repo->getRepoName().' has a '.$field.' pointing to a local path, which is only allowed in local repositories: '.$url);
+                if ($url !== null && $url !== '' && !($isDist ? self::isRemoteDistUrl($url) : self::isRemoteSourceUrl($url, (string) $package->getSourceType()))) {
+                    throw new SecurityException($package->getPrettyName().' from '.$repo->getRepoName().' has a '.$field.' which is not a supported remote URL, local paths are only allowed in local repositories: '.$url);
                 }
             }
         }
+    }
+
+    /**
+     * This has to be an allowlist, as PHP treats URLs with an unknown scheme as local paths
+     */
+    private static function isRemoteDistUrl(string $url): bool
+    {
+        return Preg::isMatch('{^(?:https?|ftps?)://}i', $url);
+    }
+
+    /**
+     * Only git and perforce support host:path style URLs, other VCS clients may treat these as local paths
+     */
+    private static function isRemoteSourceUrl(string $url, string $type): bool
+    {
+        if (in_array(strtolower($type), ['git', 'perforce'], true)) {
+            // at least two characters are required before the colon to exclude windows drive letters
+            return Preg::isMatch('{^(?!file:)(?:[^\s/\\\\:%][^/\\\\:%]+|\[[0-9a-f:.]+\]):}i', $url);
+        }
+
+        return Preg::isMatch('{^(?:https?|static-https?|ssh|svn(?:\+[a-z0-9-]+)?)://}i', $url);
     }
 
     // TODO make this a bit prettier instead of the two text indexes?
