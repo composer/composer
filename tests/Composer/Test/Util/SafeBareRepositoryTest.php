@@ -24,10 +24,10 @@ use Composer\Util\ProcessExecutor;
 class SafeBareRepositoryTest extends TestCase
 {
     /** @var array<string, string|false> */
-    private array $savedGitConfigEnv = [];
+    private $savedGitConfigEnv = [];
 
     /** @var list<string> */
-    private array $cleanupDirs = [];
+    private $cleanupDirs = [];
 
     protected function tearDown(): void
     {

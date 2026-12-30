@@ -128,8 +128,8 @@ class Git
                 }
                 $effectiveCwd = $initialClone && $counter === 0 ? null : $cwd;
                 $command = $lastCommand;
-                if ($cwdIsComposerMirror && $effectiveCwd === $cwd && is_array($command) && ($command[0] ?? null) === 'git') {
-                    $command = self::addMirrorSafeBareRepositoryConfig($command);
+                if ($cwdIsComposerMirror && $effectiveCwd === $cwd && is_array($command) && isset($command[0]) && $command[0] === 'git') {
+                    $command = self::addMirrorSafeBareRepositoryConfig(array_values($command));
                 }
                 $status = $this->process->execute($command, $output, $effectiveCwd);
                 if ($status !== 0) {
