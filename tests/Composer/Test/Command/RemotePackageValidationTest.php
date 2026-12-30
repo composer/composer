@@ -24,7 +24,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 /**
  * Covers the commands which download a package without going through the solver
  */
-class RemotePackageLocalPathTest extends TestCase
+class RemotePackageValidationTest extends TestCase
 {
     /** @var string */
     private $dir;
@@ -50,17 +50,6 @@ class RemotePackageLocalPathTest extends TestCase
         $fs->ensureDirectoryExists($this->dir.'/local');
         file_put_contents($this->dir.'/local/composer.json', '{"name": "foo/bar"}');
 
-        // with the network disabled the repository is loaded from its cache
-        $package = [
-            'name' => 'foo/bar',
-            'dist' => ['type' => 'path', 'url' => $this->dir.'/local'],
-            'extra' => ['branch-alias' => ['dev-main' => '2.x-dev']],
-        ];
-        $cache = new JsonFile($this->dir.'/cache/repo/https---example.org/packages.json');
-        $cache->write(['packages' => ['foo/bar' => [
-            '1.0.0' => ['version' => '1.0.0'] + $package,
-            'dev-main' => ['version' => 'dev-main'] + $package,
-        ]]]);
         $json = new JsonFile($this->dir.'/composer.json');
         $json->write(['repositories' => [
             ['type' => 'composer', 'url' => 'https://example.org'],
@@ -85,11 +74,45 @@ class RemotePackageLocalPathTest extends TestCase
     }
 
     /**
+     * @param array<string, mixed> $package
+     */
+    private function writeRepository(array $package): void
+    {
+        $package += ['name' => 'foo/bar', 'extra' => ['branch-alias' => ['dev-main' => '2.x-dev']]];
+        // with the network disabled the repository is loaded from its cache
+        $cache = new JsonFile($this->dir.'/cache/repo/https---example.org/packages.json');
+        $cache->write(['packages' => ['foo/bar' => [
+            '1.0.0' => ['version' => '1.0.0'] + $package,
+            'dev-main' => ['version' => 'dev-main'] + $package,
+        ]]]);
+    }
+
+    /**
      * @dataProvider provideCommands
      *
      * @param array<string, mixed> $args
      */
     public function testRefusesLocalPathsFromRemoteRepository(array $args, string $version): void
+    {
+        $this->writeRepository(['dist' => ['type' => 'path', 'url' => $this->dir.'/local']]);
+        $this->assertRefused($args, $version, 'has a path dist');
+    }
+
+    /**
+     * @dataProvider provideCommands
+     *
+     * @param array<string, mixed> $args
+     */
+    public function testRefusesInvalidPackages(array $args, string $version): void
+    {
+        $this->writeRepository(['dist' => ['type' => 'zip', 'url' => 'https://example.org/foo.zip'], 'bin' => ['../foo']]);
+        $this->assertRefused($args, $version, 'has an invalid bin');
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     */
+    private function assertRefused(array $args, string $version, string $message): void
     {
         $application = new Application();
         $application->setAutoExit(false);
@@ -102,6 +125,7 @@ class RemotePackageLocalPathTest extends TestCase
         }
 
         self::assertNotNull($e);
+        self::assertStringContainsString($message, $e->getMessage());
         self::assertFileDoesNotExist($this->dir.'/out');
     }
 
