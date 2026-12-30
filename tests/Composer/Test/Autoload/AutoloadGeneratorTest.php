@@ -335,7 +335,7 @@ PHP;
         self::assertAutoloadFiles('classmap7', $this->vendorDir.'/composer', 'classmap');
 
         // make sure dev autoload is correctly dumped
-        self::assertAutoloadFiles('files2', $this->vendorDir.'/composer', 'files');
+        self::assertStringContainsString("\$requireFile('fd1502a3b53705310b21799d025f0dee', __DIR__ . '/../../devfiles/foo.php');", (string) file_get_contents($this->vendorDir.'/composer/autoload_real.php'));
     }
 
     public function testRootPackageDevAutoloadingDisabledByDefault(): void
@@ -478,7 +478,6 @@ PHP;
         self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_target_dir.php', $this->vendorDir.'/autoload.php');
         self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_real_target_dir.php', $this->vendorDir.'/composer/autoload_real.php');
         self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_static_target_dir.php', $this->vendorDir.'/composer/autoload_static.php');
-        self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_files_target_dir.php', $this->vendorDir.'/composer/autoload_files.php');
         self::assertAutoloadFiles('classmap6', $this->vendorDir.'/composer', 'classmap');
     }
 
@@ -501,7 +500,9 @@ PHP;
         file_put_contents($this->workingDir.'/bar.php', '<?php class FilesBar {}');
 
         $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', false, 'FilesWarning');
-        self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_files_duplicates.php', $this->vendorDir.'/composer/autoload_files.php');
+        $real = (string) file_get_contents($this->vendorDir.'/composer/autoload_real.php');
+        self::assertSame(4, substr_count($real, '$requireFile('));
+        self::assertSame(3, substr_count($real, "/foo.php');"));
         $expected = '<warning>The following "files" autoload rules are included multiple times, this may cause issues and should be resolved:</warning>'.PHP_EOL.
             '<warning> - $baseDir . \'/foo.php\'</warning>'.PHP_EOL;
         self::assertEquals($expected, $this->io->getOutput());
@@ -1137,6 +1138,48 @@ EOF;
         self::assertStringContainsString('$loader->setApcuPrefix(\'custom\\\'Prefix\');', (string) file_get_contents($this->vendorDir.'/composer/autoload_real.php'));
     }
 
+    public function testInlineFilesAreIsolatedAndLoadedOnceAcrossNestedAutoloaders(): void
+    {
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $package->setAutoload(['files' => ["first's.php", 'second.php', 'skipped.php']]);
+
+        file_put_contents("first's.php", <<<'PHP'
+<?php
+echo 'first ';
+$local = true;
+require __DIR__.'/nested/autoload.php';
+PHP
+        );
+        file_put_contents('second.php', <<<'PHP'
+<?php
+$scope = new ReflectionFunction(static function () {});
+if (null !== $scope->getClosureScopeClass() || isset($this) || isset($loader) || isset($local)) {
+    throw new RuntimeException('Unexpected scope');
+}
+echo 'second ';
+PHP
+        );
+        file_put_contents('skipped.php', '<?php throw new RuntimeException("Already loaded");');
+
+        foreach (['outer', 'nested'] as $name) {
+            $this->configValueMap['vendor-dir'] = static function () use ($name): string {
+                return $name;
+            };
+            $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, $name);
+        }
+
+        $script = <<<'PHP'
+$GLOBALS['__composer_autoload_files'][md5('root/a:skipped.php')] = true;
+require 'outer/autoload.php';
+require 'outer/autoload.php';
+PHP;
+        $process = new Process([PHP_BINARY, '-n', '-r', $script], $this->workingDir);
+        $process->mustRun();
+
+        self::assertSame('first second ', $process->getOutput());
+    }
+
     public function testFilesAutoloadGeneration(): void
     {
         $package = new RootPackage('root/a', '1.0', '1.0');
@@ -1169,11 +1212,13 @@ EOF;
         file_put_contents($this->vendorDir.'/c/c/foo/bar/test4.php', '<?php function testFilesAutoloadGeneration4() {}');
         file_put_contents($this->workingDir.'/root.php', '<?php function testFilesAutoloadGenerationRoot() {}');
 
+        $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
+        file_put_contents($this->vendorDir.'/composer/autoload_files.php', '<?php');
         $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', false, 'FilesAutoload');
+        self::assertFileDoesNotExist($this->vendorDir.'/composer/autoload_files.php');
         self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_functions.php', $this->vendorDir.'/autoload.php');
         self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_real_functions.php', $this->vendorDir.'/composer/autoload_real.php');
         self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_static_functions.php', $this->vendorDir.'/composer/autoload_static.php');
-        self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_files_functions.php', $this->vendorDir.'/composer/autoload_files.php');
 
         $loader = require $this->vendorDir . '/autoload.php';
         $loader->unregister();
@@ -1238,13 +1283,13 @@ EOF;
         self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_functions.php', $this->vendorDir.'/autoload.php');
         self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_real_functions_with_include_paths.php', $this->vendorDir.'/composer/autoload_real.php');
         self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_static_functions_with_include_paths.php', $this->vendorDir.'/composer/autoload_static.php');
-        self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_files_functions.php', $this->vendorDir.'/composer/autoload_files.php');
         self::assertFileContentEquals(__DIR__.'/Fixtures/include_paths_functions.php', $this->vendorDir.'/composer/include_paths.php');
 
         $this->generator->dump($this->config, $this->repository, $autoloadPackage, $this->im, 'composer', false, 'FilesAutoload');
         self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_functions.php', $this->vendorDir.'/autoload.php');
-        self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_real_functions_with_include_paths.php', $this->vendorDir.'/composer/autoload_real.php');
-        self::assertFileContentEquals(__DIR__.'/Fixtures/autoload_files_functions_with_removed_extra.php', $this->vendorDir.'/composer/autoload_files.php');
+        $real = (string) file_get_contents($this->vendorDir.'/composer/autoload_real.php');
+        self::assertSame(1, substr_count($real, '$requireFile('));
+        self::assertStringContainsString("__DIR__ . '/../../root.php'", $real);
         self::assertFileContentEquals(__DIR__.'/Fixtures/include_paths_functions_with_removed_extra.php', $this->vendorDir.'/composer/include_paths.php');
 
         $this->generator->dump($this->config, $this->repository, $notAutoloadPackage, $this->im, 'composer', false, 'FilesAutoload');
@@ -1702,8 +1747,8 @@ EOF;
         self::assertStringEqualsFile($vendorDir.'/composer/autoload_namespaces.php', $expectedNamespace);
         self::assertStringEqualsFile($vendorDir.'/composer/autoload_psr4.php', $expectedPsr4);
         self::assertStringEqualsFile($vendorDir.'/composer/autoload_classmap.php', $expectedClassmap);
-        self::assertStringContainsString("\$vendorDir . '/b/b/bootstrap.php',\n", (string) file_get_contents($vendorDir.'/composer/autoload_files.php'));
-        self::assertStringContainsString("\$baseDir . '/test.php',\n", (string) file_get_contents($vendorDir.'/composer/autoload_files.php'));
+        self::assertStringContainsString("__DIR__ . '/../b/b/bootstrap.php');", (string) file_get_contents($vendorDir.'/composer/autoload_real.php'));
+        self::assertStringContainsString("'/working-dir/test.php');", (string) file_get_contents($vendorDir.'/composer/autoload_real.php'));
     }
 
     public function testUpLevelRelativePaths(): void
@@ -1787,7 +1832,7 @@ EOF;
         self::assertStringEqualsFile($this->vendorDir.'/composer/autoload_namespaces.php', $expectedNamespace);
         self::assertStringEqualsFile($this->vendorDir.'/composer/autoload_psr4.php', $expectedPsr4);
         self::assertStringEqualsFile($this->vendorDir.'/composer/autoload_classmap.php', $expectedClassmap);
-        self::assertStringContainsString("\$baseDir . '/../test.php',\n", (string) file_get_contents($this->vendorDir.'/composer/autoload_files.php'));
+        self::assertStringContainsString("'/working-dir/../test.php');", (string) file_get_contents($this->vendorDir.'/composer/autoload_real.php'));
     }
 
     public function testAutoloadRulesInPackageThatDoesNotExistOnDisk(): void
@@ -1855,7 +1900,7 @@ EOF;
             'files' => ['./test.php'],
         ]);
         $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, '_19');
-        self::assertStringContainsString("\$vendorDir . '/dep/a/test.php',\n", (string) file_get_contents($this->vendorDir.'/composer/autoload_files.php'));
+        self::assertStringContainsString("__DIR__ . '/../dep/a/test.php');", (string) file_get_contents($this->vendorDir.'/composer/autoload_real.php'));
 
         $package->setAutoload([
             'exclude-from-classmap' => ['../excludedroot', 'root/excl'],

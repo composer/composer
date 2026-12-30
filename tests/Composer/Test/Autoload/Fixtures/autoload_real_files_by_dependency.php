@@ -25,7 +25,6 @@ class ComposerAutoloaderInitFilesAutoloadOrder
 
         $loader->register(true);
 
-        $filesToLoad = \Composer\Autoload\ComposerStaticInitFilesAutoloadOrder::$files;
         $requireFile = \Closure::bind(static function ($fileIdentifier, $file) {
             if (empty($GLOBALS['__composer_autoload_files'][$fileIdentifier])) {
                 $GLOBALS['__composer_autoload_files'][$fileIdentifier] = true;
@@ -33,9 +32,12 @@ class ComposerAutoloaderInitFilesAutoloadOrder
                 require $file;
             }
         }, null, null);
-        foreach ($filesToLoad as $fileIdentifier => $file) {
-            $requireFile($fileIdentifier, $file);
-        }
+        $requireFile('bfdd693009729d60c830ff8d79129635', __DIR__ . '/../c/lorem/testC.php');
+        $requireFile('61e6098c8cafe404d6cf19e59fc2b788', __DIR__ . '/../d/d/testD.php');
+        $requireFile('c5466e580c6c2403f225c43b6a21a96f', __DIR__ . '/../b/bar/testB.php');
+        $requireFile('69dfc37c40a853a7cbac6c9d2367c5f4', __DIR__ . '/../e/e/testE.php');
+        $requireFile('8bceec6fdc149a1a6acbf7ad3cfed51c', __DIR__ . '/../z/foo/testA.php');
+        $requireFile('ab280164f4754f5dfdb0721de84d737f', __DIR__ . '/../../root2.php');
 
         return $loader;
     }

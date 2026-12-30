@@ -27,7 +27,6 @@ class ComposerAutoloaderInitTargetDir
 
         $loader->register(true);
 
-        $filesToLoad = \Composer\Autoload\ComposerStaticInitTargetDir::$files;
         $requireFile = \Closure::bind(static function ($fileIdentifier, $file) {
             if (empty($GLOBALS['__composer_autoload_files'][$fileIdentifier])) {
                 $GLOBALS['__composer_autoload_files'][$fileIdentifier] = true;
@@ -35,9 +34,8 @@ class ComposerAutoloaderInitTargetDir
                 require $file;
             }
         }, null, null);
-        foreach ($filesToLoad as $fileIdentifier => $file) {
-            $requireFile($fileIdentifier, $file);
-        }
+        $requireFile('b4b4f2eb2151c57cadbd5714a7aba8b7', __DIR__ . '/../../foo.php');
+        $requireFile('99b24fc198db06c1d2d8118a8a5475eb', __DIR__ . '/../../bar.php');
 
         return $loader;
     }
