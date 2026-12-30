@@ -280,22 +280,23 @@ class Git
             return false;
         }
 
+        // executed directly and not via runCommand, as failures of this local command must not trigger authentication
+        $sanitizeCommand = sprintf('git remote set-url origin -- %s', ProcessExecutor::escape(Url::stripCredentials($url)));
+
         // update the repo if it is a valid git repository
         if (is_dir($dir) && 0 === $this->process->execute('git rev-parse --git-dir', $output, $dir) && trim($output) === '.') {
+            $synced = true;
             try {
                 $commandCallable = function ($url) {
-                    $sanitizedUrl = Url::stripCredentials($url);
-
-                    return sprintf('git remote set-url origin -- %s && git remote update --prune origin && git remote set-url origin -- %s && git gc --auto', ProcessExecutor::escape($url), ProcessExecutor::escape($sanitizedUrl));
+                    return sprintf('git remote set-url origin -- %s && git remote update --prune origin && git gc --auto', ProcessExecutor::escape($url));
                 };
                 $this->runCommand($commandCallable, $url, $dir);
             } catch (\Exception $e) {
                 $this->io->writeError('<error>Sync mirror failed: ' . $e->getMessage() . '</error>', true, IOInterface::DEBUG);
-
-                return false;
+                $synced = false;
             }
 
-            return true;
+            return 0 === $this->process->execute($sanitizeCommand, $output, $dir) && $synced;
         }
 
         // clean up directory and do a fresh clone into it
@@ -307,7 +308,7 @@ class Git
 
         $this->runCommand($commandCallable, $url, $dir, true);
 
-        return true;
+        return 0 === $this->process->execute($sanitizeCommand, $output, $dir);
     }
 
     /**

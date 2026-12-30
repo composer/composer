@@ -154,6 +154,58 @@ class GitTest extends TestCase
         );
     }
 
+    public function testSyncMirrorSanitizesUrlAfterInitialClone()
+    {
+        $dir = sys_get_temp_dir().'/composer-test-nonexistent-'.uniqid();
+
+        $this->mockConfig('https');
+
+        $this->process->expects(array(
+            'git clone --mirror -- '.ProcessExecutor::escape('https://user:secret@example.com/repo.git').' '.ProcessExecutor::escape($dir),
+            'git remote set-url origin -- '.ProcessExecutor::escape('https://example.com/repo.git'),
+        ), true);
+
+        $this->assertTrue($this->git->syncMirror('https://user:secret@example.com/repo.git', $dir));
+
+        $this->process->assertComplete($this);
+    }
+
+    /**
+     * @dataProvider syncMirrorUpdateProvider
+     *
+     * @param int  $updateReturn
+     * @param int  $sanitizeReturn
+     * @param bool $expected
+     */
+    public function testSyncMirrorSanitizesUrlAfterUpdate($updateReturn, $sanitizeReturn, $expected)
+    {
+        $this->mockConfig('https');
+
+        $calls = array(
+            array('cmd' => 'git rev-parse --git-dir', 'stdout' => ".\n"),
+            'git remote -v',
+            array('cmd' => 'git remote set-url origin -- '.ProcessExecutor::escape('https://user:secret@example.com/repo.git').' && git remote update --prune origin && git gc --auto', 'return' => $updateReturn),
+        );
+        if (0 !== $updateReturn) {
+            $calls[] = 'git --version';
+        }
+        $calls[] = array('cmd' => 'git remote set-url origin -- '.ProcessExecutor::escape('https://example.com/repo.git'), 'return' => $sanitizeReturn);
+        $this->process->expects($calls, true);
+
+        $this->assertSame($expected, $this->git->syncMirror('https://user:secret@example.com/repo.git', sys_get_temp_dir()));
+
+        $this->process->assertComplete($this);
+    }
+
+    public function syncMirrorUpdateProvider()
+    {
+        return array(
+            'successful update' => array(0, 0, true),
+            'failed update' => array(1, 0, false),
+            'failed sanitization' => array(0, 1, false),
+        );
+    }
+
     public function testCleanEnvDisablesRepositoryFsmonitor()
     {
         $process = new ProcessExecutor();
@@ -208,6 +260,7 @@ class GitTest extends TestCase
             ->method('get')
             ->willReturnMap(array(
                 array('github-domains', 0, array('github.com')),
+                array('gitlab-domains', 0, array('gitlab.com')),
                 array('github-protocols', 0, array($protocol)),
             ));
     }

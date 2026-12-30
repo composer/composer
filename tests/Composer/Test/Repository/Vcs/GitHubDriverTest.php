@@ -300,6 +300,7 @@ class GitHubDriverTest extends TestCase
         $process->expects(array(
             array('cmd' => 'git config github.accesstoken', 'return' => 1),
             'git clone --mirror -- '.ProcessExecutor::escape($repoSshUrl).' '.ProcessExecutor::escape($this->config->get('cache-vcs-dir').'/git-github.com-composer-packagist.git/'),
+            'git remote set-url origin -- '.ProcessExecutor::escape($repoSshUrl),
             array(
                 'cmd' => 'git show-ref --tags --dereference',
                 'stdout' => $sha.' refs/tags/'.$identifier,
