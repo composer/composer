@@ -191,7 +191,7 @@ class VersionGuesser
                 }
 
                 if ($branch && !Preg::isMatch('{^ *.+/HEAD }', $branch)) {
-                    if (Preg::isMatch('{^(?:\* )? *((?:remotes/(?:origin|upstream)/)?[^\s/]+) *([a-f0-9]+) .*$}', $branch, $match)) {
+                    if (Preg::isMatch('{^(?:[*+] )? *((?:remotes/(?:origin|upstream)/)?[^\s/]+) *([a-f0-9]+) .*$}', $branch, $match)) {
                         $branches[] = $match[1];
                     }
                 }

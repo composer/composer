@@ -415,6 +415,32 @@ class VersionGuesserTest extends TestCase
         $process->assertComplete($this);
     }
 
+    public function testBranchesCheckedOutInOtherWorktreesAreCandidates()
+    {
+        $process = new ProcessExecutorMock;
+        $process->expects(array(
+            array(
+                'cmd' => 'git branch -a --no-color --no-abbrev -v',
+                'stdout' => "* feature-branch 03a15d220da53c52eddd5f32ffca64a7b3801bea Commit message\n".
+                        "+ 1.5 03a15d220da53c52eddd5f32ffca64a7b3801bea Commit message\n",
+            ),
+            array(
+                'cmd' => 'git rev-list 1.5..feature-branch',
+                'stdout' => "\n",
+            ),
+        ), true);
+
+        $config = new Config;
+        $config->merge(array('repositories' => array('packagist' => false)));
+        $guesser = new VersionGuesser($config, $process, new VersionParser());
+        $versionData = $guesser->guessVersion(array('version' => 'self.version'), 'dummy/path');
+        $this->assertNotNull($versionData);
+        $this->assertEquals("1.5.x-dev", $versionData['pretty_version']);
+        $this->assertEquals("1.5.9999999.9999999-dev", $versionData['version']);
+
+        $process->assertComplete($this);
+    }
+
     public function testRemoteBranchesAreSelected()
     {
         $process = new ProcessExecutorMock;
