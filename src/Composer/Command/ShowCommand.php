@@ -1400,7 +1400,9 @@ EOT
                 $treeChildDesc['installed'] = $installedVersion;
             }
 
-            $deepChildren = $this->addTree($requireName, $require, $installedRepo, $remoteRepos, $packagesInTree);
+            $deepChildren = $installedVersion === null && $installedRepo === $remoteRepos
+                ? []
+                : $this->addTree($requireName, $require, $installedRepo, $remoteRepos, $packagesInTree);
 
             if ($deepChildren) {
                 $treeChildDesc['requires'] = $deepChildren;
@@ -1511,7 +1513,7 @@ EOT
                     $treeChildDesc['installed'] = $installedVersion;
                 }
 
-                if (!in_array($requireName, $currentTree, true)) {
+                if (($installedVersion !== null || $installedRepo !== $remoteRepos) && !in_array($requireName, $currentTree, true)) {
                     $currentTree[] = $requireName;
                     $deepChildren = $this->addTree($requireName, $require, $installedRepo, $remoteRepos, $currentTree);
                     if ($deepChildren) {
