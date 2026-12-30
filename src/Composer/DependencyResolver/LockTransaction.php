@@ -18,6 +18,8 @@ use Composer\Package\BasePackage;
 use Composer\Package\Package;
 use Composer\Pcre\Preg;
 use Composer\Repository\ComposerRepository;
+use Composer\Util\Perforce;
+use Composer\Util\Url;
 
 /**
  * @author Nils Adermann <naderman@naderman.de>
@@ -93,28 +95,36 @@ class LockTransaction extends Transaction
             $isDist = 0 === strpos($field, 'dist');
             foreach ($fieldUrls as $url) {
                 if ($url !== null && $url !== '' && !($isDist ? self::isRemoteDistUrl($url) : self::isRemoteSourceUrl($url, (string) $package->getSourceType()))) {
-                    throw new SecurityException($package->getPrettyName().' from '.$repo->getRepoName().' has a '.$field.' which is not a supported remote URL, local paths are only allowed in local repositories: '.$url);
+                    throw new SecurityException($package->getPrettyName().' from '.$repo->getRepoName().' has a '.$field.' which is not a supported remote URL, local paths are only allowed in local repositories: '.Url::sanitize($url));
                 }
             }
         }
     }
 
     /**
-     * This has to be an allowlist, as PHP treats URLs with an unknown scheme as local paths
+     * This has to be an allowlist, as PHP treats URLs with an unknown scheme as local paths. That includes ftps if openssl is missing.
      */
     private static function isRemoteDistUrl(string $url): bool
     {
-        return Preg::isMatch('{^(?:https?|ftps?)://}i', $url);
+        return Preg::isMatch('{^(?:https?|ftp)://}i', $url);
     }
 
     /**
-     * Only git and perforce support host:path style URLs, other VCS clients may treat these as local paths
+     * Only git and perforce support URLs without a scheme, other VCS clients may treat these as local paths
      */
     private static function isRemoteSourceUrl(string $url, string $type): bool
     {
-        if (in_array(strtolower($type), ['git', 'perforce'], true)) {
-            // at least two characters are required before the colon to exclude windows drive letters
-            return Preg::isMatch('{^(?!file:)(?:[^\s/\\\\:%][^/\\\\:%]+|\[[0-9a-f:.]+\]):}i', $url);
+        $type = strtolower($type);
+        if ($type === 'perforce') {
+            return Perforce::isValidPort($url);
+        }
+
+        if ($type === 'git') {
+            return Preg::isMatch('{^(?:
+                (?!file:)[^\s/\\\\:%][^/\\\\:%]+:(?!:) # scheme://, or host:path with 2+ chars to exclude windows drive letters
+                | (?:[^\s/\\\\:%]+@)?\[[0-9a-f:.]+\]: # [ipv6]:path
+                | (?!(?:ext|fd|file):)[a-z0-9+.-]+::(?!file:)[a-z0-9+.-]{2,}:// # remote helpers, e.g. codecommit::region://repo
+            )}ix', $url);
         }
 
         return Preg::isMatch('{^(?:https?|static-https?|ssh|svn(?:\+[a-z0-9-]+)?)://}i', $url);
