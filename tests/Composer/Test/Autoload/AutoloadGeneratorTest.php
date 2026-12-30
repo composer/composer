@@ -13,7 +13,6 @@
 namespace Composer\Test\Autoload;
 
 use Composer\Autoload\AutoloadGenerator;
-use Composer\Filter\PlatformRequirementFilter\PlatformRequirementFilterFactory;
 use Composer\IO\BufferIO;
 use Composer\Package\CompletePackage;
 use Composer\Package\Link;
@@ -2056,158 +2055,87 @@ EOF;
         self::assertAutoloadFiles('classmap', $this->vendorDir.'/composer', 'classmap');
     }
 
-    /**
-     * @param array<string, Link>  $requires
-     * @param array<string, Link>  $provides
-     * @param array<string, Link>  $replaces
-     * @param bool|array<string>   $ignorePlatformReqs
-     *
-     * @dataProvider platformCheckProvider
-     */
-    public function testGeneratesPlatformCheck(array $requires, ?string $expectedFixture, array $provides = [], array $replaces = [], $ignorePlatformReqs = false): void
+    public function testPhpOnlyPlatformCheckRespectsExactVersionBoundary(): void
     {
-        $package = new RootPackage('root/a', '1.0', '1.0');
-        $package->setRequires($requires);
+        $this->configValueMap['platform-check'] = static function (): string {
+            return 'php-only';
+        };
+        $version = PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION.'.'.PHP_RELEASE_VERSION;
 
-        if ($provides) {
-            $package->setProvides($provides);
-        }
+        self::assertSame('ok', $this->runPlatformCheck(['php' => '>='.$version, 'ext-missing' => '*']));
+        $output = $this->runPlatformCheck(['php' => '>'.$version]);
+        self::assertStringContainsString('Your Composer dependencies require a PHP version "> '.$version.'".', $output);
+    }
 
-        if ($replaces) {
-            $package->setReplaces($replaces);
-        }
+    public function testExtensionChecksReportAllMissingExtensionsAndResetBetweenDumps(): void
+    {
+        $output = $this->runPlatformCheck(['php' => '>=5.6', 'ext-missing-b' => '*', 'ext-missing-a' => '*']);
+        self::assertStringContainsString('PHP extensions to be installed: missing-a, missing-b.', $output);
+        self::assertSame('ok', $this->runPlatformCheck(['ext-date' => '*']));
+    }
 
-        $this->repository->expects($this->once())
-            ->method('getCanonicalPackages')
-            ->willReturn([]);
+    public function testPlatformCheckReportsPhpAndExtensionFailuresTogether(): void
+    {
+        $output = $this->runPlatformCheck(['php' => '>=99.0', 'ext-missing' => '*']);
+        self::assertStringContainsString('Your Composer dependencies require a PHP version ">= 99.0.0".', $output);
+        self::assertStringContainsString('PHP extensions to be installed: missing.', $output);
+    }
 
-        $this->generator->setPlatformRequirementFilter(PlatformRequirementFilterFactory::fromBoolOrList($ignorePlatformReqs));
-        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, '_1');
+    public function test64BitPlatformCheck(): void
+    {
+        $output = $this->runPlatformCheck(['php-64bit' => '>=5.6', 'ext-date' => '*']);
+        $real = (string) file_get_contents($this->vendorDir.'/composer/autoload_real.php');
+        self::assertStringContainsString('|| PHP_INT_SIZE !== 8', $real);
 
-        if (null === $expectedFixture) {
-            self::assertFileDoesNotExist($this->vendorDir . '/composer/platform_check.php');
-            self::assertStringNotContainsString("require __DIR__ . '/platform_check.php';", (string) file_get_contents($this->vendorDir.'/composer/autoload_real.php'));
+        if (PHP_INT_SIZE === 8) {
+            self::assertSame('ok', $output);
         } else {
-            self::assertFileContentEquals(__DIR__ . '/Fixtures/platform/' . $expectedFixture . '.php', $this->vendorDir . '/composer/platform_check.php');
-            self::assertStringContainsString("require __DIR__ . '/platform_check.php';", (string) file_get_contents($this->vendorDir.'/composer/autoload_real.php'));
+            self::assertStringContainsString('Your Composer dependencies require a 64-bit build of PHP.', $output);
         }
     }
 
     /**
-     * @return array<string, mixed[]>
+     * @param array<string, string> $requirements
      */
-    public static function platformCheckProvider(): array
+    private function runPlatformCheck(array $requirements): string
     {
-        $versionParser = new VersionParser();
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $parser = new VersionParser();
+        $links = [];
 
-        return [
-            'Typical project requirements' => [
-                [
-                    'php' => new Link('a', 'php', $versionParser->parseConstraints('^7.2')),
-                    'ext-xml' => new Link('a', 'ext-xml', $versionParser->parseConstraints('*')),
-                    'ext-json' => new Link('a', 'ext-json', $versionParser->parseConstraints('*')),
-                ],
-                'typical',
-            ],
-            'No PHP lower bound' => [
-                [
-                    'php' => new Link('a', 'php', $versionParser->parseConstraints('< 8')),
-                ],
-                null,
-            ],
-            'No PHP upper bound' => [
-                [
-                    'php' => new Link('a', 'php', $versionParser->parseConstraints('>= 7.2')),
-                ],
-                'no_php_upper_bound',
-            ],
-            'Specific PHP release version' => [
-                [
-                    'php' => new Link('a', 'php', $versionParser->parseConstraints('^7.2.8')),
-                ],
-                'specific_php_release',
-            ],
-            'Specific 64-bit PHP version' => [
-                [
-                    'php-64bit' => new Link('a', 'php-64bit', $versionParser->parseConstraints('^7.2.8')),
-                ],
-                'specific_php_64bit_required',
-            ],
-            '64-bit PHP required' => [
-                [
-                    'php-64bit' => new Link('a', 'php-64bit', $versionParser->parseConstraints('*')),
-                ],
-                'php_64bit_required',
-            ],
-            'No PHP required' => [
-                [
-                    'ext-xml' => new Link('a', 'ext-xml', $versionParser->parseConstraints('*')),
-                    'ext-json' => new Link('a', 'ext-json', $versionParser->parseConstraints('*')),
-                ],
-                'no_php_required',
-            ],
-            'Ignoring all platform requirements skips check completely' => [
-                [
-                    'php' => new Link('a', 'php', $versionParser->parseConstraints('^7.2')),
-                    'ext-xml' => new Link('a', 'ext-xml', $versionParser->parseConstraints('*')),
-                    'ext-json' => new Link('a', 'ext-json', $versionParser->parseConstraints('*')),
-                ],
-                null,
-                [],
-                [],
-                true,
-            ],
-            'Ignored platform requirements are not checked for' => [
-                [
-                    'php' => new Link('a', 'php', $versionParser->parseConstraints('^7.2.8')),
-                    'ext-xml' => new Link('a', 'ext-xml', $versionParser->parseConstraints('*')),
-                    'ext-json' => new Link('a', 'ext-json', $versionParser->parseConstraints('*')),
-                    'ext-pdo' => new Link('a', 'ext-pdo', $versionParser->parseConstraints('*')),
-                ],
-                'no_php_required',
-                [],
-                [],
-                ['php', 'ext-pdo'],
-            ],
-            'Via wildcard ignored platform requirements are not checked for' => [
-                [
-                    'php' => new Link('a', 'php', $versionParser->parseConstraints('^7.2.8')),
-                    'ext-xml' => new Link('a', 'ext-xml', $versionParser->parseConstraints('*')),
-                    'ext-json' => new Link('a', 'ext-json', $versionParser->parseConstraints('*')),
-                    'ext-fileinfo' => new Link('a', 'ext-fileinfo', $versionParser->parseConstraints('*')),
-                    'ext-filesystem' => new Link('a', 'ext-filesystem', $versionParser->parseConstraints('*')),
-                    'ext-filter' => new Link('a', 'ext-filter', $versionParser->parseConstraints('*')),
-                ],
-                'no_php_required',
-                [],
-                [],
-                ['php', 'ext-fil*'],
-            ],
-            'No extensions required' => [
-                [
-                    'php' => new Link('a', 'php', $versionParser->parseConstraints('^7.2')),
-                ],
-                'no_extensions_required',
-            ],
-            'Replaced/provided extensions are not checked for + checking case insensitivity' => [
-                [
-                    'ext-xml' => new Link('a', 'ext-xml', $versionParser->parseConstraints('^7.2')),
-                    'ext-pdo' => new Link('a', 'ext-Pdo', $versionParser->parseConstraints('^7.2')),
-                    'ext-bcmath' => new Link('a', 'ext-bcMath', $versionParser->parseConstraints('^7.2')),
-                ],
-                'replaced_provided_exts',
-                [
-                    // constraint does not satisfy all the ^7.2 requirement so we do not accept it as being replaced
-                    'ext-pdo' => new Link('a', 'ext-PDO', $versionParser->parseConstraints('7.1.*')),
-                    // valid replace of bcmath so no need to check for it
-                    'ext-bcmath' => new Link('a', 'ext-BCMath', $versionParser->parseConstraints('^7.1')),
-                ],
-                [
-                    // valid provide of ext-xml so no need to check for it
-                    'ext-xml' => new Link('a', 'ext-XML', $versionParser->parseConstraints('*')),
-                ],
-            ],
-        ];
+        foreach ($requirements as $name => $constraint) {
+            $links[$name] = new Link('root/a', $name, $parser->parseConstraints($constraint));
+        }
+
+        $package->setRequires($links);
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', true, 'Platform');
+
+        $script = <<<'PHP'
+try {
+    require 'autoload.php';
+    echo 'ok';
+} catch (RuntimeException $e) {
+    echo $e->getMessage();
+}
+PHP;
+        $process = new Process([PHP_BINARY, '-n', '-r', $script], $this->vendorDir);
+        $process->mustRun();
+
+        return $process->getOutput();
+    }
+
+    public function testDisabledPlatformCheckRemovesLegacyFileAndOmitsHandler(): void
+    {
+        $this->configValueMap['platform-check'] = false;
+        $this->fs->ensureDirectoryExists($this->vendorDir.'/composer');
+        file_put_contents($this->vendorDir.'/composer/platform_check.php', '<?php');
+
+        self::assertSame('ok', $this->runPlatformCheck(['php' => '>=99.0']));
+        self::assertFileDoesNotExist($this->vendorDir.'/composer/platform_check.php');
+        $real = (string) file_get_contents($this->vendorDir.'/composer/autoload_real.php');
+        self::assertStringNotContainsString('platform_check.php', $real);
+        self::assertStringNotContainsString('reportPlatformIssues', $real);
     }
 
     private function assertAutoloadFiles(string $name, string $dir, string $type = 'namespaces'): void

@@ -1,0 +1,9 @@
+        if (!(extension_loaded('json'))
+            || !(extension_loaded('xml'))) {
+            extension_loaded('json') || $missingExtensions[] = 'json';
+            extension_loaded('xml') || $missingExtensions[] = 'xml';
+            if (isset($missingExtensions)) {
+                $issues[] = 'Your Composer dependencies require the following PHP extensions to be installed: ' . implode(', ', $missingExtensions) . '.';
+            }
+            self::reportPlatformIssues($issues);
+        }
