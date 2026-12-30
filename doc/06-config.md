@@ -1349,6 +1349,8 @@ otherwise, a random suffix will be generated.
 
 Defaults to `false`. If `true`, always optimize when dumping the autoloader.
 
+Can be overridden via the [`COMPOSER_OPTIMIZE_AUTOLOADER`](03-cli.md#composer_optimize_autoloader) environment variable.
+
 ## strict-psr-autoloader
 
 Defaults to `false`. If `true`, `install` and `update` return a failed exit code (6),
@@ -1366,10 +1368,14 @@ by name in `composer.json` when adding a new package.
 Defaults to `false`. If `true`, the Composer autoloader will only load classes
 from the classmap. Implies `optimize-autoloader`.
 
+Can be overridden via the [`COMPOSER_CLASSMAP_AUTHORITATIVE`](03-cli.md#composer_classmap_authoritative) environment variable.
+
 ## apcu-autoloader
 
 Defaults to `false`. If `true`, the Composer autoloader will check for APCu and
 use it to cache found/not-found classes when the extension is enabled.
+
+Can be overridden via the [`COMPOSER_APCU_AUTOLOADER`](03-cli.md#composer_apcu_autoloader) environment variable.
 
 ## github-domains
 
