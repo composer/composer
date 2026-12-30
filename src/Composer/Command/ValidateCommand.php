@@ -108,7 +108,7 @@ EOT
 
         if ($input->getOption('with-dependencies')) {
             $localRepo = $composer->getRepositoryManager()->getLocalRepository();
-            foreach ($localRepo->getPackages() as $package) {
+            foreach ($localRepo->getCanonicalPackages() as $package) {
                 $path = $composer->getInstallationManager()->getInstallPath($package);
                 if (null === $path) {
                     continue;

@@ -68,6 +68,21 @@ OUTPUT;
         self::assertSame(trim($expected), trim($appTester->getDisplay(true)));
     }
 
+    public function testWithDependenciesValidatesAliasedPackageOnce(): void
+    {
+        $this->initTempComposer(self::MINIMAL_VALID_CONFIGURATION);
+
+        $package = self::getPackage('vendor/pkg', 'dev-main');
+        $package->setExtra(['branch-alias' => ['dev-main' => '2.0.x-dev']]);
+        $this->createInstalledJson([$package]);
+        file_put_contents('vendor/vendor/pkg/composer.json', '{"name": "vendor/pkg", "description": "pkg", "license": "MIT"}');
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'validate', '--with-dependencies' => true]);
+
+        self::assertSame(1, substr_count($appTester->getDisplay(true), 'vendor/pkg is valid'));
+    }
+
     public function testUnaccessibleFile(): void
     {
         if (Platform::isWindows()) {
