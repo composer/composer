@@ -21,6 +21,7 @@ use Composer\Package\CompletePackageInterface;
 use Composer\Package\Version\VersionParser;
 use Composer\Package\Version\StabilityFilter;
 use Composer\Pcre\Preg;
+use Composer\Semver\CompilingMatcher;
 use Composer\Semver\Constraint\ConstraintInterface;
 use Composer\Semver\Constraint\Constraint;
 
@@ -38,6 +39,9 @@ class ArrayRepository implements RepositoryInterface
      * @var ?array<BasePackage> indexed by package unique name and used to cache hasPackage calls
      */
     protected $packageMap = null;
+
+    /** @var array<string, array<int, BasePackage>>|null Packages keyed by name and repository position */
+    private $packagesByName;
 
     /**
      * @param array<PackageInterface> $packages
@@ -59,35 +63,53 @@ class ArrayRepository implements RepositoryInterface
      */
     public function loadPackages(array $packageNameMap, array $acceptableStabilities, array $stabilityFlags, array $alreadyLoaded = [])
     {
-        $packages = $this->getPackages();
-
-        $result = [];
-        $namesFound = [];
-        foreach ($packages as $package) {
-            if (array_key_exists($package->getName(), $packageNameMap)) {
-                if (
-                    (!$packageNameMap[$package->getName()] || $packageNameMap[$package->getName()]->matches(new Constraint('==', $package->getVersion())))
-                    && StabilityFilter::isPackageAcceptable($acceptableStabilities, $stabilityFlags, $package->getNames(), $package->getStability())
-                    && !isset($alreadyLoaded[$package->getName()][$package->getVersion()])
-                ) {
-                    // add selected packages which match stability requirements
-                    $result[spl_object_id($package)] = $package;
-                    // add the aliased package for packages where the alias matches
-                    if ($package instanceof AliasPackage && !isset($result[spl_object_id($package->getAliasOf())])) {
-                        $result[spl_object_id($package->getAliasOf())] = $package->getAliasOf();
-                    }
+        $byName = $this->getPackagesByName();
+        $packages = [];
+        $matchedNames = 0;
+        foreach ($packageNameMap as $name => $constraint) {
+            if (isset($byName[$name])) {
+                if (0 === $matchedNames) {
+                    $packages = $byName[$name];
+                } else {
+                    $packages += $byName[$name];
                 }
-
-                $namesFound[$package->getName()] = true;
+                ++$matchedNames;
             }
         }
 
-        // add aliases of packages that were selected, even if the aliases did not match
+        // Repository order determines which packages and aliases are returned first.
+        if ($matchedNames > 1) {
+            ksort($packages);
+        }
+
+        $result = [];
+        $namesFound = [];
+        $aliases = [];
         foreach ($packages as $package) {
+            $name = $package->getName();
+            $namesFound[$name] = true;
+            $constraint = $packageNameMap[$name];
+
+            // An alias has the same name as its target, even when its version does not match.
             if ($package instanceof AliasPackage) {
-                if (isset($result[spl_object_id($package->getAliasOf())])) {
-                    $result[spl_object_id($package)] = $package;
+                $aliases[] = $package;
+            }
+
+            if (
+                (null === $constraint || CompilingMatcher::match($constraint, Constraint::OP_EQ, $package->getVersion()))
+                && StabilityFilter::isPackageAcceptable($acceptableStabilities, $stabilityFlags, $package->getNames(), $package->getStability())
+                && !isset($alreadyLoaded[$name][$package->getVersion()])
+            ) {
+                $result[spl_object_id($package)] = $package;
+                if ($package instanceof AliasPackage) {
+                    $result[spl_object_id($package->getAliasOf())] = $package->getAliasOf();
                 }
+            }
+        }
+
+        foreach ($aliases as $alias) {
+            if (isset($result[spl_object_id($alias->getAliasOf())])) {
+                $result[spl_object_id($alias)] = $alias;
             }
         }
 
@@ -106,12 +128,9 @@ class ArrayRepository implements RepositoryInterface
             $constraint = $versionParser->parseConstraints($constraint);
         }
 
-        foreach ($this->getPackages() as $package) {
-            if ($name === $package->getName()) {
-                $pkgConstraint = new Constraint('==', $package->getVersion());
-                if ($constraint->matches($pkgConstraint)) {
-                    return $package;
-                }
+        foreach ($this->getPackagesByName()[$name] ?? [] as $package) {
+            if (CompilingMatcher::match($constraint, Constraint::OP_EQ, $package->getVersion())) {
+                return $package;
             }
         }
 
@@ -125,18 +144,21 @@ class ArrayRepository implements RepositoryInterface
     {
         // normalize name
         $name = strtolower($name);
-        $packages = [];
 
         if (null !== $constraint && !$constraint instanceof ConstraintInterface) {
             $versionParser = new VersionParser();
             $constraint = $versionParser->parseConstraints($constraint);
         }
 
-        foreach ($this->getPackages() as $package) {
-            if ($name === $package->getName()) {
-                if (null === $constraint || $constraint->matches(new Constraint('==', $package->getVersion()))) {
-                    $packages[] = $package;
-                }
+        $candidates = $this->getPackagesByName()[$name] ?? [];
+        if (null === $constraint) {
+            return array_values($candidates);
+        }
+
+        $packages = [];
+        foreach ($candidates as $package) {
+            if (CompilingMatcher::match($constraint, Constraint::OP_EQ, $package->getVersion())) {
+                $packages[] = $package;
             }
         }
 
@@ -222,6 +244,9 @@ class ArrayRepository implements RepositoryInterface
         }
         $package->setRepository($this);
         $this->packages[] = $package;
+        if (null !== $this->packagesByName) {
+            $this->packagesByName[$package->getName()][\count($this->packages) - 1] = $package;
+        }
 
         if ($package instanceof AliasPackage) {
             $aliasedPackage = $package->getAliasOf();
@@ -291,8 +316,8 @@ class ArrayRepository implements RepositoryInterface
             if ($packageId === $repoPackage->getUniqueName()) {
                 array_splice($this->packages, $key, 1);
 
-                // invalidate package map cache
                 $this->packageMap = null;
+                $this->packagesByName = null;
 
                 return;
             }
@@ -337,5 +362,29 @@ class ArrayRepository implements RepositoryInterface
     protected function initialize()
     {
         $this->packages = [];
+        $this->packageMap = null;
+        $this->packagesByName = null;
+    }
+
+    /** @return array<string, array<int, BasePackage>> */
+    private function getPackagesByName(): array
+    {
+        $packages = $this->getPackages();
+        if (null !== $this->packagesByName && $packages === $this->packages) {
+            return $this->packagesByName;
+        }
+
+        $byName = [];
+        $index = 0;
+        foreach ($packages as $package) {
+            $byName[$package->getName()][$index++] = $package;
+        }
+
+        // A subclass may return a filtered view that changes between lookups.
+        if ($packages === $this->packages) {
+            $this->packagesByName = $byName;
+        }
+
+        return $byName;
     }
 }
