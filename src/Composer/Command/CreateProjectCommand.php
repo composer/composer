@@ -28,6 +28,7 @@ use Composer\DependencyResolver\Operation\InstallOperation;
 use Composer\DependencyResolver\PolicyRemovalReason;
 use Composer\Package\Version\VersionSelector;
 use Composer\Package\AliasPackage;
+use Composer\Package\LocalPathValidator;
 use Composer\Pcre\Preg;
 use Composer\Plugin\PluginBlockedException;
 use Composer\Repository\RepositoryFactory;
@@ -463,6 +464,8 @@ EOT
 
             throw new \InvalidArgumentException($errorMessage .'.');
         }
+
+        LocalPathValidator::validate($package);
 
         // handler Ctrl+C aborts gracefully
         @mkdir($directory, 0777, true);
