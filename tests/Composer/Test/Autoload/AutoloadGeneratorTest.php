@@ -300,6 +300,52 @@ PHP;
         self::assertAutoloadFiles('classmap', $this->vendorDir.'/composer', 'classmap');
     }
 
+    public function testInlineInitializerUsesOnlyMapsFromCurrentDump(): void
+    {
+        $this->repository->method('getCanonicalPackages')->willReturn([]);
+        $package = new RootPackage('root/a', '1.0', '1.0');
+        $package->setAutoload([
+            'psr-0' => ['Legacy_' => 'psr0/', '' => 'fallback0/'],
+            'psr-4' => ['Example\\' => 'psr4/', '' => 'fallback4/'],
+            'classmap' => ['map/'],
+        ]);
+        $paths = [
+            'Legacy_Item' => 'psr0/Legacy/Item.php',
+            'Other_Item' => 'fallback0/Other/Item.php',
+            'Example\\Item' => 'psr4/Item.php',
+            'Other\\Item' => 'fallback4/Other/Item.php',
+            'MappedItem' => 'map/Custom.php',
+        ];
+
+        foreach ($paths as $class => $path) {
+            $this->fs->ensureDirectoryExists(dirname($path));
+            file_put_contents($path, $class === 'MappedItem' ? '<?php class MappedItem {}' : '<?php');
+        }
+
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer', false, 'InlineMaps');
+        $loader = require $this->vendorDir.'/autoload.php';
+
+        try {
+            foreach ($paths as $class => $path) {
+                self::assertSame(realpath($path), realpath((string) $loader->findFile($class)), $class);
+            }
+        } finally {
+            $loader->unregister();
+        }
+
+        $package->setAutoload([]);
+        $this->generator->dump($this->config, $this->repository, $package, $this->im, 'composer-empty', false, 'InlineEmpty');
+        $loader = require $this->vendorDir.'/autoload.php';
+
+        try {
+            foreach ($paths as $class => $path) {
+                self::assertFalse($loader->findFile($class), $class);
+            }
+        } finally {
+            $loader->unregister();
+        }
+    }
+
     public function testRootPackageDevAutoloading(): void
     {
         $package = new RootPackage('root/a', '1.0', '1.0');

@@ -25,7 +25,10 @@ class ComposerAutoloaderInitFilesAutoload
         set_include_path(implode(PATH_SEPARATOR, $includePaths));
 
         require __DIR__ . '/autoload_static.php';
-        call_user_func(\Composer\Autoload\ComposerStaticInitFilesAutoload::getInitializer($loader));
+        $initializer = \Closure::bind(static function ($loader) {
+            $loader->classMap = \Composer\Autoload\ComposerStaticInitFilesAutoload::$classMap;
+        }, null, \Composer\Autoload\ClassLoader::class);
+        $initializer($loader);
 
         $loader->register(true);
 
