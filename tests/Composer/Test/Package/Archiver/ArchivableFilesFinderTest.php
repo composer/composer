@@ -16,6 +16,7 @@ use Composer\Package\Archiver\ArchivableFilesFinder;
 use Composer\Pcre\Preg;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
+use Composer\Util\Platform;
 use Symfony\Component\Process\Process;
 
 class ArchivableFilesFinderTest extends TestCase
@@ -257,6 +258,37 @@ class ArchivableFilesFinderTest extends TestCase
             '/toplevelA.foo',
             '/toplevelB.foo',
         ));
+    }
+
+    public function testSymlinksLeadingOutOfTheSourcesAreSkipped()
+    {
+        if (Platform::isWindows()) {
+            $this->markTestSkipped('Symlinks need elevated permissions on Windows');
+        }
+
+        $sources = $this->sources.'/B';
+        // a sibling directory whose name starts with the sources' name
+        $sibling = $this->sources.'/B-sibling';
+        mkdir($sibling);
+        file_put_contents($sibling.'/secret', '');
+        mkdir($sources.'/.git');
+        file_put_contents($sources.'/.git/config', '');
+
+        symlink($sibling.'/secret', $sources.'/sub/link-to-sibling');
+        symlink($sources.'/.git/config', $sources.'/sub/link-to-git-config');
+        symlink($sources.'/missing', $sources.'/sub/link-broken');
+        symlink($sources.'/sub/prefixA.foo', $sources.'/sub/link-inside');
+
+        $this->finder = new ArchivableFilesFinder($sources, array(), true);
+        $names = array();
+        foreach ($this->finder as $file) {
+            $names[] = $file->getRelativePathname();
+        }
+
+        $this->assertContains('sub/link-inside', $names);
+        $this->assertNotContains('sub/link-to-sibling', $names);
+        $this->assertNotContains('sub/link-to-git-config', $names);
+        $this->assertNotContains('sub/link-broken', $names);
     }
 
     /**
