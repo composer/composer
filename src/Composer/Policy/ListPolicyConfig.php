@@ -12,6 +12,9 @@
 
 namespace Composer\Policy;
 
+use Composer\Pcre\Preg;
+use Composer\Semver\CompilingMatcher;
+use Composer\Semver\Constraint\Constraint;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Semver\VersionParser;
 
@@ -74,6 +77,9 @@ abstract class ListPolicyConfig
      */
     public $ignore;
 
+    /** @var array{block: array<string, list<IgnorePackageRule>>, audit: array<string, list<IgnorePackageRule>>} */
+    private $ignoreForOperation;
+
     /**
      * @param array<string, list<IgnorePackageRule>> $ignore
      * @param self::AUDIT_* $audit
@@ -88,6 +94,10 @@ abstract class ListPolicyConfig
         $this->block = $block;
         $this->audit = $audit;
         $this->ignore = $ignore;
+        $this->ignoreForOperation = [
+            'block' => IgnorePackageRule::filterByOperation($ignore, 'block'),
+            'audit' => IgnorePackageRule::filterByOperation($ignore, 'audit'),
+        ];
     }
 
     protected function supportsInstallBlockScope(): bool
@@ -124,30 +134,65 @@ abstract class ListPolicyConfig
      */
     public function getIgnoreForOperation(string $operation): array
     {
-        return IgnorePackageRule::filterByOperation($this->ignore, $operation);
+        return $this->ignoreForOperation[$operation];
     }
 
     /**
-     * Flatten the package-name ignore rules into a `<packageName, mergedReason>` map for the given operation.
-     *
-     * When several rules apply to the same package, their reasons are merged with `mergeReason()`
-     * so a non-null reason is never silently dropped by a later null rule.
+     * Get the ignore rules for the given operation that match a package name at the given version.
      *
      * @param 'block'|'audit' $operation
-     * @return array<string, string|null>
+     * @return list<IgnorePackageRule>
      */
-    public function getFlatIgnoreForOperation(string $operation): array
+    public function getMatchingIgnoreRules(string $packageName, string $version, string $operation): array
     {
-        $result = [];
-        foreach ($this->ignore as $packageName => $rules) {
+        return self::filterRulesByVersion($this->getIgnoreRulesForPackageName($packageName, $operation), $version);
+    }
+
+    /**
+     * Get the ignore rules for the given operation whose package name pattern matches, whatever their version constraint.
+     *
+     * @param 'block'|'audit' $operation
+     * @return list<IgnorePackageRule>
+     */
+    public function getIgnoreRulesForPackageName(string $packageName, string $operation): array
+    {
+        $matches = [];
+        foreach ($this->ignoreForOperation[$operation] as $rules) {
             foreach ($rules as $rule) {
-                if (($operation === 'block' && $rule->onBlock) || ($operation === 'audit' && $rule->onAudit)) {
-                    $result[$packageName] = self::mergeReason($result, $packageName, $rule->reason);
+                if (Preg::isMatch($rule->packageNameRegex, $packageName)) {
+                    $matches[] = $rule;
                 }
             }
         }
 
-        return $result;
+        return $matches;
+    }
+
+    /**
+     * @param list<IgnorePackageRule> $rules
+     * @return list<IgnorePackageRule>
+     */
+    public static function filterRulesByVersion(array $rules, string $version): array
+    {
+        return array_values(array_filter($rules, static function (IgnorePackageRule $rule) use ($version): bool {
+            return CompilingMatcher::match($rule->constraint, Constraint::OP_EQ, $version);
+        }));
+    }
+
+    /**
+     * Merge the reasons of several ignore rules with `mergeReason()` so a non-null reason is never
+     * silently dropped by a later null rule.
+     *
+     * @param list<IgnorePackageRule> $rules
+     */
+    public static function mergeRuleReasons(array $rules): ?string
+    {
+        $result = [];
+        foreach ($rules as $rule) {
+            $result['reason'] = self::mergeReason($result, 'reason', $rule->reason);
+        }
+
+        return $result['reason'] ?? null;
     }
 
     /**
