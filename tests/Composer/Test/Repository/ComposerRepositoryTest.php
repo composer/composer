@@ -13,6 +13,7 @@
 namespace Composer\Test\Repository;
 
 use Composer\IO\NullIO;
+use Composer\Package\BasePackage;
 use Composer\Package\Package;
 use Composer\Json\JsonFile;
 use Composer\Repository\ComposerRepository;
@@ -20,6 +21,7 @@ use Composer\Repository\RepositoryInterface;
 use Composer\Test\Mock\FactoryMock;
 use Composer\Test\Mock\HttpDownloaderMock;
 use Composer\Test\TestCase;
+use Composer\Util\Http\Response;
 use Composer\Package\Loader\ArrayLoader;
 use Composer\Package\Version\VersionParser;
 
@@ -454,5 +456,57 @@ class ComposerRepositoryTest extends TestCase
         $this->assertSame('1.0.0.0', $package->getVersion());
         // 3 versions + the dev-main alias
         $this->assertCount(4, $repository->findPackages('fbi-gov/x-files'));
+    }
+
+    public function testLoadPackagesIgnoresEntriesNamedAfterAnotherPackage()
+    {
+        $responses = array(
+            'http://example.org/packages.json' => array('metadata-url' => '/p2/%package%.json'),
+            'http://example.org/p2/foo/bar.json' => array(
+                'minified' => 'composer/2.0',
+                'packages' => array('foo/bar' => array(
+                    array('name' => 'Foo/Bar', 'version' => '1.2.0'),
+                    array('version' => '1.1.0'),
+                    array('name' => 'other/lib', 'version' => '1.9.0'),
+                    array('version' => '1.8.0'),
+                )),
+            ),
+            'http://example.org/p2/foo/bar~dev.json' => array(
+                'packages' => array('foo/bar' => array(
+                    array('name' => 'foo/bar', 'version' => 'dev-main'),
+                    array('name' => 'other/lib', 'version' => 'dev-main'),
+                )),
+            ),
+        );
+        $respond = function ($url) use ($responses) {
+            return new Response(array('url' => $url), 200, array(), JsonFile::encode($responses[$url]));
+        };
+
+        $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloader->expects($this->any())
+            ->method('get')
+            ->will($this->returnCallback($respond));
+        $httpDownloader->expects($this->any())
+            ->method('add')
+            ->will($this->returnCallback(function ($url) use ($respond) {
+                return \React\Promise\resolve($respond($url));
+            }));
+
+        $repository = new ComposerRepository(
+            array('url' => 'http://example.org/packages.json'),
+            new NullIO(),
+            FactoryMock::createConfig(),
+            $httpDownloader
+        );
+
+        $result = $repository->loadPackages(array('foo/bar' => null), BasePackage::$stabilities, array());
+
+        $packages = array();
+        foreach ($result['packages'] as $package) {
+            $packages[] = $package->getName().' '.$package->getPrettyVersion();
+        }
+
+        $this->assertSame(array('foo/bar'), $result['namesFound']);
+        $this->assertSame(array('foo/bar 1.2.0', 'foo/bar 1.1.0', 'foo/bar dev-main'), $packages);
     }
 }
