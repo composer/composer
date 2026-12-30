@@ -72,6 +72,23 @@ class LockTransactionTest extends TestCase
         $this->assertSame($expectError, $e !== null);
     }
 
+    public function testValidateLocalPathsHidesCredentials()
+    {
+        $repository = new ComposerRepository(
+            array('url' => 'https://example.org/packages.json'),
+            new NullIO(),
+            FactoryMock::createConfig(),
+            $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock()
+        );
+        $package = new Package('foo/bar', '1.0.0.0', '1.0.0');
+        $package->setDistType('zip');
+        $package->setDistUrl('s3://key:secret@bucket/foo.zip');
+        $package->setRepository($repository);
+
+        $this->setExpectedException('Composer\Exception\SecurityException', 's3://key:***@bucket/foo.zip');
+        LockTransaction::validateLocalPaths($package);
+    }
+
     public function provideLocalPathPackages()
     {
         return array(
@@ -119,6 +136,18 @@ class LockTransactionTest extends TestCase
             'scp-like source without user from http repo' => array('https://example.org/packages.json', array('source' => 'example.org:foo/bar.git'), false),
             'ipv6 scp-like source from http repo' => array('https://example.org/packages.json', array('source' => '[::1]:foo/bar.git'), false),
             'perforce source from http repo' => array('https://example.org/packages.json', array('source' => 'perforce.example.org:1666', 'source-type' => 'perforce'), false),
+            'ftps dist from http repo' => array('https://example.org/packages.json', array('dist' => array('zip', 'ftps://example.org/foo.zip')), true),
+            'perforce port only source from http repo' => array('https://example.org/packages.json', array('source' => '1666', 'source-type' => 'perforce'), false),
+            'perforce ssl source from http repo' => array('https://example.org/packages.json', array('source' => 'ssl:perforce.example.org:1666', 'source-type' => 'perforce'), false),
+            'perforce command source from http repo' => array('https://example.org/packages.json', array('source' => 'rsh:foo', 'source-type' => 'perforce'), true),
+            'perforce path source from http repo' => array('https://example.org/packages.json', array('source' => '../foo', 'source-type' => 'perforce'), true),
+            'git helper with local path source from http repo' => array('https://example.org/packages.json', array('source' => 'gcrypt::/srv/foo'), true),
+            'git helper with file url source from http repo' => array('https://example.org/packages.json', array('source' => 'gcrypt::file:///srv/foo'), true),
+            'git ext helper source from http repo' => array('https://example.org/packages.json', array('source' => 'ext::foo bar'), true),
+            'git ext helper with url source from http repo' => array('https://example.org/packages.json', array('source' => 'ext::foo://bar'), true),
+            'git fd helper source from http repo' => array('https://example.org/packages.json', array('source' => 'fd::3'), true),
+            'git helper with remote url source from http repo' => array('https://example.org/packages.json', array('source' => 'codecommit::us-east-1://foo'), false),
+            'ipv6 scp-like source with user from http repo' => array('https://example.org/packages.json', array('source' => 'git@[::1]:foo/bar.git'), false),
             'remote urls from http repo' => array('https://example.org/packages.json', array('source' => 'git@example.org:foo/bar.git'), false),
             'path dist from local repo' => array('file:///srv/repo/packages.json', array('dist' => array('path', '/srv/foo')), false),
             'file dist from local repo' => array('file:///srv/repo/packages.json', array('dist' => array('zip', 'file:///srv/foo.zip')), false),
