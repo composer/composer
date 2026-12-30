@@ -308,7 +308,7 @@ class LibraryInstallerTest extends TestCase
         if (null !== $contents) {
             $this->assertStringEqualsFile($this->binDir.'/tool', $contents);
         } else {
-            $this->assertStringContainsString('(../vendor/foo/bar/new/tool)', file_get_contents($this->binDir.'/tool'));
+            $this->assertStringContainsString('(../vendor/foo/bar/new/tool)', (string) file_get_contents($this->binDir.'/tool'));
         }
 
         $library->uninstall($this->repository, $target);

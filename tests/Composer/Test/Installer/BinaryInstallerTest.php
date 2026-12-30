@@ -102,8 +102,8 @@ class BinaryInstallerTest extends TestCase
 
         $installer = new BinaryInstaller($this->io, $this->binDir, 'full', $this->fs);
         $installer->installBinaries($good, $this->vendorDir.'/good/tool');
-        $proxy = file_get_contents($this->binDir.'/tool');
-        $batProxy = file_get_contents($this->binDir.'/tool.bat');
+        $proxy = (string) file_get_contents($this->binDir.'/tool');
+        $batProxy = (string) file_get_contents($this->binDir.'/tool.bat');
 
         $installer->installBinaries($other, $this->vendorDir.'/other/tool');
         $installer->removeBinaries($other, $this->vendorDir.'/other/tool');
@@ -176,7 +176,7 @@ class BinaryInstallerTest extends TestCase
         $installer = new BinaryInstaller($this->io, $this->binDir, 'full', $this->fs);
         $installer->installBinaries($php, $this->vendorDir.'/foo/php');
         $installer->installBinaries($shell, $this->vendorDir.'/foo/shell');
-        $this->assertCount(4, glob($this->binDir.'/*'));
+        $this->assertCount(4, (array) glob($this->binDir.'/*'));
 
         $this->fs->removeDirectory($this->vendorDir.'/foo');
         $installer->removeBinaries($php, $withInstallPath ? $this->vendorDir.'/foo/php' : null);
@@ -197,7 +197,7 @@ class BinaryInstallerTest extends TestCase
         $package = $this->createPackageWithBinary('foo/bar', 'binary', "<?php echo 'foo';\n");
         $installer = new BinaryInstaller($this->io, $this->binDir, 'full', $this->fs);
 
-        $cwd = getcwd();
+        $cwd = (string) getcwd();
         chdir($this->rootDir);
         $installer->installBinaries($package, 'vendor/foo/bar/');
         $installed = file_exists($this->binDir.'/binary');

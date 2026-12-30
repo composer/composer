@@ -206,9 +206,10 @@ class LibraryInstaller implements InstallerInterface, BinaryPresenceInterface
         }
 
         $installPath = $this->getInstallPath($package);
-        if (!$this->filesystem->isAbsolutePath($installPath)) {
+        $realInstallPath = realpath($installPath);
+        if (false !== $realInstallPath && !$this->filesystem->isAbsolutePath($installPath)) {
             // resolve links while the files are still there, as installBinaries() does for relative paths
-            $installPath = realpath($installPath) ?: $installPath;
+            $installPath = $realInstallPath;
         }
 
         $promise = $this->removeCode($package);

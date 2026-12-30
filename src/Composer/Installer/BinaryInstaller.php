@@ -186,7 +186,7 @@ class BinaryInstaller
         $binPath = $installPath.'/'.$bin;
         if (!$this->filesystem->isAbsolutePath($binPath)) {
             // installBinaries() resolves relative paths, but the files may be gone by now
-            $binPath = self::isBinPathInsidePackage($installPath, $binPath) ? realpath($binPath) : getcwd().'/'.$binPath;
+            $binPath = self::isBinPathInsidePackage($installPath, $binPath) ? (string) realpath($binPath) : getcwd().'/'.$binPath;
         }
 
         return $target === $this->normalizeTarget($binPath);
