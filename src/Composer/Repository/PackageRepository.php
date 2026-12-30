@@ -69,6 +69,10 @@ class PackageRepository extends ArrayRepository implements AdvisoryProviderInter
                 throw new InvalidRepositoryException('A repository of type "package" contains an invalid package definition: '.$e->getMessage()."\n\nInvalid package definition:\n".json_encode($package));
             }
 
+            if ($package->getDistReference() === null && $package->getSourceReference() !== null && str_contains($package->getDistUrl() ?? '', '%reference%')) {
+                $package->setDistReference($package->getSourceReference());
+            }
+
             $this->addPackage($package);
         }
     }
