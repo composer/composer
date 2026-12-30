@@ -68,15 +68,22 @@ class DefaultPolicy implements PolicyInterface
             return BasePackage::STABILITIES[$stabA] < BasePackage::STABILITIES[$stabB];
         }
 
-        // dev versions need to be compared as branches via matchSpecific's special treatment, the rest can be optimized with compiling matcher
-        if (($a->isDev() && str_starts_with($a->getVersion(), 'dev-')) || ($b->isDev() && str_starts_with($b->getVersion(), 'dev-'))) {
-            $constraint = new Constraint($operator, $b->getVersion());
-            $version = new Constraint('==', $a->getVersion());
+        $verA = $a->getVersion();
+        $verB = $b->getVersion();
+        $branchA = str_starts_with($verA, 'dev-');
+        $branchB = str_starts_with($verB, 'dev-');
 
-            return $constraint->matchSpecific($version, true);
+        // Only branch names need semver's special comparison rules.
+        if (!$branchA && !$branchB) {
+            return version_compare($verA, $verB, $operator);
         }
 
-        return CompilingMatcher::match(new Constraint($operator, $b->getVersion()), Constraint::OP_EQ, $a->getVersion());
+        $constraint = new Constraint($operator, $verB);
+        if (($branchA && $a->isDev()) || ($branchB && $b->isDev())) {
+            return $constraint->matchSpecific(new Constraint('==', $verA), true);
+        }
+
+        return CompilingMatcher::match($constraint, Constraint::OP_EQ, $verA);
     }
 
     /**
@@ -96,6 +103,27 @@ class DefaultPolicy implements PolicyInterface
         $packages = $this->groupLiteralsByName($pool, $literals);
 
         foreach ($packages as &$nameLiterals) {
+            if (1 === \count($nameLiterals)) {
+                continue;
+            }
+
+            // Positive literals are already sorted by package id. Within one name
+            // the default policy only has to move aliases to the front.
+            if (self::class === static::class && $nameLiterals[0] > 0) {
+                $aliases = [];
+                foreach ($nameLiterals as $index => $literal) {
+                    if ($pool->literalToPackage($literal) instanceof AliasPackage) {
+                        $aliases[] = $literal;
+                        unset($nameLiterals[$index]);
+                    }
+                }
+                if ([] !== $aliases) {
+                    $nameLiterals = array_merge($aliases, $nameLiterals);
+                }
+
+                continue;
+            }
+
             usort($nameLiterals, function ($a, $b) use ($pool, $requiredPackage, $poolId): int {
                 $cacheKey = 'i'.$a.'.'.$b.':'.$requiredPackage; // i prefix -> ignoreReplace = true
 
@@ -106,13 +134,19 @@ class DefaultPolicy implements PolicyInterface
                 return $this->sortingCachePerPool[$poolId][$cacheKey] = $this->compareByPriority($pool, $pool->literalToPackage($a), $pool->literalToPackage($b), $requiredPackage, true);
             });
         }
+        unset($nameLiterals);
 
         foreach ($packages as &$sortedLiterals) {
             $sortedLiterals = $this->pruneToBestVersion($pool, $sortedLiterals);
             $sortedLiterals = $this->pruneRemoteAliases($pool, $sortedLiterals);
         }
+        unset($sortedLiterals);
 
         $selected = array_merge(...array_values($packages));
+
+        if (1 === \count($selected)) {
+            return $this->preferredPackageResultCachePerPool[$poolId][$resultCacheKey] = $selected;
+        }
 
         // now sort the result across all packages to respect replaces across packages
         usort($selected, function ($a, $b) use ($pool, $requiredPackage, $poolId): int {

@@ -28,6 +28,26 @@ use Composer\Test\TestCase;
 
 class PoolOptimizerTest extends TestCase
 {
+    public function testAdjacentVersionsWithSharedLinksAndDifferentConstraints(): void
+    {
+        $packages = (new ArrayLoader())->loadPackages([
+            ['name' => 'a/a', 'version' => '1.0', 'require' => ['b/b' => '^1']],
+            ['name' => 'a/a', 'version' => '1.1', 'require' => ['b/b' => '^1']],
+            ['name' => 'a/a', 'version' => '1.2', 'require' => ['b/b' => '^1'], 'conflict' => ['b/b' => '1.1']],
+            ['name' => 'a/a', 'version' => '1.3', 'require' => ['b/b' => '^2'], 'conflict' => ['b/b' => '1.1']],
+            ['name' => 'b/b', 'version' => '1.0'],
+            ['name' => 'b/b', 'version' => '1.1'],
+            ['name' => 'b/b', 'version' => '2.0'],
+        ]);
+
+        $request = new Request();
+        $request->requireName('a/a');
+        $pool = (new PoolOptimizer(new DefaultPolicy()))->optimize($request, new Pool($packages));
+
+        // Only a/a 1.0 is redundant. The conflict splits b/b 1.0 and 1.1 into separate groups.
+        self::assertSame(array_slice($packages, 1), $pool->getPackages());
+    }
+
     /**
      * When a package replaces another name, it appears in identical-dependency groups for both
      * its own name and the replacement name. The kept package's removedVersionsByPackage should

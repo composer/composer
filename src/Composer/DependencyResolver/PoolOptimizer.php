@@ -14,6 +14,7 @@ namespace Composer\DependencyResolver;
 
 use Composer\Package\AliasPackage;
 use Composer\Package\BasePackage;
+use Composer\Package\Link;
 use Composer\Package\Version\VersionParser;
 use Composer\Semver\CompilingMatcher;
 use Composer\Semver\Constraint\ConstraintInterface;
@@ -107,15 +108,25 @@ class PoolOptimizer
             $this->extractRequireConstraintsPerPackage($require, $constraint);
         }
 
-        // First pass over all packages to extract information and mark package constraints irremovable
+        // ArrayLoader reuses Link objects across versions. Identical link maps
+        // have already contributed their constraints in the previous iteration.
+        $previousRequires = [];
+        $previousConflicts = [];
         foreach ($pool->getPackages() as $package) {
-            // Extract package requirements
-            foreach ($package->getRequires() as $link) {
-                $this->extractRequireConstraintsPerPackage($link->getTarget(), $link->getConstraint());
+            $requires = $package->getRequires();
+            if ($requires !== $previousRequires) {
+                foreach ($requires as $link) {
+                    $this->extractRequireConstraintsPerPackage($link->getTarget(), $link->getConstraint());
+                }
+                $previousRequires = $requires;
             }
-            // Extract package conflicts
-            foreach ($package->getConflicts() as $link) {
-                $this->extractConflictConstraintsPerPackage($link->getTarget(), $link->getConstraint());
+
+            $conflicts = $package->getConflicts();
+            if ($conflicts !== $previousConflicts) {
+                foreach ($conflicts as $link) {
+                    $this->extractConflictConstraintsPerPackage($link->getTarget(), $link->getConstraint());
+                }
+                $previousConflicts = $conflicts;
             }
 
             // Keep track of alias packages for every package so if either the alias or aliased is kept
@@ -181,6 +192,8 @@ class PoolOptimizer
     private function optimizeByIdenticalDependencies(Request $request, Pool $pool): void
     {
         $identicalDefinitionsPerPackage = [];
+        $previousLinks = null;
+        $dependencyHash = '';
 
         foreach ($pool->getPackages() as $package) {
 
@@ -192,11 +205,20 @@ class PoolOptimizer
 
             $this->markPackageForRemoval($package->id);
 
-            $dependencyHash = $this->calculateDependencyHash($package);
+            $links = [
+                'requires' => $package->getRequires(),
+                'conflicts' => $package->getConflicts(),
+                'replaces' => $package->getReplaces(),
+                'provides' => $package->getProvides(),
+            ];
+            if ($links !== $previousLinks) {
+                $dependencyHash = $this->calculateDependencyHash($links);
+                $previousLinks = $links;
+            }
 
             $replaceHashParts = [];
             $packageVersion = $package->getVersion();
-            foreach ($package->getReplaces() as $link) {
+            foreach ($links['replaces'] as $link) {
                 if (CompilingMatcher::match($link->getConstraint(), Constraint::OP_EQ, $packageVersion)) {
                     // Use the same hash part as the regular require hash because that's what the replacement does
                     $replaceHashParts[] = 'require:' . (string) $link->getConstraint();
@@ -210,18 +232,18 @@ class PoolOptimizer
 
                 $invariantHashParts = $replaceHashParts;
                 if (isset($this->conflictConstraintsPerPackage[$packageName])) {
-                    foreach ($this->conflictConstraintsPerPackage[$packageName] as $conflictConstraint) {
+                    foreach ($this->conflictConstraintsPerPackage[$packageName] as $conflictConstraintStr => $conflictConstraint) {
                         if (CompilingMatcher::match($conflictConstraint, Constraint::OP_EQ, $packageVersion)) {
-                            $invariantHashParts[] = 'conflict:' . (string) $conflictConstraint;
+                            $invariantHashParts[] = 'conflict:' . $conflictConstraintStr;
                         }
                     }
                 }
 
                 $invariantHash = implode('', $invariantHashParts);
                 $addedToInvariantGroup = false;
-                foreach ($this->requireConstraintsPerPackage[$packageName] as $requireConstraint) {
+                foreach ($this->requireConstraintsPerPackage[$packageName] as $requireConstraintStr => $requireConstraint) {
                     if (CompilingMatcher::match($requireConstraint, Constraint::OP_EQ, $packageVersion)) {
-                        $groupHash = 'require:' . (string) $requireConstraint . $invariantHash;
+                        $groupHash = 'require:' . $requireConstraintStr . $invariantHash;
                     } else {
                         // Every non-matching constraint yields the same hash, only add the package to it once
                         if ($addedToInvariantGroup || '' === $invariantHash) {
@@ -257,16 +279,10 @@ class PoolOptimizer
         }
     }
 
-    private function calculateDependencyHash(BasePackage $package): string
+    /** @param array<string, array<string, Link>> $hashRelevantLinks */
+    private function calculateDependencyHash(array $hashRelevantLinks): string
     {
         $hash = '';
-
-        $hashRelevantLinks = [
-            'requires' => $package->getRequires(),
-            'conflicts' => $package->getConflicts(),
-            'replaces' => $package->getReplaces(),
-            'provides' => $package->getProvides(),
-        ];
 
         foreach ($hashRelevantLinks as $key => $links) {
             if (0 === \count($links)) {
