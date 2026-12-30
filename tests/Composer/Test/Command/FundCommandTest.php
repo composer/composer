@@ -104,6 +104,7 @@ dev
     https://github.com/sponsors/composer-test-data-dev
 
 first
+  pkg
     https://github.com/sponsors/composer-test-data
 
 Please consider following these links and sponsoring the work of package authors!
@@ -157,9 +158,11 @@ dev
     https://github.com/sponsors/org
 
 first
+  pkg
     https://example.org
 
 stable
+  pkg
     https://github.com/sponsors/composer-test-data-stable
 
 Please consider following these links and sponsoring the work of package authors!
