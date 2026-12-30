@@ -118,11 +118,13 @@ final class FilterRepositoryTest extends TestCase
     {
         $allowed = self::getPackage('foo/aaa', '1.0.0');
         $other = self::getPackage('bar/xxx', '1.0.0');
+        $notRequested = self::getPackage('foo/bbb', '1.0.0');
         $innerRepo = $this->createMock(RepositoryInterface::class);
-        $innerRepo->method('loadPackages')->willReturn(['namesFound' => ['foo/aaa'], 'packages' => [$allowed, $other]]);
+        $innerRepo->method('loadPackages')->willReturn(['namesFound' => ['bar/xxx', 'foo/bbb', 'foo/aaa'], 'packages' => [$allowed, $other, $notRequested]]);
 
         $repo = new FilterRepository($innerRepo, ['only' => ['foo/*']]);
         $result = $repo->loadPackages(['foo/aaa' => new MatchAllConstraint], BasePackage::STABILITIES, []);
         self::assertSame([$allowed], $result['packages']);
+        self::assertSame(['foo/aaa'], $result['namesFound']);
     }
 }
