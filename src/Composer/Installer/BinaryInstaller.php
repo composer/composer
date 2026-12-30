@@ -97,17 +97,16 @@ class BinaryInstaller
             }
             $this->initializeBinDir();
             $link = $this->binDir.'/'.basename($bin);
-            if (file_exists($link)) {
-                if (!is_link($link)) {
+            if (is_link($link) || file_exists($link)) {
+                // writing the proxy through a link to another file would overwrite that file
+                if (!is_link($link) || realpath($link) !== realpath($binPath)) {
                     if ($warnOnOverwrite) {
                         $this->io->writeError('    Skipped installation of bin '.$bin.' for package '.$package->getName().': name conflicts with an existing file');
                     }
                     continue;
                 }
-                if (realpath($link) === realpath($binPath)) {
-                    // It is a linked binary from a previous installation, which can be replaced with a proxy file
-                    $this->filesystem->unlink($link);
-                }
+                // It is a linked binary from a previous installation, which can be replaced with a proxy file
+                $this->filesystem->unlink($link);
             }
 
             $binCompat = $this->binCompat;
@@ -133,9 +132,13 @@ class BinaryInstaller
     }
 
     /**
+     * Removes the binaries of a package, leaving files of other packages or of the project alone
+     *
+     * @param string|null $installPath path the package is or was installed in, without it only the end of the bin paths can be checked
+     *
      * @return void
      */
-    public function removeBinaries(PackageInterface $package)
+    public function removeBinaries(PackageInterface $package, $installPath = null)
     {
         $this->initializeBinDir();
 
@@ -145,10 +148,12 @@ class BinaryInstaller
         }
         foreach ($binaries as $bin) {
             $link = $this->binDir.'/'.basename($bin);
-            if (is_link($link) || file_exists($link)) { // still checking for symlinks here for legacy support
+            if ($this->isPackageBinary($this->getLinkTarget($link), $bin, $installPath)) {
                 $this->filesystem->unlink($link);
             }
-            if (is_file($link.'.bat')) {
+            $batTarget = $this->getLinkTarget($link.'.bat');
+            // the .bat proxy of a php bin calls the proxy next to it, so it goes away together with that one
+            if ($this->isPackageBinary($batTarget, $bin, $installPath) || ($batTarget === $this->normalizeTarget($link) && !file_exists($link))) {
                 $this->filesystem->unlink($link.'.bat');
             }
         }
@@ -157,6 +162,81 @@ class BinaryInstaller
         if (is_dir($this->binDir) && $this->filesystem->isDirEmpty($this->binDir)) {
             Silencer::call('rmdir', $this->binDir);
         }
+    }
+
+    /**
+     * @param string|null $target
+     * @param string      $bin
+     * @param string|null $installPath
+     *
+     * @return bool
+     */
+    private function isPackageBinary($target, $bin, $installPath)
+    {
+        if (null === $target) {
+            return false;
+        }
+
+        if (null === $installPath) {
+            $suffix = $this->normalizeTarget('/'.$bin);
+
+            return substr($target, -strlen($suffix)) === $suffix;
+        }
+
+        $binPath = $installPath.'/'.$bin;
+        if (!$this->filesystem->isAbsolutePath($binPath)) {
+            // installBinaries() resolves relative paths, but the files may be gone by now
+            $binPath = self::isBinPathInsidePackage($installPath, $binPath) ? realpath($binPath) : getcwd().'/'.$binPath;
+        }
+
+        return $target === $this->normalizeTarget($binPath);
+    }
+
+    /**
+     * Returns the path a symlink or proxy file created by Composer points to, even if it does not exist
+     *
+     * @param string $link
+     *
+     * @return string|null null if there is no such file or if it was not created by Composer
+     */
+    private function getLinkTarget($link)
+    {
+        if (is_link($link)) {
+            $target = readlink($link);
+        } elseif (is_file($link)) {
+            $contents = (string) file_get_contents($link);
+            if (Preg::isMatch('{^ \* This file includes the referenced bin path \((.+)\)}m', $contents, $match)) {
+                $target = $match[1];
+            } elseif (Preg::isMatch('{^SET "?BIN_TARGET=%~dp0/(.+?)"?\r?$}m', $contents, $match)) {
+                $target = str_replace(array("'\\''", '%%'), array("'", '%'), $match[1]);
+            } elseif (
+                Preg::isMatch('{^dir=\$\(.+; cd (.+) && pwd\)$}m', $contents, $dirMatch)
+                && Preg::isMatch('{^(?:exec )?"\$\{dir\}/"?(.+?)"? "\$@"$}m', $contents, $fileMatch)
+            ) {
+                $target = str_replace("'\\''", "'", trim($dirMatch[1], '"\'').'/'.trim($fileMatch[1], '"\''));
+            } else {
+                return null;
+            }
+        } else {
+            return null;
+        }
+
+        if (!$this->filesystem->isAbsolutePath($target)) {
+            $target = dirname($link).'/'.$target;
+        }
+
+        return $this->normalizeTarget($target);
+    }
+
+    /**
+     * @param string $path
+     *
+     * @return string
+     */
+    private function normalizeTarget($path)
+    {
+        // proxies contain absolute paths with a lowercase drive letter, see Filesystem::findShortestPath()
+        return lcfirst($this->filesystem->normalizePath($path));
     }
 
     /**

@@ -148,7 +148,7 @@ class LibraryInstaller implements InstallerInterface, BinaryPresenceInterface
 
         // remove the binaries if it appears the package files are missing
         if (!Filesystem::isReadable($downloadPath) && $repo->hasPackage($package)) {
-            $this->binaryInstaller->removeBinaries($package);
+            $this->binaryInstaller->removeBinaries($package, $downloadPath);
         }
 
         $promise = $this->installCode($package);
@@ -178,7 +178,7 @@ class LibraryInstaller implements InstallerInterface, BinaryPresenceInterface
 
         $this->initializeVendorDir();
 
-        $this->binaryInstaller->removeBinaries($initial);
+        $this->binaryInstaller->removeBinaries($initial, $this->getInstallPath($initial));
         $promise = $this->updateCode($initial, $target);
         if (!$promise instanceof PromiseInterface) {
             $promise = \React\Promise\resolve();
@@ -205,6 +205,12 @@ class LibraryInstaller implements InstallerInterface, BinaryPresenceInterface
             throw new \InvalidArgumentException('Package is not installed: '.$package);
         }
 
+        $installPath = $this->getInstallPath($package);
+        if (!$this->filesystem->isAbsolutePath($installPath)) {
+            // resolve links while the files are still there, as installBinaries() does for relative paths
+            $installPath = realpath($installPath) ?: $installPath;
+        }
+
         $promise = $this->removeCode($package);
         if (!$promise instanceof PromiseInterface) {
             $promise = \React\Promise\resolve();
@@ -214,8 +220,8 @@ class LibraryInstaller implements InstallerInterface, BinaryPresenceInterface
         $downloadPath = $this->getPackageBasePath($package);
         $filesystem = $this->filesystem;
 
-        return $promise->then(function () use ($binaryInstaller, $filesystem, $downloadPath, $package, $repo) {
-            $binaryInstaller->removeBinaries($package);
+        return $promise->then(function () use ($binaryInstaller, $filesystem, $downloadPath, $installPath, $package, $repo) {
+            $binaryInstaller->removeBinaries($package, $installPath);
             $repo->removePackage($package);
 
             if (strpos($package->getName(), '/')) {
