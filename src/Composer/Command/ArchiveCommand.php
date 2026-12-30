@@ -18,6 +18,7 @@ use Composer\Config;
 use Composer\Composer;
 use Composer\Package\BasePackage;
 use Composer\Package\CompletePackageInterface;
+use Composer\Package\LocalPathValidator;
 use Composer\Package\Version\VersionParser;
 use Composer\Package\Version\VersionSelector;
 use Composer\Pcre\Preg;
@@ -135,6 +136,8 @@ EOT
             if (!$package) {
                 return 1;
             }
+
+            LocalPathValidator::validate($package);
         } else {
             $package = $this->requireComposer()->getPackage();
         }
