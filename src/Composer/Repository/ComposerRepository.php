@@ -966,6 +966,11 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
                     $namesFound[$realName] = true;
                     $versionsToLoad = array();
                     foreach ($versions as $version) {
+                        // only load the actual named package, not other packages that might find themselves in the same file
+                        if (isset($version['name']) && strtolower($version['name']) !== $realName) {
+                            continue;
+                        }
+
                         if (!isset($version['version_normalized'])) {
                             $version['version_normalized'] = $repo->versionParser->normalize($version['version']);
                         } elseif ($version['version_normalized'] === VersionParser::DEFAULT_BRANCH_ALIAS) {
