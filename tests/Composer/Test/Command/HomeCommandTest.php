@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use Generator;
 
-class HomeCommandTest extends TestCase
+final class HomeCommandTest extends TestCase
 {
     /**
      * @dataProvider useCaseProvider

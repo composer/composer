@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use Composer\Util\Platform;
 
-class DiagnoseCommandTest extends TestCase
+final class DiagnoseCommandTest extends TestCase
 {
     public function testCmdFail(): void
     {

@@ -17,7 +17,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Platform;
 use Generator;
 
-class ReinstallCommandTest extends TestCase
+final class ReinstallCommandTest extends TestCase
 {
     public function tearDown(): void
     {

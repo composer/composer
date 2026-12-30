@@ -21,7 +21,7 @@ use Symfony\Component\Process\Process;
  * @group slow
  * @depends Composer\Test\AllFunctionalTest::testBuildPhar
  */
-class SelfUpdateCommandTest extends TestCase
+final class SelfUpdateCommandTest extends TestCase
 {
     /**
      * @var string

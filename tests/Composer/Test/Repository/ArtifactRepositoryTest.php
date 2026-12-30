@@ -17,7 +17,7 @@ use Composer\Test\TestCase;
 use Composer\IO\NullIO;
 use Composer\Package\BasePackage;
 
-class ArtifactRepositoryTest extends TestCase
+final class ArtifactRepositoryTest extends TestCase
 {
     public function setUp(): void
     {
@@ -68,7 +68,7 @@ class ArtifactRepositoryTest extends TestCase
         $repo = new ArtifactRepository($coordinates, new NullIO());
 
         foreach ($repo->getPackages() as $package) {
-            self::assertSame(strpos($package->getDistUrl(), strtr($absolutePath, '\\', '/')), 0);
+            self::assertSame(0, strpos($package->getDistUrl(), strtr($absolutePath, '\\', '/')));
         }
     }
 
@@ -79,7 +79,7 @@ class ArtifactRepositoryTest extends TestCase
         $repo = new ArtifactRepository($coordinates, new NullIO());
 
         foreach ($repo->getPackages() as $package) {
-            self::assertSame(strpos($package->getDistUrl(), $relativePath), 0);
+            self::assertSame(0, strpos($package->getDistUrl(), $relativePath));
         }
     }
 }

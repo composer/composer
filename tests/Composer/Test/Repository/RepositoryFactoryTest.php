@@ -17,7 +17,7 @@ use Composer\Repository\RepositoryFactory;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 
-class RepositoryFactoryTest extends TestCase
+final class RepositoryFactoryTest extends TestCase
 {
     public function testManagerWithAllRepositoryTypes(): void
     {

@@ -17,7 +17,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 use Composer\Config;
 
-class RepositoryManagerTest extends TestCase
+final class RepositoryManagerTest extends TestCase
 {
     /** @var string */
     protected $tmpdir;

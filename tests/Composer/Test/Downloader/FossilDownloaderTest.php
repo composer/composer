@@ -16,7 +16,7 @@ use Composer\Downloader\FossilDownloader;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 
-class FossilDownloaderTest extends TestCase
+final class FossilDownloaderTest extends TestCase
 {
     /** @var string */
     private $workingDir;
@@ -191,6 +191,6 @@ class FossilDownloaderTest extends TestCase
     {
         $downloader = $this->getDownloaderMock(null);
 
-        self::assertEquals('source', $downloader->getInstallationSource());
+        self::assertSame('source', $downloader->getInstallationSource());
     }
 }

@@ -19,7 +19,7 @@ use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
 use PHPUnit\Framework\MockObject\MockObject;
 
-class RootAliasPackageTest extends TestCase
+final class RootAliasPackageTest extends TestCase
 {
     public function testUpdateRequires(): void
     {

@@ -17,7 +17,7 @@ use Composer\Package\Package;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 
-class SvnDownloaderTest extends TestCase
+final class SvnDownloaderTest extends TestCase
 {
     public function testInstallRejectsReferenceStartingWithDash(): void
     {

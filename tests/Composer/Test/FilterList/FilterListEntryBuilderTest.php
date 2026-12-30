@@ -16,7 +16,7 @@ use Composer\FilterList\FilterListEntryBuilder;
 use Composer\Semver\Constraint\Constraint;
 use Composer\Test\TestCase;
 
-class FilterListEntryBuilderTest extends TestCase
+final class FilterListEntryBuilderTest extends TestCase
 {
     public function testBuildFiltersByConstraintMatch(): void
     {

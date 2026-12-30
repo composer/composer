@@ -20,7 +20,7 @@ use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
 
-class CustomListPolicyConfigTest extends TestCase
+final class CustomListPolicyConfigTest extends TestCase
 {
     /**
      * @return iterable<array<mixed>>

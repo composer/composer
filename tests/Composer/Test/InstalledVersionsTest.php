@@ -16,7 +16,7 @@ use Composer\Autoload\ClassLoader;
 use Composer\InstalledVersions;
 use Composer\Semver\VersionParser;
 
-class InstalledVersionsTest extends TestCase
+final class InstalledVersionsTest extends TestCase
 {
     /** @var array<ClassLoader> */
     private static $previousRegisteredLoaders;

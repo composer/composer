@@ -16,7 +16,7 @@ use Composer\CaBundle\CaBundle;
 use Composer\Test\TestCase;
 use Composer\Util\Http\TlsChainDenylist;
 
-class TlsChainDenylistTest extends TestCase
+final class TlsChainDenylistTest extends TestCase
 {
     public function testFindDistrustedCertificateInCurlInfo(): void
     {

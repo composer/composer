@@ -20,7 +20,7 @@ use Composer\Test\TestCase;
  *
  * @author Niels Keurentjes <niels.keurentjes@omines.com>
  */
-class SilencerTest extends TestCase
+final class SilencerTest extends TestCase
 {
     /**
      * Test succeeds when no warnings are emitted externally, and original level is restored.

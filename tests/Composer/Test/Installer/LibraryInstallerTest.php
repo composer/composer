@@ -19,7 +19,7 @@ use Composer\Test\TestCase;
 use Composer\Composer;
 use Composer\Config;
 
-class LibraryInstallerTest extends TestCase
+final class LibraryInstallerTest extends TestCase
 {
     /**
      * @var Composer
@@ -186,7 +186,7 @@ class LibraryInstallerTest extends TestCase
         $this->repository
             ->expects($this->exactly(3))
             ->method('hasPackage')
-            ->will($this->onConsecutiveCalls(true, false, false));
+            ->willReturnOnConsecutiveCalls(true, false, false);
 
         $this->dm
             ->expects($this->once())
@@ -223,7 +223,7 @@ class LibraryInstallerTest extends TestCase
             ->expects($this->exactly(2))
             ->method('hasPackage')
             ->with($package)
-            ->will($this->onConsecutiveCalls(true, false));
+            ->willReturnOnConsecutiveCalls(true, false);
 
         $this->dm
             ->expects($this->once())

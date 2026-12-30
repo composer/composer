@@ -24,7 +24,7 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
-class LoopTest extends TestCase
+final class LoopTest extends TestCase
 {
     /** @dataProvider provideNonProgressStatuses */
     public function testProgressReportingDoesNotAbortAfterPluginChangesStatus(ProgramStatus $status): void

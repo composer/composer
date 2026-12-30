@@ -17,7 +17,7 @@ use Composer\IO\NullIO;
 use Composer\Util\Svn;
 use Composer\Test\TestCase;
 
-class SvnTest extends TestCase
+final class SvnTest extends TestCase
 {
     /**
      * Test the credential string.

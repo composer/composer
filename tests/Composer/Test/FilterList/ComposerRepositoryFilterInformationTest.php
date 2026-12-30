@@ -15,7 +15,7 @@ namespace Composer\Test\FilterList;
 use Composer\FilterList\ComposerRepositoryFilterInformation;
 use Composer\Test\TestCase;
 
-class ComposerRepositoryFilterInformationTest extends TestCase
+final class ComposerRepositoryFilterInformationTest extends TestCase
 {
     public function testFromDataPassesThroughCustomLists(): void
     {

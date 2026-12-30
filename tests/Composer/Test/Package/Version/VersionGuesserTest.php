@@ -21,7 +21,7 @@ use Composer\Util\Git as GitUtil;
 use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 
-class VersionGuesserTest extends TestCase
+final class VersionGuesserTest extends TestCase
 {
     public function setUp(): void
     {

@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use Composer\Util\Platform;
 
-class ClearCacheCommandTest extends TestCase
+final class ClearCacheCommandTest extends TestCase
 {
     public function tearDown(): void
     {

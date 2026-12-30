@@ -19,7 +19,7 @@ use Composer\Repository\PlatformRepository;
 use Composer\Test\TestCase;
 use PHPUnit\Framework\Assert;
 
-class PlatformRepositoryTest extends TestCase
+final class PlatformRepositoryTest extends TestCase
 {
     public function testHhvmPackage(): void
     {
@@ -1407,7 +1407,7 @@ Linked Version => 1.2.11',
         $runtime
             ->method('getExtensions')
             ->willReturn([]);
-        $runtime
+        $runtime->expects($this->exactly(3))
             ->method('getConstant')
             ->willReturnMap(
                 [

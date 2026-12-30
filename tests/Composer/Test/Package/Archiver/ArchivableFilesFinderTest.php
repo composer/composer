@@ -19,7 +19,7 @@ use Composer\Util\Filesystem;
 use Composer\Util\Platform;
 use Symfony\Component\Process\Process;
 
-class ArchivableFilesFinderTest extends TestCase
+final class ArchivableFilesFinderTest extends TestCase
 {
     /**
      * @var string

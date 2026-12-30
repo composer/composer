@@ -18,7 +18,7 @@ use Composer\Test\TestCase;
 /**
  * @author Lars Strojny <lars@strojny.net>
  */
-class VersionTest extends TestCase
+final class VersionTest extends TestCase
 {
     /**
      * Create normalized test data set

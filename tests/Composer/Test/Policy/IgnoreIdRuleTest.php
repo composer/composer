@@ -15,7 +15,7 @@ namespace Composer\Test\Policy;
 use Composer\Policy\IgnoreIdRule;
 use Composer\Test\TestCase;
 
-class IgnoreIdRuleTest extends TestCase
+final class IgnoreIdRuleTest extends TestCase
 {
     public function testParseIgnoreIdMapWithEmptyConfig(): void
     {

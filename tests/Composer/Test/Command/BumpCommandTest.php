@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Json\JsonFile;
 use Composer\Test\TestCase;
 
-class BumpCommandTest extends TestCase
+final class BumpCommandTest extends TestCase
 {
     /**
      * @dataProvider provideTests

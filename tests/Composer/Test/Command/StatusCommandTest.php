@@ -18,7 +18,7 @@ use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 use Generator;
 
-class StatusCommandTest extends TestCase
+final class StatusCommandTest extends TestCase
 {
     public function testStatusForInstalledDistFiles(): void
     {

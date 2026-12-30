@@ -17,7 +17,7 @@ use Composer\Package\Link;
 use Composer\Semver\Constraint\Constraint;
 use Composer\Test\TestCase;
 
-class ArrayDumperTest extends TestCase
+final class ArrayDumperTest extends TestCase
 {
     /**
      * @var ArrayDumper

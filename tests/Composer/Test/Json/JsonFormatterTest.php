@@ -15,7 +15,7 @@ namespace Composer\Test\Json;
 use Composer\Json\JsonFormatter;
 use Composer\Test\TestCase;
 
-class JsonFormatterTest extends TestCase
+final class JsonFormatterTest extends TestCase
 {
     /**
      * Test if \u0119 will get correctly formatted (unescaped)
@@ -30,7 +30,7 @@ class JsonFormatterTest extends TestCase
         $data = '"' . $backslash . $backslash . $backslash . 'u0119"';
         $expected = '"' . $backslash . $backslash . 'ę"';
         /** @phpstan-ignore staticMethod.dynamicCall, staticMethod.deprecatedClass */
-        self::assertEquals($expected, JsonFormatter::format($data, true, true));
+        self::assertSame($expected, JsonFormatter::format($data, true, true));
     }
 
     /**

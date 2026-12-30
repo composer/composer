@@ -17,7 +17,7 @@ use Composer\Repository\ArrayRepository;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
 
-class RequestTest extends TestCase
+final class RequestTest extends TestCase
 {
     public function testRequestInstall(): void
     {

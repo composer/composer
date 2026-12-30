@@ -15,7 +15,7 @@ namespace Composer\Test\Util\Http;
 use Composer\Util\Http\ProxyItem;
 use Composer\Test\TestCase;
 
-class ProxyItemTest extends TestCase
+final class ProxyItemTest extends TestCase
 {
     /**
      * @dataProvider dataMalformed

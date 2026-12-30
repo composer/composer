@@ -16,7 +16,7 @@ use Composer\Package\Package;
 use Composer\Semver\VersionParser;
 use Composer\Test\TestCase;
 
-class CompletePackageTest extends TestCase
+final class CompletePackageTest extends TestCase
 {
     /**
      * Memory package naming, versioning, and marshalling semantics provider
@@ -65,7 +65,7 @@ class CompletePackageTest extends TestCase
         $versionParser = new VersionParser();
         $normVersion = $versionParser->normalize($version);
         $package = new Package($name, $normVersion, $version);
-        self::assertEquals(strtolower($name).'-'.$normVersion, (string) $package);
+        self::assertSame(strtolower($name).'-'.$normVersion, (string) $package);
     }
 
     public function testGetTargetDir(): void

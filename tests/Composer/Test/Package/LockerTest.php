@@ -25,7 +25,7 @@ use Composer\Test\Mock\FactoryMock;
 use Composer\Test\TestCase;
 use Composer\Util\HttpDownloader;
 
-class LockerTest extends TestCase
+final class LockerTest extends TestCase
 {
     public function testIsLocked(): void
     {

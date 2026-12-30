@@ -18,7 +18,7 @@ use Composer\Package\Version\VersionParser;
 use Composer\Test\TestCase;
 use Generator;
 
-class VersionBumperTest extends TestCase
+final class VersionBumperTest extends TestCase
 {
     /**
      * @dataProvider provideBumpRequirementTests

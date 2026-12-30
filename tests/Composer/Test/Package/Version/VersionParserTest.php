@@ -15,7 +15,7 @@ namespace Composer\Test\Package\Version;
 use Composer\Package\Version\VersionParser;
 use Composer\Test\TestCase;
 
-class VersionParserTest extends TestCase
+final class VersionParserTest extends TestCase
 {
     /**
      * @dataProvider provideParseNameVersionPairsData

@@ -16,7 +16,7 @@ use Composer\Util\Platform;
 use Composer\Util\Filesystem;
 use Composer\Test\TestCase;
 
-class FilesystemTest extends TestCase
+final class FilesystemTest extends TestCase
 {
     /**
      * @var Filesystem

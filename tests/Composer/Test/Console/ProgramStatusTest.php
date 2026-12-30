@@ -15,7 +15,7 @@ namespace Composer\Test\Console;
 use Composer\Console\ProgramStatus;
 use Composer\Test\TestCase;
 
-class ProgramStatusTest extends TestCase
+final class ProgramStatusTest extends TestCase
 {
     /**
      * @dataProvider provideExitCodes

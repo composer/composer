@@ -15,7 +15,7 @@ namespace Composer\Test\Command;
 use Composer\Test\TestCase;
 use LogicException;
 
-class CheckPlatformReqsCommandTest extends TestCase
+final class CheckPlatformReqsCommandTest extends TestCase
 {
     /**
      * @dataProvider caseProvider

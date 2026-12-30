@@ -22,7 +22,7 @@ use Composer\Test\Mock\ProcessExecutorMock;
 /**
  * @author Matt Whittom <Matt.Whittom@veteransunited.com>
  */
-class PerforceDriverTest extends TestCase
+final class PerforceDriverTest extends TestCase
 {
     /**
      * @var Config

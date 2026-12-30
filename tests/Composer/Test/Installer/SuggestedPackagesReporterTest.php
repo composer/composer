@@ -19,7 +19,7 @@ use Composer\Test\TestCase;
 /**
  * @coversDefaultClass Composer\Installer\SuggestedPackagesReporter
  */
-class SuggestedPackagesReporterTest extends TestCase
+final class SuggestedPackagesReporterTest extends TestCase
 {
     /**
      * @var IOMock

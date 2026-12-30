@@ -19,7 +19,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
 
-class BinaryInstallerTest extends TestCase
+final class BinaryInstallerTest extends TestCase
 {
     /**
      * @var string
@@ -84,7 +84,7 @@ class BinaryInstallerTest extends TestCase
 
         $proc = new ProcessExecutor();
         $proc->execute($this->binDir.'/binary arg', $output);
-        self::assertEquals('', $proc->getErrorOutput());
+        self::assertSame('', $proc->getErrorOutput());
         self::assertEquals('success arg', $output);
     }
 

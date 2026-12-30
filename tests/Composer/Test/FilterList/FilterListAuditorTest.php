@@ -20,7 +20,7 @@ use Composer\Policy\ListPolicyConfig;
 use Composer\Policy\PolicyConfig;
 use Composer\Test\TestCase;
 
-class FilterListAuditorTest extends TestCase
+final class FilterListAuditorTest extends TestCase
 {
     /** @var FilterListAuditor */
     private $filterListAuditor;

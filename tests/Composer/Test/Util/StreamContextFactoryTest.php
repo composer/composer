@@ -18,7 +18,7 @@ use Composer\Util\Platform;
 use Composer\Util\StreamContextFactory;
 use Composer\Test\TestCase;
 
-class StreamContextFactoryTest extends TestCase
+final class StreamContextFactoryTest extends TestCase
 {
     /** @var array<string, string|false> */
     private $originalCodingAgentEnv = [];
@@ -249,7 +249,7 @@ class StreamContextFactoryTest extends TestCase
         $options = StreamContextFactory::initOptions('https://example.org', $options);
         $headers = implode(' ', $options['http']['header']);
 
-        self::assertTrue(false !== stripos($headers, 'Proxy-Authorization'));
+        self::assertNotFalse(stripos($headers, 'Proxy-Authorization'));
     }
 
     public function testInitOptionsForCurlDoesNotIncludeProxyAuthHeaders(): void
@@ -264,7 +264,7 @@ class StreamContextFactoryTest extends TestCase
         $options = StreamContextFactory::initOptions('https://example.org', $options, true);
         $headers = implode(' ', $options['http']['header']);
 
-        self::assertFalse(stripos($headers, 'Proxy-Authorization'));
+        self::assertStringNotContainsStringIgnoringCase('Proxy-Authorization', $headers);
     }
 
     public function testUserAgentIncludesRunningCommand(): void

@@ -35,7 +35,7 @@ use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\DependencyResolver\PolicyRemovalReason;
 use Composer\DependencyResolver\Pool;
 
-class SolverTest extends TestCase
+final class SolverTest extends TestCase
 {
     /** @var RepositorySet */
     protected $repoSet;

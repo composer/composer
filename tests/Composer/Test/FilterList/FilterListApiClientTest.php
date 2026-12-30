@@ -17,7 +17,7 @@ use Composer\Json\JsonFile;
 use Composer\Semver\Constraint\Constraint;
 use Composer\Test\TestCase;
 
-class FilterListApiClientTest extends TestCase
+final class FilterListApiClientTest extends TestCase
 {
     public function testPostPurlsSendsPackagesAndListsAsBody(): void
     {

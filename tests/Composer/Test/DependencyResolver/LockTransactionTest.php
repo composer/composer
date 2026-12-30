@@ -21,7 +21,7 @@ use Composer\Test\Mock\FactoryMock;
 use Composer\Test\TestCase;
 use Composer\Util\HttpDownloader;
 
-class LockTransactionTest extends TestCase
+final class LockTransactionTest extends TestCase
 {
     /**
      * @dataProvider provideLocalPathPackages

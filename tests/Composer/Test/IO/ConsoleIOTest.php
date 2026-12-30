@@ -27,7 +27,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Output\StreamOutput;
 
-class ConsoleIOTest extends TestCase
+final class ConsoleIOTest extends TestCase
 {
     /** @var string|false */
     private $originalTerminalStatus;

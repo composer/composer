@@ -29,7 +29,7 @@ use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Semver\Constraint\MultiConstraint;
 use Composer\Test\TestCase;
 
-class ProblemTest extends TestCase
+final class ProblemTest extends TestCase
 {
     public function testGetMissingLockedPackageReasonForFilterListRemovedPackage(): void
     {

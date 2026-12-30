@@ -15,7 +15,7 @@ namespace Composer\Test\Util;
 use Composer\Util\NoProxyPattern;
 use Composer\Test\TestCase;
 
-class NoProxyPatternTest extends TestCase
+final class NoProxyPatternTest extends TestCase
 {
     /**
      * @dataProvider dataHostName
@@ -24,7 +24,7 @@ class NoProxyPatternTest extends TestCase
     {
         $matcher = new NoProxyPattern($noproxy);
         $url = $this->getUrl($url);
-        self::assertEquals($expected, $matcher->test($url));
+        self::assertSame($expected, $matcher->test($url));
     }
 
     public static function dataHostName(): array
@@ -51,7 +51,7 @@ class NoProxyPatternTest extends TestCase
     {
         $matcher = new NoProxyPattern($noproxy);
         $url = $this->getUrl($url);
-        self::assertEquals($expected, $matcher->test($url));
+        self::assertSame($expected, $matcher->test($url));
     }
 
     public static function dataIpAddress(): array
@@ -76,7 +76,7 @@ class NoProxyPatternTest extends TestCase
     {
         $matcher = new NoProxyPattern($noproxy);
         $url = $this->getUrl($url);
-        self::assertEquals($expected, $matcher->test($url));
+        self::assertSame($expected, $matcher->test($url));
     }
 
     public static function dataIpRange(): array
@@ -101,7 +101,7 @@ class NoProxyPatternTest extends TestCase
     {
         $matcher = new NoProxyPattern($noproxy);
         $url = $this->getUrl($url);
-        self::assertEquals($expected, $matcher->test($url));
+        self::assertSame($expected, $matcher->test($url));
     }
 
     public static function dataPort(): array

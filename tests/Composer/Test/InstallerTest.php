@@ -43,7 +43,7 @@ use Symfony\Component\Console\Output\StreamOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
-class InstallerTest extends TestCase
+final class InstallerTest extends TestCase
 {
     /** @var string */
     private $prevCwd;
@@ -141,7 +141,7 @@ class InstallerTest extends TestCase
         $result = $installer->run();
 
         $output = str_replace("\r", '', $io->getOutput());
-        self::assertEquals(0, $result, $output);
+        self::assertSame(0, $result, $output);
 
         $expectedInstalled = $options['install'] ?? [];
         $expectedUpdated = $options['update'] ?? [];

@@ -17,7 +17,7 @@ use Composer\Repository\RepositoryUtils;
 use Composer\Test\TestCase;
 use Generator;
 
-class RepositoryUtilsTest extends TestCase
+final class RepositoryUtilsTest extends TestCase
 {
     /**
      * @dataProvider provideFilterRequireTests

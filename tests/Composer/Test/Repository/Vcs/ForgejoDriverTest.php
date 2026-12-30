@@ -20,7 +20,7 @@ use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
 use PHPUnit\Framework\MockObject\MockObject;
 
-class ForgejoDriverTest extends TestCase
+final class ForgejoDriverTest extends TestCase
 {
     /** @var string */
     private $home;
@@ -73,7 +73,7 @@ class ForgejoDriverTest extends TestCase
         );
 
         $driver = $this->initializeDriver('https://codeberg.org/acme/repo.git');
-        self::assertEquals('main', $driver->getRootIdentifier());
+        self::assertSame('main', $driver->getRootIdentifier());
 
         $sha = 'SOMESHA';
         $dist = $driver->getDist($sha);

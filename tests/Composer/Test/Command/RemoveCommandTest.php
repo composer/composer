@@ -20,7 +20,7 @@ use InvalidArgumentException;
 use Symfony\Component\Console\Command\Command;
 use UnexpectedValueException;
 
-class RemoveCommandTest extends TestCase
+final class RemoveCommandTest extends TestCase
 {
     public function testExceptionRunningWithNoRemovePackages(): void
     {

@@ -28,7 +28,7 @@ use Composer\Test\Mock\FactoryMock;
 use Composer\Test\TestCase;
 use Composer\Package\Loader\ArrayLoader;
 
-class ComposerRepositoryTest extends TestCase
+final class ComposerRepositoryTest extends TestCase
 {
     /**
      * @dataProvider loadDataProvider

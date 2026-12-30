@@ -15,7 +15,7 @@ namespace Composer\Test\Util;
 use Composer\Util\TlsHelper;
 use Composer\Test\TestCase;
 
-class TlsHelperTest extends TestCase
+final class TlsHelperTest extends TestCase
 {
     /**
      * @dataProvider dataCheckCertificateHost

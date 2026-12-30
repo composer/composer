@@ -17,7 +17,7 @@ use Composer\Json\JsonFile;
 use Composer\Json\JsonValidationException;
 use Composer\Test\TestCase;
 
-class JsonFileTest extends TestCase
+final class JsonFileTest extends TestCase
 {
     public function testParseErrorDetectExtraComma(): void
     {

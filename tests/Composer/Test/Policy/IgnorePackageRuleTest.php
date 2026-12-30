@@ -16,7 +16,7 @@ use Composer\Policy\IgnorePackageRule;
 use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\TestCase;
 
-class IgnorePackageRuleTest extends TestCase
+final class IgnorePackageRuleTest extends TestCase
 {
     public function testParseIgnoreMapWithEmptyConfig(): void
     {
