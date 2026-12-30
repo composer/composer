@@ -437,6 +437,31 @@ class InitCommandTest extends TestCase
         unset($_SERVER['COMPOSER_DEFAULT_VENDOR']);
     }
 
+    public function testRunGuessNameFromDirStripsSeparatorsNextToInvalidChars(): void
+    {
+        $dir = $this->initTempComposer();
+        mkdir($dirName = '@-foo_bar-(#)');
+        chdir($dirName);
+
+        $_SERVER['COMPOSER_DEFAULT_VENDOR'] = 'vendorName_!';
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'init', '--no-interaction' => true]);
+
+        self::assertSame(0, $appTester->getStatusCode());
+
+        $expected = [
+            'name' => 'vendor-name/foo_bar',
+            'authors' => [self::DEFAULT_AUTHORS],
+            'require' => [],
+        ];
+
+        $file = new JsonFile('./composer.json');
+        self::assertEquals($expected, $file->read());
+
+        unset($_SERVER['COMPOSER_DEFAULT_VENDOR']);
+    }
+
     public function testInteractiveRun(): void
     {
         $dir = $this->initTempComposer();

@@ -664,7 +664,9 @@ EOT
     {
         $name = Preg::replace('{(?:([a-z])([A-Z])|([A-Z])([A-Z][a-z]))}', '\\1\\3-\\2\\4', $name);
         $name = strtolower($name);
-        $name = Preg::replace('{^[_.-]+|[_.-]+$|[^a-z0-9_.-]}u', '', $name);
+        // drop the invalid characters first, as they can leave separators at the start or end of the name
+        $name = Preg::replace('{[^a-z0-9_.-]}u', '', $name);
+        $name = Preg::replace('{^[_.-]+|[_.-]+$}', '', $name);
         $name = Preg::replace('{([_.-]){2,}}u', '$1', $name);
 
         return $name;
