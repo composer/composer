@@ -18,6 +18,7 @@ use Composer\Config;
 use Composer\Composer;
 use Composer\Package\BasePackage;
 use Composer\Package\CompletePackageInterface;
+use Composer\Package\LocalPathValidator;
 use Composer\Repository\CompositeRepository;
 use Composer\Repository\RepositoryFactory;
 use Composer\Script\ScriptEvents;
@@ -141,6 +142,8 @@ EOT
             if (!$package) {
                 return 1;
             }
+
+            LocalPathValidator::validate($package);
         } else {
             $package = $this->getComposer()->getPackage();
         }

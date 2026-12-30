@@ -25,6 +25,7 @@ use Composer\Package\BasePackage;
 use Composer\DependencyResolver\Operation\InstallOperation;
 use Composer\Package\Version\VersionSelector;
 use Composer\Package\AliasPackage;
+use Composer\Package\LocalPathValidator;
 use Composer\Pcre\Preg;
 use Composer\Plugin\PluginBlockedException;
 use Composer\Repository\RepositoryFactory;
@@ -445,6 +446,8 @@ EOT
 
             throw new \InvalidArgumentException($errorMessage .'.');
         }
+
+        LocalPathValidator::validate($package);
 
         // handler Ctrl+C for unix-like systems
         if (function_exists('pcntl_async_signals') && function_exists('pcntl_signal')) {
