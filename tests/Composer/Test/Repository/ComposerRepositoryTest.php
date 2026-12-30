@@ -17,6 +17,7 @@ use Composer\Cache;
 use Composer\FilterList\FilterListEntry;
 use Composer\IO\BufferIO;
 use Composer\IO\NullIO;
+use Composer\Package\BasePackage;
 use Composer\Package\Package;
 use Composer\Json\JsonFile;
 use Composer\Repository\ComposerRepository;
@@ -424,6 +425,32 @@ final class ComposerRepositoryTest extends TestCase
         self::assertSame('1.0.0.0', $package->getVersion());
         // 3 versions + the dev-main alias
         self::assertCount(4, $repository->findPackages('fbi-gov/x-files'));
+    }
+
+    public function testLoadPackagesIgnoresOtherPackagesInMetadataFile(): void
+    {
+        $httpDownloader = $this->getHttpDownloaderMock();
+        $httpDownloader->expects([
+            [
+                'url' => 'https://example.org/packages.json',
+                'body' => JsonFile::encode(['metadata-url' => 'https://example.org/p2/%package%.json']),
+            ],
+            [
+                'url' => 'https://example.org/p2/foo/bar.json',
+                'body' => JsonFile::encode(['packages' => ['foo/bar' => [
+                    ['name' => 'Foo/Bar', 'version' => '1.0.0'],
+                    ['name' => 'other/pkg', 'version' => '2.0.0'],
+                ]]]),
+            ],
+        ], true);
+
+        $repository = new ComposerRepository(['url' => 'https://example.org/packages.json'], new NullIO(), FactoryMock::createConfig(), $httpDownloader);
+        $result = $repository->loadPackages(['foo/bar' => new MatchAllConstraint()], ['stable' => BasePackage::STABILITY_STABLE], []);
+
+        self::assertSame(['foo/bar'], $result['namesFound']);
+        self::assertSame(['foo/bar'], array_values(array_map(static function (BasePackage $package): string {
+            return $package->getName();
+        }, $result['packages'])));
     }
 
     public function testGetSecurityAdvisoriesAssertRepositoryHttpOptionsAreUsed(): void
