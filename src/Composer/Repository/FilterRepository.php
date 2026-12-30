@@ -127,10 +127,13 @@ class FilterRepository implements RepositoryInterface
         $result = $this->repo->loadPackages($packageMap, $acceptableStabilities, $stabilityFlags, $alreadyLoaded);
         // repositories should only return what was requested, but do not rely on it
         foreach ($result['packages'] as $index => $package) {
-            if (!$this->isAllowed($package->getName())) {
+            if (!array_key_exists($package->getName(), $packageMap)) {
                 unset($result['packages'][$index]);
             }
         }
+        $result['namesFound'] = array_values(array_filter($result['namesFound'], function ($name) use ($packageMap) {
+            return array_key_exists($name, $packageMap);
+        }));
         if (!$this->canonical) {
             $result['namesFound'] = array();
         }
