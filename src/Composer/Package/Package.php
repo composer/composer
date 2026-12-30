@@ -24,6 +24,7 @@ use Composer\Util\ComposerMirror;
  * @phpstan-import-type AutoloadRules from PackageInterface
  * @phpstan-import-type DevAutoloadRules from PackageInterface
  * @phpstan-import-type PhpExtConfig from PackageInterface
+ * @phpstan-import-type MirrorConfig from PackageInterface
  */
 class Package extends BasePackage
 {
@@ -39,7 +40,10 @@ class Package extends BasePackage
     protected $sourceUrl;
     /** @var ?string */
     protected $sourceReference;
-    /** @var ?list<array{url: non-empty-string, preferred: bool}> */
+    /**
+     * @var mixed[]|null
+     * @phpstan-var list<MirrorConfig>|null
+     */
     protected $sourceMirrors;
     /** @var ?non-empty-string */
     protected $distType;
@@ -49,7 +53,10 @@ class Package extends BasePackage
     protected $distReference;
     /** @var ?string */
     protected $distSha1Checksum;
-    /** @var ?list<array{url: non-empty-string, preferred: bool}> */
+    /**
+     * @var mixed[]|null
+     * @phpstan-var list<MirrorConfig>|null
+     */
     protected $distMirrors;
     /** @var string */
     protected $version;
@@ -764,7 +771,7 @@ class Package extends BasePackage
      *
      * @return list<non-empty-string>
      *
-     * @phpstan-param list<array{url: non-empty-string, preferred?: bool}>|null $mirrors
+     * @phpstan-param list<MirrorConfig>|null $mirrors
      */
     protected function getUrls(?string $url, ?array $mirrors, ?string $ref, ?string $type, string $urlType): array
     {

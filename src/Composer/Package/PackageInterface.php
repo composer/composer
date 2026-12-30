@@ -24,6 +24,7 @@ use Composer\Repository\RepositoryInterface;
  * @phpstan-type AutoloadRules    array{psr-0?: array<string, string|string[]>, psr-4?: array<string, string|string[]>, classmap?: list<string>, files?: list<string>, exclude-from-classmap?: list<string>}
  * @phpstan-type DevAutoloadRules array{psr-0?: array<string, string|string[]>, psr-4?: array<string, string|string[]>, classmap?: list<string>, files?: list<string>}
  * @phpstan-type PhpExtConfig     array{extension-name?: string, priority?: int, support-zts?: bool, support-nts?: bool, build-path?: string|null, download-url-method?: string|list<string>, os-families?: non-empty-list<non-empty-string>, os-families-exclude?: non-empty-list<non-empty-string>, configure-options?: list<array{name: string, description?: string}>}
+ * @phpstan-type MirrorConfig     array{url: non-empty-string, preferred?: bool}
  */
 interface PackageInterface
 {
@@ -142,12 +143,14 @@ interface PackageInterface
     /**
      * Returns the source mirrors of this package
      *
-     * @return ?list<array{url: non-empty-string, preferred: bool}>
+     * @return mixed[]|null
+     * @phpstan-return list<MirrorConfig>|null
      */
     public function getSourceMirrors(): ?array;
 
     /**
-     * @param  null|list<array{url: non-empty-string, preferred: bool}> $mirrors
+     * @param mixed[]|null $mirrors
+     * @phpstan-param list<MirrorConfig>|null $mirrors
      */
     public function setSourceMirrors(?array $mirrors): void;
 
@@ -187,12 +190,14 @@ interface PackageInterface
     /**
      * Returns the dist mirrors of this package
      *
-     * @return ?list<array{url: non-empty-string, preferred: bool}>
+     * @return mixed[]|null
+     * @phpstan-return list<MirrorConfig>|null
      */
     public function getDistMirrors(): ?array;
 
     /**
-     * @param  null|list<array{url: non-empty-string, preferred: bool}> $mirrors
+     * @param mixed[]|null $mirrors
+     * @phpstan-param list<MirrorConfig>|null $mirrors
      */
     public function setDistMirrors(?array $mirrors): void;
 
