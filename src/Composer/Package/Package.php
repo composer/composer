@@ -764,7 +764,7 @@ class Package extends BasePackage
      *
      * @return list<non-empty-string>
      *
-     * @phpstan-param list<array{url: non-empty-string, preferred: bool}>|null $mirrors
+     * @phpstan-param list<array{url: non-empty-string, preferred?: bool}>|null $mirrors
      */
     protected function getUrls(?string $url, ?array $mirrors, ?string $ref, ?string $type, string $urlType): array
     {
@@ -789,7 +789,7 @@ class Package extends BasePackage
                     continue;
                 }
                 if (!\in_array($mirrorUrl, $urls)) {
-                    $func = $mirror['preferred'] ? 'array_unshift' : 'array_push';
+                    $func = ($mirror['preferred'] ?? false) ? 'array_unshift' : 'array_push';
                     $func($urls, $mirrorUrl);
                 }
             }
