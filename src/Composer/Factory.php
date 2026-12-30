@@ -41,6 +41,7 @@ use Composer\Json\JsonValidationException;
 use Composer\Repository\InstalledRepositoryInterface;
 use UnexpectedValueException;
 use ZipArchive;
+use Composer\Util\VcsAccess;
 
 /**
  * Creates a configured instance of composer.
@@ -432,11 +433,11 @@ class Factory
                 $io->writeError('<warning>'.$lockFile.' is present but ignored as the "lock" config option is disabled.</warning>');
             }
 
-            $locker = new Package\Locker($io, new JsonFile($config->get('lock') ? $lockFile : Platform::getDevNull(), null, $io), $im, file_get_contents($composerFile), $process);
+            $locker = new Package\Locker($io, new JsonFile($config->get('lock') ? $lockFile : Platform::getDevNull(), null, $io), $im, file_get_contents($composerFile), $process, $config);
             $locker->setRepositoryManager($rm);
             $composer->setLocker($locker);
         } elseif ($composer instanceof Composer) {
-            $locker = new Package\Locker($io, new JsonFile(Platform::getDevNull(), null, $io), $im, JsonFile::encode($localConfig), $process);
+            $locker = new Package\Locker($io, new JsonFile(Platform::getDevNull(), null, $io), $im, JsonFile::encode($localConfig), $process, $config);
             $locker->setRepositoryManager($rm);
             $composer->setLocker($locker);
         }
@@ -540,11 +541,16 @@ class Factory
             $dm->setPreferences($preferred);
         }
 
-        $dm->setDownloader('git', new Downloader\GitDownloader($io, $config, $process, $fs));
-        $dm->setDownloader('svn', new Downloader\SvnDownloader($io, $config, $process, $fs));
-        $dm->setDownloader('fossil', new Downloader\FossilDownloader($io, $config, $process, $fs));
-        $dm->setDownloader('hg', new Downloader\HgDownloader($io, $config, $process, $fs));
-        $dm->setDownloader('perforce', new Downloader\PerforceDownloader($io, $config, $process, $fs));
+        $vcsDownloaders = [
+            'git' => Downloader\GitDownloader::class,
+            'svn' => Downloader\SvnDownloader::class,
+            'fossil' => Downloader\FossilDownloader::class,
+            'hg' => Downloader\HgDownloader::class,
+            'perforce' => Downloader\PerforceDownloader::class,
+        ];
+        foreach ($vcsDownloaders as $type => $class) {
+            $dm->setDownloader($type, VcsAccess::isAllowed($config, $type) ? new $class($io, $config, $process, $fs) : new Downloader\DisabledVcsDownloader($type));
+        }
         $dm->setDownloader('zip', new Downloader\ZipDownloader($io, $config, $httpDownloader, $eventDispatcher, $cache, $fs, $process));
         $dm->setDownloader('rar', new Downloader\RarDownloader($io, $config, $httpDownloader, $eventDispatcher, $cache, $fs, $process));
         $dm->setDownloader('tar', new Downloader\TarDownloader($io, $config, $httpDownloader, $eventDispatcher, $cache, $fs, $process));

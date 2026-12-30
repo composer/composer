@@ -608,6 +608,10 @@ The following are supported:
 * **Mercurial:** [mercurial-scm.org](https://www.mercurial-scm.org)
 * **Fossil**: [fossil-scm.org](https://www.fossil-scm.org/)
 
+Subversion, Mercurial, Fossil and Perforce have to be enabled with the
+[allow-vcs](06-config.md#allow-vcs) config option. Using them without doing so
+is deprecated as of Composer 2.12 and will not work anymore as of Composer 2.13.
+
 To get packages from these systems you need to have their respective clients
 installed. That can be inconvenient. And for this reason there is special
 support for GitHub and Bitbucket that use the APIs provided by these sites, to
