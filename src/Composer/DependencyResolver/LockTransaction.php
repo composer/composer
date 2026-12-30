@@ -110,24 +110,27 @@ class LockTransaction extends Transaction
     }
 
     /**
-     * Only git and perforce support URLs without a scheme, other VCS clients may treat these as local paths
+     * VCS clients may treat anything they do not know as a local path, including known schemes in uppercase
      */
     private static function isRemoteSourceUrl(string $url, string $type): bool
     {
-        $type = strtolower($type);
-        if ($type === 'perforce') {
-            return Perforce::isValidPort($url);
+        switch (strtolower($type)) {
+            case 'perforce':
+                return Perforce::isValidPort($url);
+            case 'git':
+                return Preg::isMatch('{^(?:
+                    (?:https?|ssh|git|git\+ssh|ssh\+git|codecommit)://
+                    | codecommit::[a-z0-9-]+://
+                    | (?!file:)[^\s/\\\\:%][^/\\\\:%]+:(?!:|//) # host:path, with 2+ chars to exclude windows drive letters
+                    | (?:[^\s/\\\\:%]+@)?\[[0-9a-fA-F:.]+\]: # [ipv6]:path
+                )}x', $url);
+            case 'hg':
+                return Preg::isMatch('{^(?:https?|static-http|ssh)://}', $url);
+            case 'svn':
+                return Preg::isMatch('{^(?:https?|svn(?:\+[a-z0-9-]+)?)://}', $url);
+            default:
+                return Preg::isMatch('{^(?:https?|ssh)://}', $url);
         }
-
-        if ($type === 'git') {
-            return Preg::isMatch('{^(?:
-                (?!file:)[^\s/\\\\:%][^/\\\\:%]+:(?!:) # scheme://, or host:path with 2+ chars to exclude windows drive letters
-                | (?:[^\s/\\\\:%]+@)?\[[0-9a-f:.]+\]: # [ipv6]:path
-                | (?!(?:ext|fd|file):)[a-z0-9+.-]+::(?!file:)[a-z0-9+.-]{2,}:// # remote helpers, e.g. codecommit::region://repo
-            )}ix', $url);
-        }
-
-        return Preg::isMatch('{^(?:https?|static-https?|ssh|svn(?:\+[a-z0-9-]+)?)://}i', $url);
     }
 
     // TODO make this a bit prettier instead of the two text indexes?
