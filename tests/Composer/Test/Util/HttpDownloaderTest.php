@@ -73,6 +73,24 @@ class HttpDownloaderTest extends TestCase
         ]);
     }
 
+    public function testFailedSyncRequestIsFreed(): void
+    {
+        $downloader = new HttpDownloader(new BufferIO(), $this->getConfigMock());
+
+        try {
+            $downloader->get('file://'.__DIR__.'/does-not-exist.json');
+            self::fail('Expected the request to fail');
+        } catch (\Composer\Downloader\TransportException $e) {
+            self::assertStringContainsString('could not be downloaded', $e->getMessage());
+        }
+
+        $jobs = new \ReflectionProperty($downloader, 'jobs');
+        if (\PHP_VERSION_ID < 80100) {
+            $jobs->setAccessible(true);
+        }
+        self::assertSame([], $jobs->getValue($downloader));
+    }
+
     public function testParkedRetriesDoNotHoldUpQueuedRequests(): void
     {
         if (!extension_loaded('curl')) {
