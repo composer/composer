@@ -1349,6 +1349,9 @@ otherwise, a random suffix will be generated.
 
 Defaults to `false`. If `true`, always optimize when dumping the autoloader.
 
+Composer warns when dumping a non-optimized autoloader without dev dependencies
+(`--no-dev`). Explicitly set this to `false` to hide that warning.
+
 ## strict-psr-autoloader
 
 Defaults to `false`. If `true`, `install` and `update` return a failed exit code (6),

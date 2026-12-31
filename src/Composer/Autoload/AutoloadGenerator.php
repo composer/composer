@@ -181,6 +181,8 @@ class AutoloadGenerator
             $scanPsrPackages = true;
         }
 
+        $isNoDevInstall = $this->devMode === false;
+
         // auto-set devMode based on whether dev dependencies are installed or not
         if (null === $this->devMode) {
             // we assume no-dev mode if no vendor dir is present or it is too old to contain dev information
@@ -191,6 +193,7 @@ class AutoloadGenerator
                 $installedJson = $installedJson->read();
                 if (isset($installedJson['dev'])) {
                     $this->devMode = $installedJson['dev'];
+                    $isNoDevInstall = $installedJson['dev'] === false;
                 }
             }
         }
@@ -262,6 +265,16 @@ EOF;
             $filteredDevPackages = $devPackageNames ?: true;
         }
         $autoloads = $this->parseAutoloads($packageMap, $rootPackage, $filteredDevPackages);
+
+        // an explicit optimize-autoloader: false means the user opted out
+        if (
+            $isNoDevInstall
+            && !$scanPsrPackages
+            && ($autoloads['psr-4'] !== [] || $autoloads['psr-0'] !== [])
+            && $config->getSourceOfValue('optimize-autoloader') === Config::SOURCE_DEFAULT
+        ) {
+            $this->io->writeError('<warning>The autoloader is not optimized although dev dependencies are disabled. For better performance in production use -o or set the "optimize-autoloader" config option to true, or set it to false to hide this warning.</warning>');
+        }
 
         // Process the 'psr-0' base directories.
         foreach ($autoloads['psr-0'] as $namespace => $paths) {
