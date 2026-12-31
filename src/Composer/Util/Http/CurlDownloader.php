@@ -28,7 +28,7 @@ use React\Promise\Promise;
  * @author Jordi Boggiano <j.boggiano@seld.be>
  * @author Nicolas Grekas <p@tchwork.com>
  * @phpstan-type Attributes array{retryAuthFailure: bool, idempotent: bool, redirects: int<0, max>, retries: int<0, max>, authRetries: int<0, max>, storeAuth: 'prompt'|bool, ipResolve: 4|6|null, authFailure: Response|null}
- * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null, authenticated: bool}
+ * @phpstan-type Job array{url: non-empty-string, origin: string, attributes: Attributes, options: mixed[], progress: mixed[], curlHandle: \CurlHandle, filename: string|null, headerHandle: resource, bodyHandle: resource, resolve: callable, reject: callable, primaryIp: string, preRequestError: \Exception|null, hostKey: string|null, authenticated: bool, credentials: array{username: string|null, password: string|null}|null}
  * @phpstan-type RetryAttributes array{retryAuthFailure?: bool, idempotent?: bool, redirects?: int<0, max>, storeAuth?: 'prompt'|bool, retries: int<1, max>, ipResolve?: 4|6, authFailure?: Response|null}
  * @phpstan-type DelayedJob array{job: Job, url: non-empty-string, attributes: RetryAttributes, at: float}
  */
@@ -419,6 +419,7 @@ class CurlDownloader
             'preRequestError' => null,
             'hostKey' => $hostKey,
             'authenticated' => $authenticated,
+            'credentials' => $this->getCredentials($origin),
         ];
 
         $usingProxy = $proxy->getStatus(' using proxy (%s)');
@@ -842,7 +843,15 @@ class CurlDownloader
             }
         }
 
+        // another request got new credentials while this one was in flight, so try those before prompting again
+        // see https://github.com/composer/composer/issues/12905
+        $hasNewCredentials = $job['credentials'] !== $this->getCredentials($job['origin']);
+
         if (in_array($response->getStatusCode(), [401, 403]) && $job['attributes']['retryAuthFailure']) {
+            if ($hasNewCredentials) {
+                return ['retry' => true, 'storeAuth' => false];
+            }
+
             $result = $this->authHelper->promptAuthIfNeeded($job['url'], $job['origin'], $response->getStatusCode(), $response->getStatusMessage(), $response->getHeaders(), $job['attributes']['authRetries'], $response->getBody());
 
             if ($result['retry']) {
@@ -875,6 +884,10 @@ class CurlDownloader
 
         if ($needsAuthRetry) {
             if ($job['attributes']['retryAuthFailure']) {
+                if ($hasNewCredentials) {
+                    return ['retry' => true, 'storeAuth' => false];
+                }
+
                 $result = $this->authHelper->promptAuthIfNeeded($job['url'], $job['origin'], 401, null, [], $job['attributes']['authRetries']);
                 if ($result['retry']) {
                     return $result;
@@ -885,6 +898,16 @@ class CurlDownloader
         }
 
         return ['retry' => false, 'storeAuth' => false];
+    }
+
+    /**
+     * @return array{username: string|null, password: string|null}|null
+     */
+    private function getCredentials(string $origin): ?array
+    {
+        $authOrigin = AuthHelper::findAuthOrigin($this->io, $origin);
+
+        return null !== $authOrigin ? $this->io->getAuthentication($authOrigin) : null;
     }
 
     /**
