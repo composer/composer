@@ -181,6 +181,9 @@ class PoolOptimizer
     private function optimizeByIdenticalDependencies(Request $request, Pool $pool): void
     {
         $identicalDefinitionsPerPackage = [];
+        $requireGroupIds = [];
+        $lastRequireGroupId = 0;
+        $packageIdsPerRequireGroups = [];
 
         foreach ($pool->getPackages() as $package) {
 
@@ -203,6 +206,7 @@ class PoolOptimizer
                 }
             }
 
+            $matchingRequireGroupIds = [];
             foreach ($package->getNames(false) as $packageName) {
                 if (!isset($this->requireConstraintsPerPackage[$packageName])) {
                     continue;
@@ -222,6 +226,8 @@ class PoolOptimizer
                 foreach ($this->requireConstraintsPerPackage[$packageName] as $requireConstraint) {
                     if (CompilingMatcher::match($requireConstraint, Constraint::OP_EQ, $packageVersion)) {
                         $groupHash = 'require:' . (string) $requireConstraint . $invariantHash;
+                        $requireGroupIds[$packageName][$groupHash] = $requireGroupIds[$packageName][$groupHash] ?? ++$lastRequireGroupId;
+                        $matchingRequireGroupIds[] = $requireGroupIds[$packageName][$groupHash];
                     } else {
                         // Every non-matching constraint yields the same hash, only add the package to it once
                         if ($addedToInvariantGroup || '' === $invariantHash) {
@@ -233,6 +239,10 @@ class PoolOptimizer
 
                     $identicalDefinitionsPerPackage[$packageName][$groupHash][$dependencyHash][] = $package->id;
                 }
+            }
+
+            if (\count($matchingRequireGroupIds) > 0) {
+                $packageIdsPerRequireGroups[$package->getName()][$dependencyHash][implode(',', $matchingRequireGroupIds)][] = $package->id;
             }
         }
 
@@ -252,6 +262,60 @@ class PoolOptimizer
                     foreach ($this->policy->selectPreferredPackages($pool, $packageIds) as $preferredLiteral) {
                         $this->keepPackageInGroup($pool->literalToPackage($preferredLiteral), $packageName, $versions);
                     }
+                }
+            }
+        }
+
+        foreach ($packageIdsPerRequireGroups as $packageName => $dependencyGroups) {
+            foreach ($dependencyGroups as $packageIdsPerGroups) {
+                $this->keepPackagesMatchingSeveralGroups($pool, $packageName, $packageIdsPerGroups);
+            }
+        }
+    }
+
+    /**
+     * Keeps the preferred one of the packages matching the same require constraints, for every combination of these
+     *
+     * The preferred packages of the single constraints do not always cover this. With the versions 1.0, 1.2 and 2.0, a locked 1.0
+     * is preferred for "^1.0" when doing minimal changes and 2.0 is for ">=1.1", but only 1.2 matches both. The same can happen if 1.0
+     * is the only stable one of these with prefer-stable, or if a constraint has a gap like "!=1.3".
+     *
+     * @param array<int|string, non-empty-list<int>> $packageIdsPerGroups Ids of packages with identical dependencies, indexed by the comma-separated ids of the require groups they are in
+     */
+    private function keepPackagesMatchingSeveralGroups(Pool $pool, string $packageName, array $packageIdsPerGroups): void
+    {
+        if (1 === \count($packageIdsPerGroups)) {
+            return;
+        }
+
+        $groupIds = [];
+        $keptPackages = [];
+        foreach ($packageIdsPerGroups as $key => $packageIds) {
+            $groupIds[$key] = array_flip(explode(',', (string) $key));
+            foreach ($packageIds as $packageId) {
+                if (!isset($this->packagesToRemove[$packageId])) {
+                    $keptPackages[$packageId] = $key;
+                }
+            }
+        }
+
+        // Start with the packages matching the most constraints, as these can be the preferred ones for fewer constraints too
+        uasort($groupIds, static function (array $a, array $b): int {
+            return \count($b) <=> \count($a);
+        });
+
+        foreach ($groupIds as $key => $requiredGroupIds) {
+            $packageIds = $packageIdsPerGroups[$key];
+            foreach ($keptPackages as $packageId => $keptKey) {
+                if ($keptKey !== $key && 0 === \count(array_diff_key($requiredGroupIds, $groupIds[$keptKey]))) {
+                    $packageIds[] = $packageId;
+                }
+            }
+
+            foreach ($this->policy->selectPreferredPackages($pool, $packageIds) as $preferredLiteral) {
+                if (isset($this->packagesToRemove[$preferredLiteral])) {
+                    $this->keepPackageInGroup($pool->literalToPackage($preferredLiteral), $packageName, $this->getGroupVersions($pool, $packageIds));
+                    $keptPackages[$preferredLiteral] = $key;
                 }
             }
         }
