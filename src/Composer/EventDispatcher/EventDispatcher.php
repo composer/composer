@@ -605,15 +605,15 @@ class EventDispatcher
     {
         $scriptListeners = $this->runScripts ? $this->getScriptListeners($event) : [];
 
-        if (!isset($this->listeners[$event->getName()][0])) {
-            $this->listeners[$event->getName()][0] = [];
+        $priorities = &$this->listeners[$event->getName()];
+        $priorities[0] = $priorities[0] ?? [];
+        $atDefaultPriority = array_merge($priorities[0], $scriptListeners);
+        if (count($priorities) === 1) {
+            return $atDefaultPriority;
         }
-        krsort($this->listeners[$event->getName()]);
+        krsort($priorities);
 
-        $listeners = $this->listeners;
-        $listeners[$event->getName()][0] = array_merge($listeners[$event->getName()][0], $scriptListeners);
-
-        return array_merge(...$listeners[$event->getName()]);
+        return array_merge(...array_replace($priorities, [0 => $atDefaultPriority]));
     }
 
     /**
@@ -642,7 +642,9 @@ class EventDispatcher
         }
 
         if (in_array($event->getName(), $this->skipScripts, true)) {
-            $this->io->writeError('Skipped script listeners for <info>'.$event->getName().'</info> because of COMPOSER_SKIP_SCRIPTS', true, IOInterface::VERBOSE);
+            if (($event->getFlags()['suppress-skip-notice'] ?? false) !== true) {
+                $this->io->writeError('Skipped script listeners for <info>'.$event->getName().'</info> because of COMPOSER_SKIP_SCRIPTS', true, IOInterface::VERBOSE);
+            }
 
             return [];
         }
