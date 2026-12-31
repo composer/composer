@@ -109,6 +109,15 @@ class InstalledRepository extends CompositeRepository
         foreach ($this->getPackages() as $package) {
             $links = $package->getRequires();
 
+            // Requires are keyed by target. Root dev requirements, replacements and
+            // conflicts can still explain a dependency even without a direct requirement.
+            if (!$invert && count($needles) === 1 && isset($needles[0])
+                && !isset($links[$needles[0]]) && !$package instanceof RootPackageInterface
+                && $package->getReplaces() === [] && $package->getConflicts() === []
+            ) {
+                continue;
+            }
+
             // each loop needs its own "tree" as we want to show the complete dependent set of every needle
             // without warning all the time about finding circular deps
             $packagesInTree = $packagesFound;
