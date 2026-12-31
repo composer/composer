@@ -182,6 +182,8 @@ class Installer
     /** @var bool */
     protected $minimalUpdate = false;
     /** @var bool */
+    protected $keepLockedVersions = false;
+    /** @var bool */
     protected $writeLock;
     /** @var bool */
     protected $executeOperations = true;
@@ -1192,7 +1194,7 @@ class Installer
         $policyConfig = $this->getPolicyConfig();
 
         if ($policyConfig->enabled && $policyConfig->advisories->shouldBlock('update') && !$this->updateMirrors) {
-            return new SecurityAdvisoryPoolFilter(new Auditor(), $policyConfig, $this->io);
+            return new SecurityAdvisoryPoolFilter(new Auditor(), $policyConfig, $this->io, $this->keepLockedVersions);
         }
 
         return null;
@@ -1233,7 +1235,7 @@ class Installer
         // Cooldown blocks during update/require only for now, and is skipped when
         // only refreshing mirror/dist information (no version changes happen then)
         if ($policyConfig->enabled && $policyConfig->cooldown->shouldBlock(ListPolicyConfig::BLOCK_SCOPE_UPDATE) && !$this->updateMirrors) {
-            return new CooldownPoolFilter($policyConfig->cooldown);
+            return new CooldownPoolFilter($policyConfig->cooldown, null, $this->keepLockedVersions);
         }
 
         return null;
@@ -1586,6 +1588,19 @@ class Installer
     public function setMinimalUpdate(bool $minimalUpdate = true): self
     {
         $this->minimalUpdate = $minimalUpdate;
+
+        return $this;
+    }
+
+    /**
+     * Only relevant for partial updates (with setUpdateAllowList), if this is enabled the currently locked version of packages
+     * which are not in the allowlist is not blocked by security advisories, abandoned packages or the cooldown period
+     *
+     * Every other version stays blocked, and filter lists like malware still apply as they do for locked packages
+     */
+    public function setKeepLockedVersions(bool $keepLockedVersions = true): self
+    {
+        $this->keepLockedVersions = $keepLockedVersions;
 
         return $this;
     }

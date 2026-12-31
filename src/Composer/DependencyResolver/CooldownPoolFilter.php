@@ -43,10 +43,17 @@ class CooldownPoolFilter
     /** @var array<string, list<string>> Repository name => "name (version)" of versions judged without a repository-provided publication date */
     private $unverifiedVersions = [];
 
-    public function __construct(CooldownPolicyConfig $config, ?DateTimeImmutable $now = null)
+    /** @var bool */
+    private $keepLockedVersions;
+
+    /**
+     * @param bool $keepLockedVersions Whether the locked version of packages not named in a partial update stays allowed despite the cooldown
+     */
+    public function __construct(CooldownPolicyConfig $config, ?DateTimeImmutable $now = null, bool $keepLockedVersions = false)
     {
         $this->config = $config;
         $this->now = $now ?? new DateTimeImmutable();
+        $this->keepLockedVersions = $keepLockedVersions;
     }
 
     /**
@@ -72,13 +79,14 @@ class CooldownPoolFilter
             // Skip filtering for packages that should always be allowed through:
             // 1. Root packages
             // 2. Platform packages (php, ext-*, lib-*, etc.)
-            // 3. Locked packages kept by a partial update
+            // 3. Locked packages kept by a partial update, or their locked version when asked to keep it
             // 4. Dev versions (mutable, no stable release date concept)
             // 5. Ignored packages (matching configured policy.cooldown.ignore rules)
             if ($target instanceof RootPackageInterface
                 || PlatformRepository::isPlatformPackage($target->getName())
                 || $request->isLockedPackage($package)
                 || $request->isLockedPackage($target)
+                || ($this->keepLockedVersions && $request->isLockedVersionOfUnlistedPackage($target))
                 || $target->isDev()
                 || $this->config->isIgnored($target, 'block')
             ) {
