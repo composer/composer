@@ -477,7 +477,7 @@ class ValidatingArrayLoader implements LoaderInterface
                         }
                     }
 
-                    if ($linkType === 'conflict' && isset($this->config['replace']) && $keys = array_intersect_key($this->config['replace'], $this->config['conflict'])) {
+                    if ($linkType === 'conflict' && isset($this->config['replace'][$package])) {
                         $this->errors[] = $linkType.'.'.$package.' : you cannot conflict with a package that is also replaced, as replace already creates an implicit conflict rule';
                         unset($this->config[$linkType][$package]);
                     }

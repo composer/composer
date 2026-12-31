@@ -813,6 +813,19 @@ final class ValidatingArrayLoaderTest extends TestCase
                 ],
                 ['source.url : invalid Perforce port ("rsh:touch /tmp/pwned"), it must be of the form [tcp|ssl:][host:]port'],
             ],
+            [
+                [
+                    'name' => 'foo/bar',
+                    'conflict' => [
+                        'acme/unrelated' => '<2.0',
+                        'acme/replaced' => '<2.0',
+                    ],
+                    'replace' => [
+                        'acme/replaced' => '1.0',
+                    ],
+                ],
+                ['conflict.acme/replaced : you cannot conflict with a package that is also replaced, as replace already creates an implicit conflict rule'],
+            ],
         ]);
     }
 
