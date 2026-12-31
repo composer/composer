@@ -96,13 +96,12 @@ class FundCommand extends BaseCommand
         }
 
         if ($fundings && $format === 'text') {
-            $prev = null;
-
             $io->write('The following packages were found in your dependencies which publish funding information:');
 
             foreach ($fundings as $vendor => $links) {
                 $io->write('');
                 $io->write(sprintf("<comment>%s</comment>", $vendor));
+                $prev = null;
                 foreach ($links as $url => $packages) {
                     $line = sprintf('  <info>%s</info>', implode(', ', $packages));
 
