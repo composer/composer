@@ -1,0 +1,54 @@
+--TEST--
+A root requirement unlocked by a transitive dep gets loaded with the full range of the root constraint, not only what the dep needs
+
+--REQUEST--
+{
+    "require": {
+        "root/update": "*",
+        "root/dep": "1.*"
+    },
+    "locked": [
+        {"name": "root/update", "version": "1.0.0"},
+        {"name": "root/dep", "version": "1.5.0"}
+    ],
+    "allowList": [
+        "root/update"
+    ],
+    "allowTransitiveDeps": true
+}
+
+--FIXED--
+[
+]
+
+--PACKAGE-REPOS--
+[
+    [
+        {"name": "root/update", "version": "1.1.0", "require": {"dep/dep": "1.*"}},
+        {"name": "dep/dep", "version": "1.0.0", "require": {"root/dep": "1.1.*"}},
+        {"name": "dep/dep", "version": "1.1.0"},
+        {"name": "root/dep", "version": "1.1.0"},
+        {"name": "root/dep", "version": "1.5.0"},
+        {"name": "root/dep", "version": "1.6.0"},
+        {"name": "root/dep", "version": "2.0.0"}
+    ]
+]
+
+--EXPECT--
+[
+    "root/update-1.1.0.0",
+    "dep/dep-1.0.0.0",
+    "dep/dep-1.1.0.0",
+    "root/dep-1.1.0.0",
+    "root/dep-1.5.0.0",
+    "root/dep-1.6.0.0"
+]
+
+--EXPECT-OPTIMIZED--
+[
+    "root/update-1.1.0.0",
+    "dep/dep-1.0.0.0",
+    "dep/dep-1.1.0.0",
+    "root/dep-1.1.0.0",
+    "root/dep-1.6.0.0"
+]
