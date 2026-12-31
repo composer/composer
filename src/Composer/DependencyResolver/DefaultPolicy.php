@@ -227,7 +227,12 @@ class DefaultPolicy implements PolicyInterface
                 $preferredVersion = $this->preferredVersions[$name];
                 $bestLiterals = [];
                 foreach ($literals as $literal) {
-                    if ($pool->literalToPackage($literal)->getVersion() === $preferredVersion) {
+                    $package = $pool->literalToPackage($literal);
+                    // a dev-* version usually only matches constraints through its aliases, so these need to be preferred as well
+                    if ($package instanceof AliasPackage) {
+                        $package = $package->getAliasOf();
+                    }
+                    if ($package->getVersion() === $preferredVersion) {
                         $bestLiterals[] = $literal;
                     }
                 }

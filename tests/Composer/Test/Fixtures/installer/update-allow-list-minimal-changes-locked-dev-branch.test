@@ -1,0 +1,46 @@
+--TEST--
+Partial update with minimal changes keeps a locked dev branch which matches the requirements through its branch alias
+--COMPOSER--
+{
+    "repositories": [
+        {
+            "type": "package",
+            "package": [
+                { "name": "allowed/pkg", "version": "1.0.0", "require": { "dependency/pkg": "^2.0" } },
+                { "name": "allowed/pkg", "version": "1.1.0", "require": { "dependency/pkg": "^2.0" } },
+                { "name": "dependency/pkg", "version": "dev-main", "extra": { "branch-alias": { "dev-main": "2.1.x-dev" } } },
+                { "name": "dependency/pkg", "version": "dev-next", "extra": { "branch-alias": { "dev-next": "2.2.x-dev" } } },
+                { "name": "dependency/pkg", "version": "2.0.0" }
+            ]
+        }
+    ],
+    "require": {
+        "allowed/pkg": "^1.0"
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
+--INSTALLED--
+[
+    { "name": "allowed/pkg", "version": "1.0.0", "require": { "dependency/pkg": "^2.0" } },
+    { "name": "dependency/pkg", "version": "dev-main", "extra": { "branch-alias": { "dev-main": "2.1.x-dev" } } }
+]
+--LOCK--
+{
+    "packages": [
+        { "name": "allowed/pkg", "version": "1.0.0", "require": { "dependency/pkg": "^2.0" } },
+        { "name": "dependency/pkg", "version": "dev-main", "extra": { "branch-alias": { "dev-main": "2.1.x-dev" } } }
+    ],
+    "packages-dev": [],
+    "aliases": [],
+    "minimum-stability": "dev",
+    "stability-flags": {},
+    "prefer-stable": true,
+    "prefer-lowest": false,
+    "platform": {},
+    "platform-dev": {}
+}
+--RUN--
+update allowed/pkg --with-dependencies --minimal-changes
+--EXPECT--
+Upgrading allowed/pkg (1.0.0 => 1.1.0)
