@@ -150,7 +150,10 @@ class AuthHelper
                 }
             }
 
-            if (!$gitHubUtil->authorizeOAuth($origin)) {
+            $auth = $this->io->hasAuthentication($origin) ? $this->io->getAuthentication($origin) : null;
+
+            // the token from the git config may be the one which was just refused, so make sure it is not sent over and over
+            if (!$gitHubUtil->authorizeOAuth($origin) || $auth === $this->io->getAuthentication($origin)) {
                 // the message is displayed only when prompting for a token
                 if (!$this->io->isInteractive()) {
                     throw new TransportException('Could not authenticate against '.$origin.': '.trim($message), 401);
