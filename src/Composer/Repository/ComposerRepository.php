@@ -49,6 +49,8 @@ use React\Promise\PromiseInterface;
 
 /**
  * @author Jordi Boggiano <j.boggiano@seld.be>
+ *
+ * @phpstan-import-type MirrorConfig from PackageInterface
  */
 class ComposerRepository extends ArrayRepository implements ConfigurableRepositoryInterface, AdvisoryProviderInterface, FilterListProviderInterface
 {
@@ -109,9 +111,15 @@ class ComposerRepository extends ArrayRepository implements ConfigurableReposito
     private $requirePublishedTime = true;
     /** @var ?EventDispatcher */
     private $eventDispatcher;
-    /** @var ?array<string, list<array{url: non-empty-string, preferred: bool}>> */
+    /**
+     * @var array<string, mixed[]>|null
+     * @phpstan-var array<string, list<MirrorConfig>>|null
+     */
     private $sourceMirrors;
-    /** @var ?list<array{url: non-empty-string, preferred: bool}> */
+    /**
+     * @var mixed[]|null
+     * @phpstan-var list<MirrorConfig>|null
+     */
     private $distMirrors;
     /** @var bool */
     private $degradedMode = false;

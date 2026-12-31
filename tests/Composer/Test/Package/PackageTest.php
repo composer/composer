@@ -12,6 +12,7 @@
 
 namespace Composer\Test\Package;
 
+use Composer\Package\Loader\ArrayLoader;
 use Composer\Package\Package;
 use Composer\Test\TestCase;
 
@@ -92,5 +93,27 @@ final class PackageTest extends TestCase
                 'https://notcodeberg.org/foo/bar/archive/'.$old.'.zip', null,
             ],
         ];
+    }
+
+    public function testMirrorsWithoutPreferredKeyAreUsedAsFallback(): void
+    {
+        $package = (new ArrayLoader())->load([
+            'name' => 'foo/bar',
+            'version' => '1.0.0',
+            'source' => [
+                'type' => 'git',
+                'url' => 'https://example.org/foo/bar.git',
+                'reference' => self::OLD_REF,
+                'mirrors' => [['url' => 'https://mirror.example.org/foo/bar.git']],
+            ],
+            'dist' => [
+                'type' => 'zip',
+                'url' => 'https://example.org/foo/bar.zip',
+                'mirrors' => [['url' => 'https://mirror.example.org/foo/bar.zip']],
+            ],
+        ]);
+
+        self::assertSame(['https://example.org/foo/bar.zip', 'https://mirror.example.org/foo/bar.zip'], $package->getDistUrls());
+        self::assertSame(['https://example.org/foo/bar.git', 'https://mirror.example.org/foo/bar.git'], $package->getSourceUrls());
     }
 }
