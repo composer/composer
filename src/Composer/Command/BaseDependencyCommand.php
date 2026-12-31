@@ -156,7 +156,7 @@ abstract class BaseDependencyCommand extends BaseCommand
         $return = $inverted ? 1 : 0;
 
         // Resolve dependencies
-        $results = $installedRepo->getDependents($needles, $constraint, $inverted, $recursive);
+        $results = $recursive ? $installedRepo->getLazyDependents($needles, $constraint, $inverted) : $installedRepo->getDependents($needles, $constraint, $inverted, false);
         if (empty($results)) {
             $extra = (null !== $constraint) ? sprintf(' in versions %smatching %s', $inverted ? 'not ' : '', $textConstraint) : '';
             $this->getIO()->writeError(sprintf(
@@ -200,7 +200,7 @@ abstract class BaseDependencyCommand extends BaseCommand
     /**
      * Assembles and prints a bottom-up table of the dependencies.
      *
-     * @param array{PackageInterface, Link, array<mixed>|false}[] $results
+     * @param array{PackageInterface, Link, iterable<mixed>|false}[] $results
      */
     protected function printTable(OutputInterface $output, array $results): void
     {
@@ -225,6 +225,9 @@ abstract class BaseDependencyCommand extends BaseCommand
                 $prettyName = OutputFormatter::escape($package->getPrettyName());
                 $nameWithLink = $packageUrl !== null ? '<href=' . OutputFormatter::escape($packageUrl) . '>' . $prettyName . '</>' : $prettyName;
                 $rows[] = [$nameWithLink, $version, $link->getDescription(), OutputFormatter::escape(sprintf('%s (%s)', $link->getTarget(), $link->getPrettyConstraint()))];
+                if ($children instanceof \Traversable) {
+                    $children = iterator_to_array($children, false);
+                }
                 if (is_array($children)) {
                     $queue = array_merge($queue, $children);
                 }
@@ -258,7 +261,7 @@ abstract class BaseDependencyCommand extends BaseCommand
     /**
      * Recursively prints a tree of the selected results.
      *
-     * @param array{PackageInterface, Link, array<mixed>|false}[] $results Results to be printed at this level.
+     * @param array{PackageInterface, Link, iterable<mixed>|false}[] $results Results to be printed at this level.
      * @param string  $prefix  Prefix of the current tree level.
      * @param int     $level   Current level of recursion.
      */
@@ -280,6 +283,9 @@ abstract class BaseDependencyCommand extends BaseCommand
             $linkText = sprintf('%s <%s>%s</%2$s> %s', $link->getDescription(), $prevColor, OutputFormatter::escape($link->getTarget()), OutputFormatter::escape($link->getPrettyConstraint()));
             $circularWarn = $children === false ? '(circular dependency aborted here)' : '';
             $this->writeTreeLine(rtrim(sprintf("%s%s%s (%s) %s", $prefix, $isLast ? '└──' : '├──', $packageText, $linkText, $circularWarn)));
+            if ($children instanceof \Traversable) {
+                $children = iterator_to_array($children, false);
+            }
             if (is_array($children)) {
                 $this->printTree($children, $prefix . ($isLast ? '   ' : '│  '), $level + 1);
             }

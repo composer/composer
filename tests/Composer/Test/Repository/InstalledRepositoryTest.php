@@ -41,6 +41,35 @@ final class InstalledRepositoryTest extends TestCase
         self::assertEquals([$foo, $bar2], $repo->findPackagesWithReplacersAndProviders('provided'));
     }
 
+    public function testGetLazyDependentsReturnsSameTreeAsGetDependents(): void
+    {
+        $root = self::getRootPackage();
+        self::configureLinks($root, ['require' => ['vendor/a' => '*', 'vendor/b' => '*'], 'require-dev' => ['vendor/target' => '*']]);
+        $a = self::getPackage('vendor/a');
+        self::configureLinks($a, ['require' => ['vendor/target' => '*', 'vendor/b' => '*']]);
+        $b = self::getPackage('vendor/b');
+        self::configureLinks($b, ['require' => ['vendor/a' => '*', 'vendor/replaced' => '*']]);
+        $target = self::getPackage('vendor/target');
+        self::configureLinks($target, ['require' => ['php' => '*'], 'replace' => ['vendor/replaced' => '*']]);
+
+        $repo = new InstalledRepository([new InstalledArrayRepository([$root, $a, $b, $target])]);
+
+        $expand = static function (array $results) use (&$expand): array {
+            foreach ($results as $i => $result) {
+                if ($result[2] instanceof \Generator) {
+                    $results[$i][2] = $expand(iterator_to_array($result[2], false));
+                }
+            }
+
+            return $results;
+        };
+
+        self::assertNotSame([], $repo->getDependents('vendor/target'));
+        self::assertSame($repo->getDependents('vendor/target'), $expand($repo->getLazyDependents(['vendor/target'])));
+        self::assertNotSame([], $repo->getDependents('php', null, true));
+        self::assertSame($repo->getDependents('php', null, true), $expand($repo->getLazyDependents(['php'], null, true)));
+    }
+
     public function testAddRepository(): void
     {
         $arrayRepoOne = new ArrayRepository;
