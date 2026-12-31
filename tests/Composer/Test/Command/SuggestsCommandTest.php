@@ -75,18 +75,24 @@ final class SuggestsCommandTest extends TestCase
      * @dataProvider provideExcludedDevPackageFilters
      * @param list<string> $filters
      */
-    public function testFilteringByDevPackageWithNoDevReportsItAsExcluded(array $filters, string $message): void
+    public function testFilteringByDevPackageWithNoDevReportsItAsExcluded(bool $hasLockFile, array $filters, string $message): void
     {
         $this->initTempComposer([
+            'require' => [
+                'vendor/prod-package' => '^1',
+            ],
             'require-dev' => [
                 'vendor/dev-package' => '^1',
                 'other/dev-package' => '^1',
             ],
         ]);
 
+        $packages = [self::getPackage('vendor/prod-package')];
         $devPackages = [self::getPackage('vendor/dev-package'), self::getPackage('other/dev-package')];
-        $this->createInstalledJson([], $devPackages);
-        $this->createComposerLock([], $devPackages);
+        $this->createInstalledJson($packages, $devPackages);
+        if ($hasLockFile) {
+            $this->createComposerLock($packages, $devPackages);
+        }
 
         $appTester = $this->getApplicationTester();
 
@@ -97,12 +103,16 @@ final class SuggestsCommandTest extends TestCase
 
     public static function provideExcludedDevPackageFilters(): \Generator
     {
-        yield 'single' => [['Vendor/Dev-Package'], 'Package "Vendor/Dev-Package" is excluded by --no-dev.'];
-        yield 'multiple' => [['Vendor/Dev-Package', 'other/dev-package'], 'Packages "Vendor/Dev-Package", "other/dev-package" are excluded by --no-dev.'];
-        yield 'missing and excluded' => [
-            ['missing/package', 'Vendor/Dev-Package'],
-            "Package \"missing/package\" is not installed.\nPackage \"Vendor/Dev-Package\" is excluded by --no-dev.",
-        ];
+        foreach ([true, false] as $hasLockFile) {
+            $prefix = $hasLockFile ? 'with lockfile, ' : 'without lockfile, ';
+            yield $prefix . 'single' => [$hasLockFile, ['Vendor/Dev-Package'], 'Package "Vendor/Dev-Package" is excluded by --no-dev.'];
+            yield $prefix . 'multiple' => [$hasLockFile, ['Vendor/Dev-Package', 'other/dev-package'], 'Packages "Vendor/Dev-Package", "other/dev-package" are excluded by --no-dev.'];
+            yield $prefix . 'missing and excluded' => [
+                $hasLockFile,
+                ['missing/package', 'Vendor/Dev-Package'],
+                "Package \"missing/package\" is not installed.\nPackage \"Vendor/Dev-Package\" is excluded by --no-dev.",
+            ];
+        }
     }
 
     /**
@@ -225,10 +235,7 @@ vendor2/package2 suggests:
             'vendor1/package1 suggests:
  - vendor3/suggested: helpful for vendor1/package1
 
-vendor2/package2 suggests:
- - vendor4/dev-suggested: helpful for vendor2/package2
-
-2 additional suggestions by transitive dependencies can be shown with --all',
+1 additional suggestions by transitive dependencies can be shown with --all',
         ];
 
         yield 'with lockfile, show all suggested' => [
@@ -279,12 +286,6 @@ vendor6/package6 suggests:
             'vendor1/package1 suggests:
  - vendor3/suggested: helpful for vendor1/package1
 
-vendor2/package2 suggests:
- - vendor4/dev-suggested: helpful for vendor2/package2
-
-vendor5/dev-package suggests:
- - vendor8/dev-transitive: helpful for vendor5/dev-package
-
 vendor6/package6 suggests:
  - vendor7/transitive: helpful for vendor6/package6',
         ];
@@ -328,10 +329,7 @@ vendor2/package2 suggests:
             'vendor1/package1 suggests:
  - vendor3/suggested: helpful for vendor1/package1
 
-vendor2/package2 suggests:
- - vendor4/dev-suggested: helpful for vendor2/package2
-
-2 additional suggestions by transitive dependencies can be shown with --all',
+1 additional suggestions by transitive dependencies can be shown with --all',
         ];
 
         yield 'with lockfile, show suggested grouped by suggestion' => [
@@ -373,10 +371,7 @@ vendor4/dev-suggested is suggested by:
             'vendor3/suggested is suggested by:
  - vendor1/package1: helpful for vendor1/package1
 
-vendor4/dev-suggested is suggested by:
- - vendor2/package2: helpful for vendor2/package2
-
-2 additional suggestions by transitive dependencies can be shown with --all',
+1 additional suggestions by transitive dependencies can be shown with --all',
         ];
 
         yield 'with lockfile, show suggested grouped by package and suggestion' => [
@@ -436,17 +431,11 @@ vendor3/suggested is suggested by:
             'vendor1/package1 suggests:
  - vendor3/suggested: helpful for vendor1/package1
 
-vendor2/package2 suggests:
- - vendor4/dev-suggested: helpful for vendor2/package2
-
 ------------------------------------------------------------------------------
 vendor3/suggested is suggested by:
  - vendor1/package1: helpful for vendor1/package1
 
-vendor4/dev-suggested is suggested by:
- - vendor2/package2: helpful for vendor2/package2
-
-2 additional suggestions by transitive dependencies can be shown with --all',
+1 additional suggestions by transitive dependencies can be shown with --all',
         ];
 
         yield 'with lockfile, show suggested for package' => [
@@ -493,8 +482,7 @@ vendor4/dev-suggested',
         yield 'without lockfile, list suggested with no transitive or no-dev dependencies' => [
             false,
             ['--list' => true, '--no-dev' => true],
-            'vendor3/suggested
-vendor4/dev-suggested',
+            'vendor3/suggested',
         ];
 
         yield 'with lockfile, list suggested with all dependencies including transitive and dev dependencies' => [
@@ -526,9 +514,7 @@ vendor7/transitive',
             false,
             ['--list' => true, '--all' => true, '--no-dev' => true],
             'vendor3/suggested
-vendor4/dev-suggested
-vendor7/transitive
-vendor8/dev-transitive',
+vendor7/transitive',
         ];
     }
 
