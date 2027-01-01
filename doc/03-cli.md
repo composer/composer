@@ -1457,6 +1457,13 @@ can run any code. It limits what package metadata and project configuration can
 make Composer itself do, which makes it suitable as a default in your
 environment. The `--safe` option enables the full safe mode regardless.
 
+> **Note:** Make sure that Composer's cache directory is not inside the project
+> you do not trust, or anywhere else the project can provide files for. Composer
+> trusts the content of its cache, so the project could poison it by shipping
+> prepared cache files. Safe mode ignores cache directories set in the project's
+> `composer.json`, but not [COMPOSER_CACHE_DIR](#composer_cache_dir) or a
+> [cache-dir](06-config.md#cache-dir) set in your global config.
+
 The variable is inherited by nested Composer processes.
 
 ### COMPOSER_RUNTIME_ENV
