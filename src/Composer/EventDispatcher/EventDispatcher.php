@@ -59,6 +59,8 @@ class EventDispatcher
     protected $io;
     /** @var ?ClassLoader */
     protected $loader;
+    /** @var (\Closure(string): void)|null */
+    private $lazyLoader = null;
     /** @var ProcessExecutor */
     protected $process;
     /** @var array<string, array<int, array<callable|string>>> */
@@ -787,9 +789,11 @@ class EventDispatcher
         $hash = implode(',', array_map(static function (PackageInterface $p): string {
             return $p->getName().'/'.$p->getVersion();
         }, $packages));
+        $devMode = null;
         if ($event instanceof ScriptEvent || $event instanceof PackageEvent || $event instanceof InstallerEvent) {
-            $generator->setDevMode($event->isDevMode());
-            $hash .= $event->isDevMode() ? '/dev' : '';
+            $devMode = $event->isDevMode();
+            $generator->setDevMode($devMode);
+            $hash .= $devMode ? '/dev' : '';
         }
         $hash = hash('sha256', $hash);
 
@@ -799,14 +803,45 @@ class EventDispatcher
 
         $this->previousHash = $hash;
 
-        $packageMap = $generator->buildPackageMap($this->composer->getInstallationManager(), $package, $packages);
-        $map = $generator->parseAutoloads($packageMap, $package);
+        if ($this->lazyLoader !== null) {
+            spl_autoload_unregister($this->lazyLoader);
+            $this->lazyLoader = null;
+        }
 
         if ($this->loader !== null) {
             $this->loader->unregister();
+            $this->loader = null;
         }
 
-        $this->loader = $generator->createLoader($map, $this->composer->getConfig()->get('vendor-dir'));
-        $this->loader->register(false);
+        $composer = $this->composer;
+        /** @var ClassLoader|null $loader */
+        $loader = null;
+        /** @var bool $materializing */
+        $materializing = false;
+        $this->lazyLoader = function (string $class) use (&$loader, &$materializing, $composer, $generator, $package, $packages, $devMode): void {
+            if ($materializing) {
+                return;
+            }
+
+            if ($loader === null) {
+                $materializing = true;
+                try {
+                    if ($devMode !== null) {
+                        $generator->setDevMode($devMode);
+                    }
+
+                    $packageMap = $generator->buildPackageMap($composer->getInstallationManager(), $package, $packages);
+                    $map = $generator->parseAutoloads($packageMap, $package);
+
+                    $loader = $generator->createLoader($map, $composer->getConfig()->get('vendor-dir'));
+                    $this->loader = $loader;
+                } finally {
+                    $materializing = false;
+                }
+            }
+
+            $loader->loadClass($class);
+        };
+        spl_autoload_register($this->lazyLoader, true, false);
     }
 }

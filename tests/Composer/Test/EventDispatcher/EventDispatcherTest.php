@@ -835,6 +835,155 @@ final class EventDispatcherTest extends TestCase
         self::assertSame($expected, $io->getOutput());
     }
 
+    public function testMakeAutoloaderIsDeferredUntilAutoloadMiss(): void
+    {
+        $autoloadersBefore = $this->getRegisteredAutoloaders();
+
+        try {
+            $composer = $this->createComposerInstance();
+
+            $generator = $this->getGeneratorMockForDevModePassingTest();
+            $generator->expects($this->never())->method('buildPackageMap');
+            $generator->expects($this->never())->method('parseAutoloads');
+            $generator->expects($this->never())->method('createLoader');
+            $composer->setAutoloadGenerator($generator);
+
+            $dispatcher = new EventDispatcher(
+                $composer,
+                new NullIO(),
+                $this->getProcessExecutorMock()
+            );
+
+            $called = false;
+            $dispatcher->addListener('custom-event', static function () use (&$called): void {
+                $called = true;
+            });
+
+            $dispatcher->dispatch('custom-event');
+            self::assertTrue($called);
+        } finally {
+            foreach ($this->getRegisteredAutoloaders() as $loader) {
+                if (!in_array($loader, $autoloadersBefore, true)) {
+                    spl_autoload_unregister($loader);
+                }
+            }
+        }
+    }
+
+    public function testMakeAutoloaderMaterializesOnFirstAutoloadMiss(): void
+    {
+        $autoloadersBefore = $this->getRegisteredAutoloaders();
+
+        try {
+            $composer = $this->createComposerInstance();
+
+            $loadedClasses = [];
+            $classLoader = $this->getMockBuilder('Composer\Autoload\ClassLoader')->getMock();
+            $classLoader->expects($this->never())->method('register');
+            $classLoader->expects($this->exactly(2))
+                ->method('loadClass')
+                ->willReturnCallback(static function (string $class) use (&$loadedClasses): void {
+                    $loadedClasses[] = $class;
+                });
+
+            $generator = $this->getMockBuilder('Composer\Autoload\AutoloadGenerator')
+                ->disableOriginalConstructor()
+                ->onlyMethods(['buildPackageMap', 'parseAutoloads', 'createLoader', 'setDevMode'])
+                ->getMock();
+            $generator->expects($this->once())->method('buildPackageMap')->willReturn([]);
+            $generator->expects($this->once())->method('parseAutoloads')->willReturn(['psr-0' => [], 'psr-4' => [], 'classmap' => [], 'files' => [], 'exclude-from-classmap' => []]);
+            $generator->expects($this->once())->method('createLoader')->willReturn($classLoader);
+            $composer->setAutoloadGenerator($generator);
+
+            $dispatcher = new EventDispatcher(
+                $composer,
+                new NullIO(),
+                $this->getProcessExecutorMock()
+            );
+
+            $dispatcher->addListener('custom-event', static function (): void {
+                class_exists('Composer\\Test\\NonExistentLazyAutoloadClass');
+                // second miss should not re-run createLoader
+                class_exists('Composer\\Test\\NonExistentLazyAutoloadClass2');
+            });
+
+            $dispatcher->dispatch('custom-event');
+            self::assertSame([
+                'Composer\\Test\\NonExistentLazyAutoloadClass',
+                'Composer\\Test\\NonExistentLazyAutoloadClass2',
+            ], $loadedClasses);
+        } finally {
+            foreach ($this->getRegisteredAutoloaders() as $loader) {
+                if (!in_array($loader, $autoloadersBefore, true)) {
+                    spl_autoload_unregister($loader);
+                }
+            }
+        }
+    }
+
+    public function testMakeAutoloaderReplacesLazyLoaderWhenPackagesChange(): void
+    {
+        $autoloadersBefore = $this->getRegisteredAutoloaders();
+
+        try {
+            $composer = $this->createComposerInstance();
+            $localRepo = $composer->getRepositoryManager()->getLocalRepository();
+
+            $classLoader = $this->getMockBuilder('Composer\Autoload\ClassLoader')->getMock();
+            $classLoader->expects($this->once())->method('loadClass')->with('Composer\\Test\\NonExistentUpdatedPkgClass');
+
+            $generator = $this->getMockBuilder('Composer\Autoload\AutoloadGenerator')
+                ->disableOriginalConstructor()
+                ->onlyMethods(['buildPackageMap', 'parseAutoloads', 'createLoader', 'setDevMode'])
+                ->getMock();
+            $generator->expects($this->once())
+                ->method('buildPackageMap')
+                ->willReturnCallback(static function ($im, $root, array $packages): array {
+                    self::assertCount(1, $packages);
+
+                    return [];
+                });
+            $generator->expects($this->once())->method('parseAutoloads')->willReturn(['psr-0' => [], 'psr-4' => [], 'classmap' => [], 'files' => [], 'exclude-from-classmap' => []]);
+            $generator->expects($this->once())->method('createLoader')->willReturn($classLoader);
+            $composer->setAutoloadGenerator($generator);
+
+            $dispatcher = new EventDispatcher(
+                $composer,
+                new NullIO(),
+                $this->getProcessExecutorMock()
+            );
+
+            $dispatcher->addListener('event-one', [$this, 'someMethod']);
+            $dispatcher->addListener('event-two', static function (): void {
+                class_exists('Composer\\Test\\NonExistentUpdatedPkgClass');
+            });
+
+            // First event registers lazy loader for 0 packages, never materialized
+            $dispatcher->dispatch('event-one');
+
+            // Package is installed; second event replaces lazy loader and triggers autoload miss
+            $localRepo->addPackage(self::getPackage('foo/bar', '1.0.0'));
+            $dispatcher->dispatch('event-two');
+        } finally {
+            foreach ($this->getRegisteredAutoloaders() as $loader) {
+                if (!in_array($loader, $autoloadersBefore, true)) {
+                    spl_autoload_unregister($loader);
+                }
+            }
+        }
+    }
+
+    /**
+     * @return list<callable(string): void>
+     */
+    private function getRegisteredAutoloaders(): array
+    {
+        $loaders = spl_autoload_functions();
+
+        // @phpstan-ignore function.alreadyNarrowedType
+        return is_array($loaders) ? $loaders : [];
+    }
+
     public static function call(): void
     {
         throw new \RuntimeException();
