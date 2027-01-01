@@ -579,4 +579,28 @@ final class FilesystemTest extends TestCase
         self::assertDirectoryDoesNotExist($this->workingDir . '/foo/bar', 'Still a directory: ' . $this->workingDir . '/foo/bar');
         self::assertDirectoryDoesNotExist($this->workingDir . '/foo', 'Still a directory: ' . $this->workingDir . '/foo');
     }
+
+    public function testRemoveEmptyDirectoryDoesNotSpawnProcess(): void
+    {
+        $emptyDir1 = $this->workingDir . '/empty-sync';
+        $emptyDir2 = $this->workingDir . '/empty-async';
+        $this->fs->ensureDirectoryExists($emptyDir1);
+        $this->fs->ensureDirectoryExists($emptyDir2);
+
+        $process = $this->getMockBuilder('Composer\Util\ProcessExecutor')->disableOriginalConstructor()->getMock();
+        $process->expects($this->never())->method('execute');
+        $process->expects($this->never())->method('executeAsync');
+
+        $fs = new Filesystem($process);
+
+        self::assertTrue($fs->removeDirectory($emptyDir1));
+        self::assertDirectoryDoesNotExist($emptyDir1);
+
+        $resolved = null;
+        $fs->removeDirectoryAsync($emptyDir2)->then(static function ($result) use (&$resolved): void {
+            $resolved = $result;
+        });
+        self::assertTrue($resolved);
+        self::assertDirectoryDoesNotExist($emptyDir2);
+    }
 }

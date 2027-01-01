@@ -13,8 +13,8 @@
 namespace Composer\Downloader;
 
 use Composer\Package\PackageInterface;
+use Composer\Pcre\Preg;
 use Composer\Util\Platform;
-use Symfony\Component\Finder\Finder;
 use React\Promise\PromiseInterface;
 use Composer\DependencyResolver\Operation\InstallOperation;
 
@@ -114,22 +114,31 @@ abstract class ArchiveDownloader extends FileDownloader
             /**
              * Returns the folder content, optionally excluding OS metadata entries
              *
-             * @param  string         $dir          Directory
-             * @param  bool           $skipMetadata
-             * @return \SplFileInfo[]
+             * @return list<string>
              */
-            $getFolderContent = static function ($dir, bool $skipMetadata = false): array {
-                $finder = Finder::create()
-                    ->ignoreVCS(false)
-                    ->ignoreDotFiles(false)
-                    ->depth(0)
-                    ->in($dir);
-
-                if ($skipMetadata) {
-                    $finder->notName(Platform::METADATA_NAME_REGEX);
+            $getFolderContent = static function (string $dir, bool $skipMetadata = false): array {
+                $handle = @opendir($dir);
+                if (false === $handle) {
+                    throw new \RuntimeException('Failed to open directory '.$dir);
                 }
 
-                return iterator_to_array($finder);
+                $entries = [];
+                $basePath = rtrim($dir, '/\\');
+                try {
+                    while (false !== ($entry = readdir($handle))) {
+                        if ($entry === '.' || $entry === '..') {
+                            continue;
+                        }
+                        if ($skipMetadata && Preg::isMatch(Platform::METADATA_NAME_REGEX, $entry)) {
+                            continue;
+                        }
+                        $entries[] = $basePath . DIRECTORY_SEPARATOR . $entry;
+                    }
+                } finally {
+                    closedir($handle);
+                }
+
+                return $entries;
             };
             $renameRecursively = null;
             /**
@@ -143,12 +152,11 @@ abstract class ArchiveDownloader extends FileDownloader
              * @param  string $to   Directory
              * @return void
              */
-            $renameRecursively = static function ($from, $to) use ($filesystem, $getFolderContent, $package, &$renameRecursively): void {
+            $renameRecursively = static function (string $from, string $to) use ($filesystem, $getFolderContent, $package, &$renameRecursively): void {
                 $contentDir = $getFolderContent($from);
 
                 // move files back out of the temp dir
                 foreach ($contentDir as $file) {
-                    $file = (string) $file;
                     if (is_dir($to . '/' . basename($file))) {
                         if (!is_dir($file) || is_link($file)) {
                             throw new \RuntimeException('Installing '.$package.' would lead to overwriting the '.$to.'/'.basename($file).' directory with a file from the package, invalid operation.');
@@ -175,16 +183,16 @@ abstract class ArchiveDownloader extends FileDownloader
 
             // metadata siblings must not prevent unwrapping a single top-level dir
             $contentDir = $getFolderContent($temporaryDir, true);
-            $singleDirAtTopLevel = 1 === count($contentDir) && is_dir((string) reset($contentDir));
+            $singleDirAtTopLevel = 1 === count($contentDir) && is_dir($contentDir[0]);
             // unwrapping a symlink would make the package dir point anywhere on the filesystem
-            if ($singleDirAtTopLevel && is_link((string) reset($contentDir))) {
+            if ($singleDirAtTopLevel && is_link($contentDir[0])) {
                 throw new \RuntimeException('Installing '.$package.' failed as its archive contains a single top-level symlink instead of a directory, invalid package.');
             }
 
             if ($renameAsOne) {
                 // if the target $path is clear, we can rename the whole package in one go instead of looping over the contents
                 if ($singleDirAtTopLevel) {
-                    $extractedDir = (string) reset($contentDir);
+                    $extractedDir = $contentDir[0];
                 } else {
                     $extractedDir = $temporaryDir;
                 }
@@ -193,7 +201,7 @@ abstract class ArchiveDownloader extends FileDownloader
                 // only one dir in the archive, extract its contents out of it
                 $from = $temporaryDir;
                 if ($singleDirAtTopLevel) {
-                    $from = (string) reset($contentDir);
+                    $from = $contentDir[0];
                 }
 
                 $renameRecursively($from, $path);
