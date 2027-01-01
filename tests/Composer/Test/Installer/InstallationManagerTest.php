@@ -325,6 +325,56 @@ final class InstallationManagerTest extends TestCase
         self::assertSame([3, 3], $waitBatchSizes);
     }
 
+    public function testNotifyInstallsAsyncStartsRequestBeforeWaiting(): void
+    {
+        $events = [];
+        $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloader->expects($this->once())
+            ->method('add')
+            ->with('https://packagist.org/downloads/', self::anything())
+            ->willReturnCallback(static function () use (&$events) {
+                $events[] = 'http:add';
+
+                return \React\Promise\resolve(null);
+            });
+        $httpDownloader->expects($this->once())
+            ->method('flushActiveRequests')
+            ->willReturnCallback(static function () use (&$events): void {
+                $events[] = 'http:flush';
+            });
+
+        $loop = $this->getMockBuilder('Composer\Util\Loop')->disableOriginalConstructor()->getMock();
+        $loop->method('getHttpDownloader')->willReturn($httpDownloader);
+        $loop->expects($this->once())
+            ->method('wait')
+            ->willReturnCallback(static function () use (&$events): void {
+                $events[] = 'loop:wait';
+            });
+
+        // Nothing marked yet -> returns null
+        $emptyManager = new InstallationManager($loop, $this->io);
+        self::assertNull($emptyManager->notifyInstallsAsync($this->io));
+
+        $manager = new InstallationManager($loop, $this->io);
+        $manager->addInstaller(new NoopInstaller());
+
+        $pkg = $this->createPackageMock();
+        $pkg->method('getType')->willReturn('library');
+        $pkg->method('getName')->willReturn('foo/bar');
+        $pkg->method('getPrettyName')->willReturn('foo/bar');
+        $pkg->method('getVersion')->willReturn('1.0.0.0');
+        $pkg->method('getNotificationUrl')->willReturn('https://packagist.org/downloads/');
+
+        $manager->install($this->repository, new InstallOperation($pkg));
+
+        $wait = $manager->notifyInstallsAsync($this->io);
+        self::assertNotNull($wait);
+        $events[] = 'local-work';
+        $wait();
+
+        self::assertSame(['http:add', 'http:flush', 'local-work', 'loop:wait'], $events);
+    }
+
     /**
      * @return \Composer\Installer\InstallerInterface&\PHPUnit\Framework\MockObject\MockObject
      */

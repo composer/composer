@@ -480,6 +480,51 @@ class CurlDownloader
         return ($this->retryAfterOrigins[$origin]['until'] ?? 0.0) > microtime(true);
     }
 
+    /**
+     * Advances active curl handles until all requests have been transmitted (past DNS/TLS handshake
+     * and request body upload) or finished, bounded by $maxWaitSeconds, so server processing can
+     * overlap with local CPU work.
+     *
+     * @internal
+     */
+    public function flushActiveRequests(float $maxWaitSeconds = 0.2): void
+    {
+        if (count($this->jobs) === 0) {
+            return;
+        }
+
+        $deadline = microtime(true) + $maxWaitSeconds;
+        while (count($this->jobs) > 0) {
+            $active = 0;
+            // @phpstan-ignore argument.type
+            $this->checkCurlResult(curl_multi_exec($this->multiHandle, $active));
+
+            $allSent = true;
+            foreach ($this->jobs as $job) {
+                // @phpstan-ignore argument.type
+                $reqSize = (int) curl_getinfo($job['curlHandle'], CURLINFO_REQUEST_SIZE);
+                // @phpstan-ignore argument.type
+                $uploadTotal = (float) curl_getinfo($job['curlHandle'], CURLINFO_CONTENT_LENGTH_UPLOAD);
+                // @phpstan-ignore argument.type
+                $uploaded = (float) curl_getinfo($job['curlHandle'], CURLINFO_SIZE_UPLOAD);
+                if ($reqSize <= 0 || ($uploadTotal > 0 && $uploaded < $uploadTotal)) {
+                    $allSent = false;
+                    break;
+                }
+            }
+
+            if ($allSent || !$active || microtime(true) >= $deadline) {
+                break;
+            }
+
+            $remaining = max(0.001, $deadline - microtime(true));
+            // @phpstan-ignore argument.type
+            if (-1 === curl_multi_select($this->multiHandle, min(0.05, $remaining))) {
+                usleep(150);
+            }
+        }
+    }
+
     public function tick(): void
     {
         if (count($this->jobs) === 0 && count($this->delayedJobs) === 0) {

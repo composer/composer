@@ -151,6 +151,11 @@ class InstallationManagerMock extends InstallationManager
         // noop
     }
 
+    public function notifyInstallsAsync(IOInterface $io): ?\Closure
+    {
+        return null;
+    }
+
     /** @return PackageInterface[] */
     public function getInstalledPackagesByType(): array
     {

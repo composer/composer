@@ -358,102 +358,109 @@ class Installer
 
             throw $e;
         }
+        $waitNotifyInstalls = null;
         if ($this->executeOperations && $this->install && $this->config->get('notify-on-install')) {
-            $this->installationManager->notifyInstalls($this->io);
+            $waitNotifyInstalls = $this->installationManager->notifyInstallsAsync($this->io);
         }
 
-        if ($this->update) {
-            $installedRepo = new InstalledRepository([
-                $this->locker->getLockedRepository($this->devMode),
-                $this->createPlatformRepo(false),
-                new RootPackageRepository(clone $this->package),
-            ]);
-            if ($isFreshInstall) {
-                $this->suggestedPackagesReporter->addSuggestionsFromPackage($this->package);
-            }
-            $this->suggestedPackagesReporter->outputMinimalistic($installedRepo);
-        }
-
-        // Find abandoned packages and warn user
-        $lockedRepository = $this->locker->getLockedRepository(true);
-        foreach ($lockedRepository->getPackages() as $package) {
-            if (!$package instanceof CompletePackage || !$package->isAbandoned()) {
-                continue;
+        try {
+            if ($this->update) {
+                $installedRepo = new InstalledRepository([
+                    $this->locker->getLockedRepository($this->devMode),
+                    $this->createPlatformRepo(false),
+                    new RootPackageRepository(clone $this->package),
+                ]);
+                if ($isFreshInstall) {
+                    $this->suggestedPackagesReporter->addSuggestionsFromPackage($this->package);
+                }
+                $this->suggestedPackagesReporter->outputMinimalistic($installedRepo);
             }
 
-            $replacement = is_string($package->getReplacementPackage())
-                ? 'Use ' . OutputFormatter::escape($package->getReplacementPackage()) . ' instead'
-                : 'No replacement was suggested';
+            // Find abandoned packages and warn user
+            $lockedRepository = $this->locker->getLockedRepository(true);
+            foreach ($lockedRepository->getPackages() as $package) {
+                if (!$package instanceof CompletePackage || !$package->isAbandoned()) {
+                    continue;
+                }
 
-            $this->io->writeError(
-                sprintf(
-                    "<warning>Package %s is abandoned, you should avoid using it. %s.</warning>",
-                    $package->getPrettyName(),
-                    $replacement
-                )
-            );
-        }
+                $replacement = is_string($package->getReplacementPackage())
+                    ? 'Use ' . OutputFormatter::escape($package->getReplacementPackage()) . ' instead'
+                    : 'No replacement was suggested';
 
-        if ($this->dumpAutoloader) {
-            // write autoloader
-            if ($this->optimizeAutoloader) {
-                $this->io->writeError('<info>Generating optimized autoload files</info>');
-            } else {
-                $this->io->writeError('<info>Generating autoload files</info>');
-            }
-
-            $this->autoloadGenerator->setClassMapAuthoritative($this->classMapAuthoritative);
-            $this->autoloadGenerator->setApcu($this->apcuAutoloader, $this->apcuAutoloaderPrefix);
-            $this->autoloadGenerator->setRunScripts($this->runScripts);
-            $this->autoloadGenerator->setPlatformRequirementFilter($this->platformRequirementFilter);
-            $classMap = $this
-                ->autoloadGenerator
-                ->dump(
-                    $this->config,
-                    $localRepo,
-                    $this->package,
-                    $this->installationManager,
-                    'composer',
-                    $this->optimizeAutoloader,
-                    null,
-                    $this->locker
+                $this->io->writeError(
+                    sprintf(
+                        "<warning>Package %s is abandoned, you should avoid using it. %s.</warning>",
+                        $package->getPrettyName(),
+                        $replacement
+                    )
                 );
-
-            if ($this->strictPsrAutoloader && count($classMap->getPsrViolations()) > 0) {
-                return self::ERROR_PSR_AUTOLOAD_VIOLATION;
             }
-        }
 
-        if ($this->install && $this->executeOperations) {
-            // force binaries re-generation in case they are missing
-            foreach ($localRepo->getPackages() as $package) {
-                $this->installationManager->ensureBinariesPresence($package);
-            }
-        }
+            if ($this->dumpAutoloader) {
+                // write autoloader
+                if ($this->optimizeAutoloader) {
+                    $this->io->writeError('<info>Generating optimized autoload files</info>');
+                } else {
+                    $this->io->writeError('<info>Generating autoload files</info>');
+                }
 
-        $fundEnv = Platform::getEnv('COMPOSER_FUND');
-        $showFunding = true;
-        if (is_numeric($fundEnv)) {
-            $showFunding = intval($fundEnv) !== 0;
-        }
+                $this->autoloadGenerator->setClassMapAuthoritative($this->classMapAuthoritative);
+                $this->autoloadGenerator->setApcu($this->apcuAutoloader, $this->apcuAutoloaderPrefix);
+                $this->autoloadGenerator->setRunScripts($this->runScripts);
+                $this->autoloadGenerator->setPlatformRequirementFilter($this->platformRequirementFilter);
+                $classMap = $this
+                    ->autoloadGenerator
+                    ->dump(
+                        $this->config,
+                        $localRepo,
+                        $this->package,
+                        $this->installationManager,
+                        'composer',
+                        $this->optimizeAutoloader,
+                        null,
+                        $this->locker
+                    );
 
-        if ($showFunding) {
-            $fundingCount = 0;
-            foreach ($localRepo->getPackages() as $package) {
-                if ($package instanceof CompletePackageInterface && !$package instanceof AliasPackage && $package->getFunding()) {
-                    $fundingCount++;
+                if ($this->strictPsrAutoloader && count($classMap->getPsrViolations()) > 0) {
+                    return self::ERROR_PSR_AUTOLOAD_VIOLATION;
                 }
             }
-            if ($fundingCount > 0) {
-                $this->io->writeError([
-                    sprintf(
-                        "<info>%d package%s you are using %s looking for funding.</info>",
-                        $fundingCount,
-                        1 === $fundingCount ? '' : 's',
-                        1 === $fundingCount ? 'is' : 'are'
-                    ),
-                    '<info>Use the `composer fund` command to find out more!</info>',
-                ]);
+
+            if ($this->install && $this->executeOperations) {
+                // force binaries re-generation in case they are missing
+                foreach ($localRepo->getPackages() as $package) {
+                    $this->installationManager->ensureBinariesPresence($package);
+                }
+            }
+
+            $fundEnv = Platform::getEnv('COMPOSER_FUND');
+            $showFunding = true;
+            if (is_numeric($fundEnv)) {
+                $showFunding = intval($fundEnv) !== 0;
+            }
+
+            if ($showFunding) {
+                $fundingCount = 0;
+                foreach ($localRepo->getPackages() as $package) {
+                    if ($package instanceof CompletePackageInterface && !$package instanceof AliasPackage && $package->getFunding()) {
+                        $fundingCount++;
+                    }
+                }
+                if ($fundingCount > 0) {
+                    $this->io->writeError([
+                        sprintf(
+                            "<info>%d package%s you are using %s looking for funding.</info>",
+                            $fundingCount,
+                            1 === $fundingCount ? '' : 's',
+                            1 === $fundingCount ? 'is' : 'are'
+                        ),
+                        '<info>Use the `composer fund` command to find out more!</info>',
+                    ]);
+                }
+            }
+        } finally {
+            if ($waitNotifyInstalls !== null) {
+                $waitNotifyInstalls();
             }
         }
 

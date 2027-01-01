@@ -389,6 +389,19 @@ class HttpDownloader
     }
 
     /**
+     * Advances active curl requests until they are sent onto the wire so server processing
+     * can overlap with subsequent synchronous work.
+     *
+     * @internal
+     */
+    public function flushActiveRequests(float $maxWaitSeconds = 0.2): void
+    {
+        if ($this->curl !== null) {
+            $this->curl->flushActiveRequests($maxWaitSeconds);
+        }
+    }
+
+    /**
      * @internal
      *
      * @param  int|null $index For internal use only, the job id

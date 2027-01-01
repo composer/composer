@@ -616,6 +616,26 @@ class InstallationManager
 
     public function notifyInstalls(IOInterface $io): void
     {
+        $wait = $this->notifyInstallsAsync($io);
+        if ($wait !== null) {
+            $wait();
+        }
+    }
+
+    /**
+     * Starts sending install notifications asynchronously and returns a callback to wait for them to finish.
+     *
+     * @internal
+     * @return (\Closure(): void)|null
+     */
+    public function notifyInstallsAsync(IOInterface $io): ?\Closure
+    {
+        if (count($this->notifiablePackages) === 0) {
+            $this->reset();
+
+            return null;
+        }
+
         $promises = [];
 
         try {
@@ -674,11 +694,21 @@ class InstallationManager
                 $promises[] = $this->loop->getHttpDownloader()->add($repoUrl, $opts);
             }
 
-            $this->loop->wait($promises);
+            $this->loop->getHttpDownloader()->flushActiveRequests();
         } catch (\Exception $e) {
+            $this->reset();
+
+            return null;
         }
 
-        $this->reset();
+        return function () use ($promises): void {
+            try {
+                $this->loop->wait($promises);
+            } catch (\Exception $e) {
+            }
+
+            $this->reset();
+        };
     }
 
     private function markForNotification(PackageInterface $package): void
