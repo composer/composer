@@ -436,6 +436,8 @@ EOT
             'apcu-autoloader' => [$booleanValidator, $booleanNormalizer],
             'prepend-autoloader' => [$booleanValidator, $booleanNormalizer],
             'update-with-minimal-changes' => [$booleanValidator, $booleanNormalizer],
+            'allow-missing-requirements' => [$booleanValidator, $booleanNormalizer],
+            'cache-read-only' => [$booleanValidator, $booleanNormalizer],
             'disable-tls' => [$booleanValidator, $booleanNormalizer],
             'secure-http' => [$booleanValidator, $booleanNormalizer],
             'source-fallback' => [$booleanValidator, $booleanNormalizer],
@@ -562,7 +564,7 @@ EOT
                     return $vals;
                 },
             ],
-            'gitlab-domains' => [
+            'gitlab-domains' => $domainsValidatorAndNormalizer = [
                 static function ($vals) {
                     if (!is_array($vals)) {
                         return 'array expected';
@@ -574,6 +576,8 @@ EOT
                     return $vals;
                 },
             ],
+            'forgejo-domains' => $domainsValidatorAndNormalizer,
+            'secure-svn-domains' => $domainsValidatorAndNormalizer,
             'audit.ignore-severity' => $ignoreSeverityValidatorAndNormalizer = [
                 static function ($vals) {
                     if (!is_array($vals)) {
