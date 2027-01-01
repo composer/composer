@@ -183,10 +183,19 @@ class InstallationManager
     {
         /** @var array<callable(): ?PromiseInterface<void|null>> $cleanupPromises */
         $cleanupPromises = [];
+        /** @var bool $repoDirty */
+        $repoDirty = false;
 
-        $signalHandler = SignalHandler::create([SignalHandler::SIGINT, SignalHandler::SIGTERM, SignalHandler::SIGHUP], function (string $signal, SignalHandler $handler) use (&$cleanupPromises): void {
+        $signalHandler = SignalHandler::create([SignalHandler::SIGINT, SignalHandler::SIGTERM, SignalHandler::SIGHUP], function (string $signal, SignalHandler $handler) use (&$cleanupPromises, &$repoDirty, $repo, $devMode): void {
             $this->io->writeError('Received '.$signal.', aborting', true, IOInterface::DEBUG);
             $this->runCleanup($cleanupPromises);
+            if ($repoDirty) {
+                try {
+                    $repo->write($devMode, $this);
+                    $repoDirty = false;
+                } catch (\Throwable $e) {
+                }
+            }
             if ($this->io instanceof ConsoleIO) {
                 $this->io->writeProgramStatus(ProgramStatus::idle());
             }
@@ -222,7 +231,7 @@ class InstallationManager
             }
 
             foreach ($batches as $batchToExecute) {
-                $this->downloadAndExecuteBatch($repo, $batchToExecute, $cleanupPromises, $devMode, $runScripts, $downloadOnly, $operations);
+                $this->downloadAndExecuteBatch($repo, $batchToExecute, $cleanupPromises, $devMode, $runScripts, $downloadOnly, $operations, $repoDirty);
             }
         } catch (\Exception $e) {
             $this->runCleanup($cleanupPromises);
@@ -247,7 +256,7 @@ class InstallationManager
      * @param OperationInterface[] $allOperations Complete list of operations to be executed in the install job, used for event listeners
      * @phpstan-param array<callable(): ?PromiseInterface<void|null>> $cleanupPromises
      */
-    private function downloadAndExecuteBatch(InstalledRepositoryInterface $repo, array $operations, array &$cleanupPromises, bool $devMode, bool $runScripts, bool $downloadOnly, array $allOperations): void
+    private function downloadAndExecuteBatch(InstalledRepositoryInterface $repo, array $operations, array &$cleanupPromises, bool $devMode, bool $runScripts, bool $downloadOnly, array $allOperations, bool &$repoDirty): void
     {
         $promises = [];
 
@@ -324,7 +333,7 @@ class InstallationManager
         }
 
         foreach ($batches as $batchToExecute) {
-            $this->executeBatch($repo, $batchToExecute, $cleanupPromises, $devMode, $runScripts, $allOperations);
+            $this->executeBatch($repo, $batchToExecute, $cleanupPromises, $devMode, $runScripts, $allOperations, $repoDirty);
         }
     }
 
@@ -333,84 +342,105 @@ class InstallationManager
      * @param OperationInterface[] $allOperations Complete list of operations to be executed in the install job, used for event listeners
      * @phpstan-param array<callable(): ?PromiseInterface<void|null>> $cleanupPromises
      */
-    private function executeBatch(InstalledRepositoryInterface $repo, array $operations, array $cleanupPromises, bool $devMode, bool $runScripts, array $allOperations): void
+    private function executeBatch(InstalledRepositoryInterface $repo, array $operations, array $cleanupPromises, bool $devMode, bool $runScripts, array $allOperations, bool &$repoDirty): void
     {
         $promises = [];
         $postExecCallbacks = [];
+        $exception = null;
 
-        foreach ($operations as $index => $operation) {
-            $opType = $operation->getOperationType();
+        try {
+            foreach ($operations as $index => $operation) {
+                $opType = $operation->getOperationType();
 
-            // ignoring alias ops as they don't need to execute anything
-            if (!in_array($opType, ['update', 'install', 'uninstall'], true)) {
-                // output alias ops in debug verbosity as they have no output otherwise
-                if ($this->io->isDebug()) {
-                    $this->io->writeError('  - ' . $operation->show(false));
+                // ignoring alias ops as they don't need to execute anything
+                if (!in_array($opType, ['update', 'install', 'uninstall'], true)) {
+                    // output alias ops in debug verbosity as they have no output otherwise
+                    if ($this->io->isDebug()) {
+                        $this->io->writeError('  - ' . $operation->show(false));
+                    }
+                    $this->{$opType}($repo, $operation);
+                    $repoDirty = true;
+
+                    continue;
                 }
-                $this->{$opType}($repo, $operation);
 
-                continue;
+                if ($opType === 'update') {
+                    /** @var UpdateOperation $operation */
+                    $package = $operation->getTargetPackage();
+                    $initialPackage = $operation->getInitialPackage();
+                } else {
+                    /** @var InstallOperation|MarkAliasInstalledOperation|MarkAliasUninstalledOperation|UninstallOperation $operation */
+                    $package = $operation->getPackage();
+                    $initialPackage = null;
+                }
+
+                $installer = $this->getInstaller($package->getType());
+
+                $eventName = [
+                    'install' => PackageEvents::PRE_PACKAGE_INSTALL,
+                    'update' => PackageEvents::PRE_PACKAGE_UPDATE,
+                    'uninstall' => PackageEvents::PRE_PACKAGE_UNINSTALL,
+                ][$opType];
+
+                if ($runScripts && $this->eventDispatcher !== null) {
+                    $this->eventDispatcher->dispatchPackageEvent($eventName, $devMode, $repo, $allOperations, $operation);
+                }
+
+                $dispatcher = $this->eventDispatcher;
+                $io = $this->io;
+
+                $promise = $installer->prepare($opType, $package, $initialPackage);
+                if (!$promise instanceof PromiseInterface) {
+                    $promise = \React\Promise\resolve(null);
+                }
+
+                $promise = $promise->then(function () use ($opType, $repo, $operation) {
+                    return $this->{$opType}($repo, $operation);
+                })->then($cleanupPromises[$index])
+                ->then(static function () use (&$repoDirty): void {
+                    $repoDirty = true;
+                }, static function ($e) use ($opType, $package, $io): void {
+                    $io->writeError('    <error>' . ucfirst($opType) .' of '.$package->getPrettyName().' failed</error>');
+
+                    throw $e;
+                });
+
+                $eventName = [
+                    'install' => PackageEvents::POST_PACKAGE_INSTALL,
+                    'update' => PackageEvents::POST_PACKAGE_UPDATE,
+                    'uninstall' => PackageEvents::POST_PACKAGE_UNINSTALL,
+                ][$opType];
+
+                if ($runScripts && $dispatcher !== null) {
+                    $postExecCallbacks[] = static function () use ($dispatcher, $eventName, $devMode, $repo, $allOperations, $operation): void {
+                        $dispatcher->dispatchPackageEvent($eventName, $devMode, $repo, $allOperations, $operation);
+                    };
+                }
+
+                $promises[] = $promise;
             }
 
-            if ($opType === 'update') {
-                /** @var UpdateOperation $operation */
-                $package = $operation->getTargetPackage();
-                $initialPackage = $operation->getInitialPackage();
-            } else {
-                /** @var InstallOperation|MarkAliasInstalledOperation|MarkAliasUninstalledOperation|UninstallOperation $operation */
-                $package = $operation->getPackage();
-                $initialPackage = null;
+            // execute all prepare => installs/updates/removes => cleanup steps
+            if (count($promises) > 0) {
+                $this->waitOnPromises($promises);
             }
-
-            $installer = $this->getInstaller($package->getType());
-
-            $eventName = [
-                'install' => PackageEvents::PRE_PACKAGE_INSTALL,
-                'update' => PackageEvents::PRE_PACKAGE_UPDATE,
-                'uninstall' => PackageEvents::PRE_PACKAGE_UNINSTALL,
-            ][$opType];
-
-            if ($runScripts && $this->eventDispatcher !== null) {
-                $this->eventDispatcher->dispatchPackageEvent($eventName, $devMode, $repo, $allOperations, $operation);
-            }
-
-            $dispatcher = $this->eventDispatcher;
-            $io = $this->io;
-
-            $promise = $installer->prepare($opType, $package, $initialPackage);
-            if (!$promise instanceof PromiseInterface) {
-                $promise = \React\Promise\resolve(null);
-            }
-
-            $promise = $promise->then(function () use ($opType, $repo, $operation) {
-                return $this->{$opType}($repo, $operation);
-            })->then($cleanupPromises[$index])
-            ->then(function () use ($devMode, $repo): void {
-                $repo->write($devMode, $this);
-            }, static function ($e) use ($opType, $package, $io): void {
-                $io->writeError('    <error>' . ucfirst($opType) .' of '.$package->getPrettyName().' failed</error>');
-
-                throw $e;
-            });
-
-            $eventName = [
-                'install' => PackageEvents::POST_PACKAGE_INSTALL,
-                'update' => PackageEvents::POST_PACKAGE_UPDATE,
-                'uninstall' => PackageEvents::POST_PACKAGE_UNINSTALL,
-            ][$opType];
-
-            if ($runScripts && $dispatcher !== null) {
-                $postExecCallbacks[] = static function () use ($dispatcher, $eventName, $devMode, $repo, $allOperations, $operation): void {
-                    $dispatcher->dispatchPackageEvent($eventName, $devMode, $repo, $allOperations, $operation);
-                };
-            }
-
-            $promises[] = $promise;
+        } catch (\Throwable $e) {
+            $exception = $e;
         }
 
-        // execute all prepare => installs/updates/removes => cleanup steps
-        if (count($promises) > 0) {
-            $this->waitOnPromises($promises);
+        if ($repoDirty) {
+            try {
+                $repo->write($devMode, $this);
+                $repoDirty = false;
+            } catch (\Throwable $writeException) {
+                if ($exception === null) {
+                    throw $writeException;
+                }
+            }
+        }
+
+        if ($exception !== null) {
+            throw $exception;
         }
 
         Platform::workaroundFilesystemIssues();
