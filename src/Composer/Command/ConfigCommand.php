@@ -942,20 +942,15 @@ EOT
 
             $value = $values[0];
             if ($input->getOption('json')) {
-                $value = JsonFile::parseJson($value);
-                if ($input->getOption('merge')) {
-                    $currentValue = $this->configFile->read();
+                JsonFile::parseJson($value);
+                $value = self::decodeJsonObjects($value);
+                if ($input->getOption('merge') && (is_array($value) || $value instanceof \stdClass)) {
+                    $currentValue = self::decodeJsonObjects((string) file_get_contents($this->configFile->getPath()));
                     $bits = explode('.', $settingKey);
                     foreach ($bits as $bit) {
-                        $currentValue = $currentValue[$bit] ?? null;
+                        $currentValue = ((array) $currentValue)[$bit] ?? null;
                     }
-                    if (is_array($currentValue) && is_array($value)) {
-                        if (array_is_list($currentValue) && array_is_list($value)) {
-                            $value = array_merge($currentValue, $value);
-                        } else {
-                            $value = $value + $currentValue;
-                        }
-                    }
+                    $value = self::mergeJsonValues($currentValue, $value);
                 }
             }
             $this->configSource->addProperty($settingKey, $value);
@@ -1340,5 +1335,45 @@ EOT
         }
 
         return array_merge(...$keys);
+    }
+
+    /**
+     * Decodes valid JSON without assoc, so empty objects do not turn into empty lists
+     *
+     * @return mixed
+     */
+    private static function decodeJsonObjects(string $json)
+    {
+        $value = json_decode($json);
+        // PHP objects cannot have a key starting with a null byte
+        if (null === $value && JSON_ERROR_NONE !== json_last_error()) {
+            throw new \RuntimeException('Could not decode JSON: '.json_last_error_msg());
+        }
+
+        return $value;
+    }
+
+    /**
+     * Merges two values decoded from JSON without assoc, $value wins over $currentValue
+     *
+     * @param mixed $currentValue
+     * @param mixed[]|\stdClass $value
+     * @return mixed[]|\stdClass
+     */
+    private static function mergeJsonValues($currentValue, $value)
+    {
+        if (!is_array($currentValue) && !$currentValue instanceof \stdClass) {
+            return $value;
+        }
+
+        // an object with the keys 0, 1, ... is added to a list like another list
+        $hasList = is_array($currentValue) || is_array($value);
+        $currentValue = (array) $currentValue;
+        $value = (array) $value;
+        if ($hasList && array_is_list($currentValue) && array_is_list($value)) {
+            return array_merge($currentValue, $value);
+        }
+
+        return (object) ($value + $currentValue);
     }
 }

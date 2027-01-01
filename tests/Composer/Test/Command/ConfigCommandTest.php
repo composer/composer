@@ -14,6 +14,7 @@ namespace Composer\Test\Command;
 
 use Composer\Test\TestCase;
 use RuntimeException;
+use Seld\JsonLint\ParsingException;
 
 final class ConfigCommandTest extends TestCase
 {
@@ -44,6 +45,63 @@ final class ConfigCommandTest extends TestCase
         $appTester->assertCommandIsSuccessful($appTester->getDisplay());
 
         self::assertSame($expected, json_decode((string) file_get_contents('composer.json'), true));
+    }
+
+    /**
+     * @dataProvider provideExtraJsonUpdates
+     */
+    public function testConfigExtraJsonKeepsEmptyObjects(string $extra, string $key, string $value, bool $merge, string $expected): void
+    {
+        $this->initTempComposer();
+        file_put_contents('composer.json', '{"extra": '.$extra.'}');
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'config', 'setting-key' => $key, 'setting-value' => [$value], '--json' => true, '--merge' => $merge]);
+
+        $appTester->assertCommandIsSuccessful($appTester->getDisplay());
+
+        self::assertSame('{"extra":'.$expected.'}', json_encode(json_decode((string) file_get_contents('composer.json'))));
+    }
+
+    /**
+     * @testWith ["{\"foo\":{\"a\":1}}", "{\"\\u0000b\":1}"]
+     *           ["{\"foo\":{\"a\":1,\"\\u0000b\":1}}", "{\"c\":1}"]
+     */
+    public function testConfigExtraJsonWithInvalidPropertyName(string $extra, string $value): void
+    {
+        $this->initTempComposer();
+        $contents = '{"extra": '.$extra.'}';
+        file_put_contents('composer.json', $contents);
+
+        try {
+            $this->getApplicationTester()->run(['command' => 'config', 'setting-key' => 'extra.foo', 'setting-value' => [$value], '--json' => true, '--merge' => true]);
+            self::fail('Expected an exception');
+        } catch (\RuntimeException|ParsingException $e) {
+            // newer versions of seld/jsonlint reject such a key when composer.json is read
+            self::assertStringContainsString('The decoded property name is invalid', $e->getMessage());
+        }
+
+        self::assertSame($contents, file_get_contents('composer.json'));
+    }
+
+    public static function provideExtraJsonUpdates(): \Generator
+    {
+        yield 'set empty object' => ['{}', 'extra.foo', '{}', false, '{"foo":{}}'];
+        yield 'set empty list' => ['{}', 'extra.foo', '[]', false, '{"foo":[]}'];
+        yield 'set nested empty object' => ['{"foo":{"a":1}}', 'extra.foo.bar', '{"b":{},"c":[]}', false, '{"foo":{"a":1,"bar":{"b":{},"c":[]}}}'];
+        yield 'set when composer.json has to be rewritten' => ['{"\u0066oo":1}', 'extra.foo', '{"b":{}}', false, '{"foo":{"b":{}}}'];
+        yield 'merge keeps nested empty object' => ['{"foo":{"a":{},"b":[]}}', 'extra.foo', '{"c":1}', true, '{"foo":{"c":1,"a":{},"b":[]}}'];
+        yield 'merge into empty object' => ['{"foo":{}}', 'extra.foo', '{"a":{}}', true, '{"foo":{"a":{}}}'];
+        yield 'merge empty object into empty object' => ['{"foo":{}}', 'extra.foo', '{}', true, '{"foo":{}}'];
+        yield 'merge empty object into object' => ['{"foo":{"a":1}}', 'extra.foo', '{}', true, '{"foo":{"a":1}}'];
+        yield 'merge list into empty object' => ['{"foo":{}}', 'extra.foo', '["a"]', true, '{"foo":["a"]}'];
+        yield 'merge lists of objects' => ['{"foo":[{}]}', 'extra.foo', '[{"a":{}}]', true, '{"foo":[{},{"a":{}}]}'];
+        yield 'merge objects with numeric keys' => ['{"foo":{"0":"x"}}', 'extra.foo', '{"0":"y"}', true, '{"foo":{"0":"y"}}'];
+        yield 'merge object with numeric keys into list' => ['{"foo":["x"]}', 'extra.foo', '{"0":"y"}', true, '{"foo":["x","y"]}'];
+        yield 'merge list into object with numeric keys' => ['{"foo":{"0":"x"}}', 'extra.foo', '["y"]', true, '{"foo":["x","y"]}'];
+        yield 'merge object with numeric keys into empty list' => ['{"foo":[]}', 'extra.foo', '{"0":"x"}', true, '{"foo":["x"]}'];
+        yield 'merge empty list into object with numeric keys' => ['{"foo":{"0":"x"}}', 'extra.foo', '[]', true, '{"foo":["x"]}'];
+        yield 'merge into missing key' => ['{}', 'extra.foo', '{"a":{}}', true, '{"foo":{"a":{}}}'];
     }
 
     public static function provideConfigUpdates(): \Generator
