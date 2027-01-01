@@ -293,6 +293,38 @@ final class InstallationManagerTest extends TestCase
         $manager->ensureBinariesPresence($package);
     }
 
+    public function testExecuteSkipsPluginBatchSplittingWhenPluginsDisabled(): void
+    {
+        $waitBatchSizes = [];
+        $loop = $this->getMockBuilder('Composer\Util\Loop')->disableOriginalConstructor()->getMock();
+        $loop->expects($this->exactly(2))
+            ->method('wait')
+            ->willReturnCallback(static function (array $promises) use (&$waitBatchSizes): void {
+                $waitBatchSizes[] = count($promises);
+            });
+
+        $manager = new InstallationManager($loop, $this->io);
+        $manager->addInstaller(new NoopInstaller());
+        $manager->disablePlugins();
+
+        $lib1 = $this->createPackageMock();
+        $lib1->method('getType')->willReturn('library');
+        $plugin = $this->createPackageMock();
+        $plugin->method('getType')->willReturn('composer-plugin');
+        $plugin->method('getExtra')->willReturn(['plugin-modifies-downloads' => true]);
+        $lib2 = $this->createPackageMock();
+        $lib2->method('getType')->willReturn('library');
+
+        $manager->execute($this->repository, [
+            new InstallOperation($lib1),
+            new InstallOperation($plugin),
+            new InstallOperation($lib2),
+        ]);
+
+        // 1 download batch of 3 + 1 install batch of 3 (no splitting on plugin)
+        self::assertSame([3, 3], $waitBatchSizes);
+    }
+
     /**
      * @return \Composer\Installer\InstallerInterface&\PHPUnit\Framework\MockObject\MockObject
      */

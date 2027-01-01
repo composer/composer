@@ -49,6 +49,14 @@ class PluginInstaller extends LibraryInstaller
     }
 
     /**
+     * @internal
+     */
+    public function arePluginsDisabled(): bool
+    {
+        return $this->getPluginManager()->arePluginsDisabled('local');
+    }
+
+    /**
      * @inheritDoc
      */
     public function prepare($type, PackageInterface $package, ?PackageInterface $prevPackage = null)
