@@ -61,16 +61,17 @@ php composer.phar init
 
 ### Options
 
-* **--name:** Name of the package.
+* **--name:** Name of the package. Also see [COMPOSER_DEFAULT_VENDOR](#composer_default_vendor).
 * **--description:** Description of the package.
-* **--author:** Author name of the package.
+* **--author:** Author name of the package. Also see [COMPOSER_DEFAULT_AUTHOR](#composer_default_author)
+  and [COMPOSER_DEFAULT_EMAIL](#composer_default_email).
 * **--type:** Type of package.
 * **--homepage:** Homepage of the package.
 * **--require:** Package to require with a version constraint. Should be
   in format `foo/bar:1.0.0`.
 * **--require-dev:** Development requirements, see **--require**.
 * **--stability (-s):** Value for the `minimum-stability` field.
-* **--license (-l):** License of package.
+* **--license (-l):** License of package. Also see [COMPOSER_DEFAULT_LICENSE](#composer_default_license).
 * **--repository:** Provide one (or more) custom repositories. They will be stored
   in the generated composer.json, and used for auto-completion when prompting for
   the list of requires. Every repository can be either an HTTP URL pointing
@@ -1347,6 +1348,23 @@ and container builds.
 
 By setting this environmental value, you can set a path to a certificate bundle
 file to be used during SSL/TLS peer verification.
+
+### COMPOSER_DEFAULT_AUTHOR
+
+Sets the default author name for the `init` command. Defaults to `user.name` from your git config.
+
+### COMPOSER_DEFAULT_EMAIL
+
+Sets the default author email for the `init` command. Defaults to `user.email` from your git config.
+
+### COMPOSER_DEFAULT_LICENSE
+
+Sets the default license for the `init` command when run interactively.
+
+### COMPOSER_DEFAULT_VENDOR
+
+Sets the default vendor name for the `init` command. Defaults to `github.user` from your git config,
+or else your system username.
 
 ### COMPOSER_DISABLE_XDEBUG_WARN
 
