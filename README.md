@@ -81,6 +81,8 @@ Security Reports
 
 Please send any sensitive issue to [security@packagist.org](mailto:security@packagist.org). Thanks!
 
+See the [security model](doc/articles/security.md) documentation for what is considered a vulnerability.
+
 Sponsors
 --------
 
