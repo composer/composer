@@ -18,7 +18,8 @@ use React\Promise\PromiseInterface;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Symfony\Component\Filesystem\Exception\IOException;
-use Symfony\Component\Finder\Finder;
+use Symfony\Component\Finder\Exception\AccessDeniedException;
+use Symfony\Component\Finder\Exception\DirectoryNotFoundException;
 
 /**
  * @author Jordi Boggiano <j.boggiano@seld.be>
@@ -57,13 +58,26 @@ class Filesystem
      */
     public function isDirEmpty(string $dir)
     {
-        $finder = Finder::create()
-            ->ignoreVCS(false)
-            ->ignoreDotFiles(false)
-            ->depth(0)
-            ->in($dir);
+        $handle = @opendir($dir);
+        if (false === $handle) {
+            if (!is_dir($dir)) {
+                throw new DirectoryNotFoundException(sprintf('The "%s" directory does not exist.', $dir));
+            }
 
-        return \count($finder) === 0;
+            throw new AccessDeniedException(sprintf('Failed to open directory "%s".', $dir));
+        }
+
+        try {
+            while (false !== ($entry = readdir($handle))) {
+                if ($entry !== '.' && $entry !== '..') {
+                    return false;
+                }
+            }
+        } finally {
+            closedir($handle);
+        }
+
+        return true;
     }
 
     /**
@@ -80,14 +94,25 @@ class Filesystem
         }
 
         if (is_dir($dir)) {
-            $finder = Finder::create()
-                ->ignoreVCS(false)
-                ->ignoreDotFiles(false)
-                ->depth(0)
-                ->in($dir);
+            $handle = @opendir($dir);
+            if (false === $handle) {
+                throw new AccessDeniedException(sprintf('Failed to open directory "%s".', $dir));
+            }
 
-            foreach ($finder as $path) {
-                $this->remove((string) $path);
+            $entries = [];
+            try {
+                while (false !== ($entry = readdir($handle))) {
+                    if ($entry !== '.' && $entry !== '..') {
+                        $entries[] = $entry;
+                    }
+                }
+            } finally {
+                closedir($handle);
+            }
+
+            $basePath = rtrim($dir, '/\\');
+            foreach ($entries as $entry) {
+                $this->remove($basePath . DIRECTORY_SEPARATOR . $entry);
             }
         }
     }
