@@ -835,6 +835,11 @@ EOF;
 
         foreach ($packageMap as $item) {
             $package = $item[0];
+            // dev packages are not autoloaded outside dev mode, so they cannot provide extensions there
+            if ($this->devMode !== true && in_array($package->getName(), $devPackageNames, true)) {
+                continue;
+            }
+
             foreach (array_merge($package->getReplaces(), $package->getProvides()) as $link) {
                 if (Preg::isMatch('{^ext-(.+)$}iD', $link->getTarget(), $match)) {
                     $extensionProviders[$match[1]][] = $link->getConstraint();

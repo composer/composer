@@ -2093,6 +2093,43 @@ EOF;
         }
     }
 
+    public function testPlatformCheckIgnoresDevExtensionProvidersOutsideDevMode(): void
+    {
+        $this->assertPlatformCheckWithDevExtensionProvider(false);
+
+        self::assertFileExists($this->vendorDir . '/composer/platform_check.php');
+        self::assertStringContainsString("extension_loaded('foo')", (string) file_get_contents($this->vendorDir . '/composer/platform_check.php'));
+    }
+
+    public function testPlatformCheckUsesDevExtensionProvidersInDevMode(): void
+    {
+        $this->assertPlatformCheckWithDevExtensionProvider(true);
+
+        self::assertFileDoesNotExist($this->vendorDir . '/composer/platform_check.php');
+    }
+
+    private function assertPlatformCheckWithDevExtensionProvider(bool $devMode): void
+    {
+        $versionParser = new VersionParser();
+        $rootPackage = new RootPackage('root/a', '1.0', '1.0');
+
+        $prod = new Package('prod/needs-ext', '1.0', '1.0');
+        $prod->setRequires(['ext-foo' => new Link('prod/needs-ext', 'ext-foo', $versionParser->parseConstraints('*'))]);
+        $dev = new Package('dev/polyfill', '1.0', '1.0');
+        $dev->setProvides(['ext-foo' => new Link('dev/polyfill', 'ext-foo', $versionParser->parseConstraints('*'), Link::TYPE_PROVIDE)]);
+
+        $repository = $this->getMockBuilder('Composer\Repository\InstalledRepositoryInterface')->getMock();
+        $repository->expects($this->any())
+            ->method('getCanonicalPackages')
+            ->willReturn([$prod, $dev]);
+        $repository->expects($this->any())
+            ->method('getDevPackageNames')
+            ->willReturn(['dev/polyfill']);
+
+        $this->generator->setDevMode($devMode);
+        $this->generator->dump($this->config, $repository, $rootPackage, $this->im, 'composer', true, '_1');
+    }
+
     /**
      * @return array<string, mixed[]>
      */
