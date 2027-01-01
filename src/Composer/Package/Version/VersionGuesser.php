@@ -159,34 +159,107 @@ class VersionGuesser
         $isDetached = false;
 
         // try to fetch current version from git branch
-        if (0 === $this->process->execute(['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'], $output, $path)) {
+        $gitVersion = GitUtil::getVersion($this->process);
+        $useFormat = $gitVersion !== null && version_compare($gitVersion, '2.13.0', '>=');
+        $branchCmd = $useFormat
+            ? ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)']
+            : ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'];
+
+        if (0 === $this->process->execute($branchCmd, $output, $path)) {
             $branches = [];
             $isFeatureBranch = false;
+            $lines = $this->process->splitLines($output);
 
-            // find current branch and collect all branch names
-            foreach ($this->process->splitLines($output) as $branch) {
-                if ($branch && Preg::isMatchStrictGroups('{^(?:\* ) *(\(no branch\)|\(detached from \S+\)|\(HEAD detached at \S+\)|\S+) *([a-f0-9]+) .*$}', $branch, $match)) {
-                    if (
-                        $match[1] === '(no branch)'
-                        || strpos($match[1], '(detached ') === 0
-                        || strpos($match[1], '(HEAD detached at') === 0
+            if ($useFormat) {
+                // find current branch first
+                foreach ($lines as $line) {
+                    if (!str_starts_with($line, '* ')) {
+                        continue;
+                    }
+
+                    if (!Preg::isMatchStrictGroups('{^\* (.+) ([a-f0-9]+)$}', $line, $match)) {
+                        break;
+                    }
+
+                    $ref = $match[1];
+                    $sha = $match[2];
+
+                    if (str_starts_with($ref, 'refs/heads/')) {
+                        $branchName = substr($ref, 11);
+                        $version = $this->versionParser->normalizeBranch($branchName);
+                        $prettyVersion = 'dev-' . $branchName;
+                        $isFeatureBranch = $this->isFeatureBranch($packageConfig, $branchName);
+                    } elseif (
+                        $ref === '(no branch)'
+                        || str_starts_with($ref, '(detached ')
+                        || str_starts_with($ref, '(HEAD detached at')
                     ) {
-                        $version = 'dev-' . $match[2];
+                        $version = 'dev-' . $sha;
                         $prettyVersion = $version;
                         $isFeatureBranch = true;
                         $isDetached = true;
                     } else {
-                        $version = $this->versionParser->normalizeBranch($match[1]);
-                        $prettyVersion = 'dev-' . $match[1];
-                        $isFeatureBranch = $this->isFeatureBranch($packageConfig, $match[1]);
+                        break;
                     }
 
-                    $commit = $match[2];
+                    $commit = $sha;
+                    break;
                 }
 
-                if ($branch && !Preg::isMatchStrictGroups('{^ *.+/HEAD }', $branch)) {
-                    if (Preg::isMatchStrictGroups('{^(?:\* )? *((?:remotes/(?:origin|upstream)/)?[^\s/]+) *([a-f0-9]+) .*$}', $branch, $match)) {
-                        $branches[] = $match[1];
+                // only collect candidate branches if we are on a feature branch
+                if ($isFeatureBranch) {
+                    foreach ($lines as $line) {
+                        $line = str_starts_with($line, '* ') ? substr($line, 2) : ltrim($line, ' ');
+                        $lastSpace = strrpos($line, ' ');
+                        if (false === $lastSpace) {
+                            continue;
+                        }
+
+                        $ref = substr($line, 0, $lastSpace);
+                        if (str_starts_with($ref, 'refs/heads/')) {
+                            $name = substr($ref, 11);
+                            if (!str_contains($name, '/')) {
+                                $branches[] = $name;
+                            }
+                        } elseif (str_starts_with($ref, 'refs/remotes/origin/')) {
+                            $name = substr($ref, 20);
+                            if ($name !== 'HEAD' && !str_contains($name, '/')) {
+                                $branches[] = substr($ref, 5);
+                            }
+                        } elseif (str_starts_with($ref, 'refs/remotes/upstream/')) {
+                            $name = substr($ref, 22);
+                            if ($name !== 'HEAD' && !str_contains($name, '/')) {
+                                $branches[] = substr($ref, 5);
+                            }
+                        }
+                    }
+                }
+            } else {
+                // find current branch and collect all branch names (legacy git < 2.13)
+                foreach ($lines as $branch) {
+                    if ($branch && str_starts_with($branch, '* ') && Preg::isMatchStrictGroups('{^(?:\* ) *(\(no branch\)|\(detached from \S+\)|\(HEAD detached at \S+\)|\S+) *([a-f0-9]+) .*$}', $branch, $match)) {
+                        if (
+                            $match[1] === '(no branch)'
+                            || strpos($match[1], '(detached ') === 0
+                            || strpos($match[1], '(HEAD detached at') === 0
+                        ) {
+                            $version = 'dev-' . $match[2];
+                            $prettyVersion = $version;
+                            $isFeatureBranch = true;
+                            $isDetached = true;
+                        } else {
+                            $version = $this->versionParser->normalizeBranch($match[1]);
+                            $prettyVersion = 'dev-' . $match[1];
+                            $isFeatureBranch = $this->isFeatureBranch($packageConfig, $match[1]);
+                        }
+
+                        $commit = $match[2];
+                    }
+
+                    if ($branch && !Preg::isMatchStrictGroups('{^ *.+/HEAD }', $branch)) {
+                        if (Preg::isMatchStrictGroups('{^(?:\* )? *((?:remotes/(?:origin|upstream)/)?[^\s/]+) *([a-f0-9]+) .*$}', $branch, $match)) {
+                            $branches[] = $match[1];
+                        }
                     }
                 }
             }
@@ -196,7 +269,7 @@ class VersionGuesser
                 $featurePrettyVersion = $prettyVersion;
 
                 // try to find the best (nearest) version branch to assume this feature's version
-                $result = $this->guessFeatureVersion($packageConfig, $version, $branches, ['git', 'rev-list', '%candidate%..%branch%'], $path);
+                $result = $this->guessFeatureVersion($packageConfig, $version, $branches, ['git', 'rev-list', '--count', '%candidate%..%branch%'], $path, true);
                 $version = $result['version'];
                 $prettyVersion = $result['pretty_version'];
             }
@@ -326,7 +399,7 @@ class VersionGuesser
      *
      * @return array{version: string|null, pretty_version: string|null}
      */
-    private function guessFeatureVersion(array $packageConfig, ?string $version, array $branches, array $scmCmdline, string $path): array
+    private function guessFeatureVersion(array $packageConfig, ?string $version, array $branches, array $scmCmdline, string $path, bool $outputIsCount = false): array
     {
         $prettyVersion = $version;
 
@@ -377,18 +450,19 @@ class VersionGuesser
                     $cmdLine = array_map(static function (string $component) use ($candidate, $branch): string {
                         return str_replace(['%candidate%', '%branch%'], [$candidate, $branch], $component);
                     }, $scmCmdline);
-                    $promises[] = $this->process->executeAsync($cmdLine, $path)->then(function (Process $process) use (&$lastIndex, $index, &$length, &$version, &$prettyVersion, $candidateVersion, &$promises): void {
+                    $promises[] = $this->process->executeAsync($cmdLine, $path)->then(function (Process $process) use (&$lastIndex, $index, &$length, &$version, &$prettyVersion, $candidateVersion, &$promises, $outputIsCount): void {
                         if (!$process->isSuccessful()) {
                             return;
                         }
 
                         $output = $process->getOutput();
+                        $distance = $outputIsCount ? (int) trim($output) : strlen($output);
                         // overwrite existing if we have a shorter diff, or we have an equal diff and an index that comes later in the array (i.e. older version)
                         // as newer versions typically have more commits, if the feature branch is based on a newer branch it should have a longer diff to the old version
                         // but if it doesn't and they have equal diffs, then it probably is based on the old version
-                        if (strlen($output) < $length || (strlen($output) === $length && $lastIndex < $index)) {
+                        if ($distance < $length || ($distance === $length && $lastIndex < $index)) {
                             $lastIndex = $index;
-                            $length = strlen($output);
+                            $length = $distance;
                             $version = $this->versionParser->normalizeBranch($candidateVersion);
                             $prettyVersion = 'dev-' . $candidateVersion;
                             if ($length === 0) {
