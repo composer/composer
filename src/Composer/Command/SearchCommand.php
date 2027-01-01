@@ -92,7 +92,16 @@ EOT
             $query = preg_quote($query);
         }
 
-        $results = $repos->search($query, $mode, $type, $io);
+        // a package can be found in several repositories, e.g. when it is installed, so list it
+        // once and only use the later results to fill in missing details
+        $results = [];
+        foreach ($repos->search($query, $mode, $type, $io) as $result) {
+            $name = strtolower($result['name']);
+            $results[$name] = array_filter($results[$name] ?? [], static function ($value): bool {
+                return !in_array($value, [null, ''], true);
+            }) + $result;
+        }
+        $results = array_values($results);
 
         if (\count($results) > 0 && $format === 'text') {
             $width = $this->getTerminalWidth();
