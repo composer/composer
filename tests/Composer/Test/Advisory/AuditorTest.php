@@ -1236,7 +1236,7 @@ Affected versions: <1.0.1', trim(str_replace("\r", '', $io->getOutput())));
         foreach ($ignoreSeverities as $severity) {
             $severityRules[$severity] = new IgnoreSeverityRule($severity);
         }
-        $advisories = new AdvisoriesPolicyConfig(false, $advisoriesAudit, $packageRules, $idRules, $severityRules);
+        $advisories = new AdvisoriesPolicyConfig(false, $advisoriesAudit, $packageRules, $idRules, $severityRules, ListPolicyConfig::AUDIT_REPORT);
 
         $abandonedIgnore = [];
         foreach ($ignoreAbandoned as $packageName => $reason) {
@@ -1545,5 +1545,318 @@ Affected versions: <1.0.1', trim(str_replace("\r", '', $io->getOutput())));
                 ['low' => null],
             ],
         ];
+    }
+
+    public function testAuditReportsPinnedNumberedBranch(): void
+    {
+        $result = (new Auditor())->audit($io = new BufferIO(), $this->pinnedRepoSet(['lcobucci/jwt' => ['PKSA-1' => '<=5.6.1']]), $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_REPORT), [$this->jwtPinned()], Auditor::FORMAT_JSON, false, null, ['lcobucci/jwt' => '482760068e']);
+
+        self::assertSame(Auditor::STATUS_OK, $result);
+        $json = json_decode($io->getOutput(), true);
+        self::assertSame([], $json['advisories']);
+        self::assertSame(['lcobucci/jwt' => ['version' => '5.6.x-dev', 'reference' => '482760068e', 'advisories' => ['PKSA-1']]], $json['pinned-dev-versions']);
+    }
+
+    public function testAuditReportsPinnedBranchAliasOnce(): void
+    {
+        $package = new CompletePackage('drupal/name', 'dev-1.x', 'dev-1.x');
+        $package->setSourceReference('ae5b791');
+        $alias = new CompleteAliasPackage($package, '1.9999999.9999999.9999999-dev', '1.x-dev');
+
+        (new Auditor())->audit($io = new BufferIO(), $this->pinnedRepoSet(['drupal/name' => ['SA-1' => '<1.6.0']]), $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_REPORT), [$package, $alias], Auditor::FORMAT_JSON, false, null, ['drupal/name' => 'ae5b791']);
+
+        $json = json_decode($io->getOutput(), true);
+        self::assertSame(['drupal/name' => ['version' => '1.x-dev', 'reference' => 'ae5b791', 'advisories' => ['SA-1']]], $json['pinned-dev-versions']);
+    }
+
+    public function testAuditPinnedShortBranchAlias(): void
+    {
+        $package = new CompletePackage('acme/lib', 'dev-master', 'dev-master');
+        $package->setSourceReference('abc1234');
+        $alias = new CompleteAliasPackage($package, '4.0.9999999.9999999-dev', '4.0-dev');
+
+        $json = $this->auditPinned([$package, $alias], ['acme/lib' => ['ID-1' => '>=4.0.0,<4.0.4']], ['acme/lib' => 'abc1234']);
+
+        self::assertSame(['ID-1'], $json['pinned-dev-versions']['acme/lib']['advisories']);
+    }
+
+    public function testAuditIgnoresUnpinnedDevBranches(): void
+    {
+        $json = $this->auditPinned([$this->jwtPinned()], ['lcobucci/jwt' => ['PKSA-1' => '<=5.6.1']], []);
+
+        self::assertArrayNotHasKey('pinned-dev-versions', $json);
+    }
+
+    public function testAuditPinnedBranchSkipsAdvisoryFixedInFirstRelease(): void
+    {
+        $json = $this->auditPinned([$this->jwtPinned()], ['lcobucci/jwt' => ['PKSA-1' => '<5.6.0']], ['lcobucci/jwt' => '482760068e']);
+
+        self::assertArrayNotHasKey('pinned-dev-versions', $json);
+    }
+
+    public function testAuditPinnedBranchSkipsPreReleaseOnlyAdvisory(): void
+    {
+        // known gap: commits before the first stable release of a branch are not covered
+        $json = $this->auditPinned([$this->jwtPinned()], ['lcobucci/jwt' => ['PKSA-1' => '>=5.6.0-beta1,<5.6.0-beta3']], ['lcobucci/jwt' => '482760068e']);
+
+        self::assertArrayNotHasKey('pinned-dev-versions', $json);
+    }
+
+    public function testAuditPinnedBranchMatchedByPointIsNotListed(): void
+    {
+        $package = new CompletePackage('lcobucci/jwt', '5.5.9999999.9999999-dev', '5.5.x-dev');
+        $package->setSourceReference('c98179c75e');
+
+        $json = $this->auditPinned([$package], ['lcobucci/jwt' => ['PKSA-1' => '<=5.6.1']], ['lcobucci/jwt' => 'c98179c75e']);
+
+        self::assertSame('PKSA-1', $json['advisories']['lcobucci/jwt'][0]['advisoryId']);
+        self::assertArrayNotHasKey('pinned-dev-versions', $json);
+    }
+
+    public function testAuditPinnedDevWithoutNumericAliasIsSkipped(): void
+    {
+        $package = new CompletePackage('phpmailer/phpmailer', 'dev-master', 'dev-master');
+        $package->setSourceReference('abc1234');
+        $alias = new CompleteAliasPackage($package, VersionParser::DEFAULT_BRANCH_ALIAS, VersionParser::DEFAULT_BRANCH_ALIAS);
+
+        $result = (new Auditor())->audit($io = new BufferIO(), $this->pinnedRepoSet(['phpmailer/phpmailer' => ['ID-1' => '*']]), $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_FAIL), [$package, $alias], Auditor::FORMAT_JSON, false, null, ['phpmailer/phpmailer' => 'abc1234']);
+
+        self::assertSame(Auditor::STATUS_OK, $result);
+        self::assertArrayNotHasKey('pinned-dev-versions', json_decode($io->getOutput(), true));
+    }
+
+    public function testAuditPinnedReferenceMismatchIsSkipped(): void
+    {
+        $json = $this->auditPinned([$this->jwtPinned('def5678abc')], ['lcobucci/jwt' => ['PKSA-1' => '<=5.6.1']], ['lcobucci/jwt' => 'abc1234']);
+
+        self::assertArrayNotHasKey('pinned-dev-versions', $json);
+    }
+
+    public function testAuditPinnedIgnoreSettingKeepsOutput(): void
+    {
+        $repoSet = $this->pinnedRepoSet(['lcobucci/jwt' => ['PKSA-1' => '<=5.6.1']]);
+        (new Auditor())->audit($ignored = new BufferIO(), $repoSet, $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_IGNORE), [$this->jwtPinned()], Auditor::FORMAT_JSON, false, null, ['lcobucci/jwt' => '482760068e']);
+        (new Auditor())->audit($unpinned = new BufferIO(), $repoSet, $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_REPORT), [$this->jwtPinned()], Auditor::FORMAT_JSON, false, null, []);
+
+        self::assertSame($unpinned->getOutput(), $ignored->getOutput());
+    }
+
+    public function testAuditPinnedOffWhenAdvisoriesIgnored(): void
+    {
+        $json = $this->auditPinned([$this->jwtPinned()], ['lcobucci/jwt' => ['PKSA-1' => '<=5.6.1']], ['lcobucci/jwt' => '482760068e'], ListPolicyConfig::AUDIT_REPORT, ListPolicyConfig::AUDIT_IGNORE);
+
+        self::assertArrayNotHasKey('pinned-dev-versions', $json);
+    }
+
+    /**
+     * @return iterable<string, array{0: array<string, list<IgnorePackageRule>>, 1: array<string, IgnoreIdRule>, 2: array<string, IgnoreSeverityRule>}>
+     */
+    public static function pinnedIgnoreProvider(): iterable
+    {
+        yield 'ignore-id' => [[], ['PKSA-1' => new IgnoreIdRule('PKSA-1')], []];
+        yield 'ignore package' => [['lcobucci/jwt' => [new IgnorePackageRule('lcobucci/jwt', new MatchAllConstraint())]], [], []];
+        yield 'ignore-severity' => [[], [], ['high' => new IgnoreSeverityRule('high')]];
+    }
+
+    /**
+     * @dataProvider pinnedIgnoreProvider
+     * @param array<string, list<IgnorePackageRule>> $ignore
+     * @param array<string, IgnoreIdRule> $ignoreId
+     * @param array<string, IgnoreSeverityRule> $ignoreSeverity
+     */
+    public function testAuditPinnedRespectsIgnores(array $ignore, array $ignoreId, array $ignoreSeverity): void
+    {
+        $policy = $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_REPORT, ListPolicyConfig::AUDIT_FAIL, $ignore, $ignoreId, $ignoreSeverity);
+        (new Auditor())->audit($io = new BufferIO(), $this->pinnedRepoSet(['lcobucci/jwt' => ['PKSA-1' => '<=5.6.1']]), $policy, [$this->jwtPinned()], Auditor::FORMAT_JSON, false, null, ['lcobucci/jwt' => '482760068e']);
+
+        $json = json_decode($io->getOutput(), true);
+        self::assertArrayNotHasKey('pinned-dev-versions', $json);
+        self::assertArrayNotHasKey('ignored-advisories', $json);
+    }
+
+    public function testAuditPinnedPlainOutput(): void
+    {
+        $advisories = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $advisories['ID-'.$i] = '<=5.6.1';
+        }
+        (new Auditor())->audit($io = new BufferIO(), $this->pinnedRepoSet(['lcobucci/jwt' => $advisories]), $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_REPORT), [$this->jwtPinned()], Auditor::FORMAT_PLAIN, false, null, ['lcobucci/jwt' => '482760068e']);
+
+        $output = $io->getOutput();
+        self::assertStringContainsString('No security vulnerability advisories found.', $output);
+        self::assertStringContainsString('Could not verify 1 pinned dev package against security advisories:', $output);
+        self::assertStringContainsString('  - lcobucci/jwt 5.6.x-dev#482760068e: 5 advisories (ID-1, ID-2, ID-3, ...)', $output);
+        self::assertStringContainsString("\nPin a tagged release, or ignore these advisories with policy.advisories.ignore-id once reviewed.", $output);
+        self::assertStringNotContainsString('ID-4', $output);
+    }
+
+    public function testAuditPinnedSummaryOutput(): void
+    {
+        (new Auditor())->audit($io = new BufferIO(), $this->pinnedRepoSet(['lcobucci/jwt' => ['PKSA-1' => '<=5.6.1']]), $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_REPORT), [$this->jwtPinned()], Auditor::FORMAT_SUMMARY, false, null, ['lcobucci/jwt' => '482760068e']);
+
+        $output = $io->getOutput();
+        self::assertStringContainsString('Could not verify 1 pinned dev package against security advisories.', $output);
+        self::assertStringContainsString('Run "composer audit" for details.', $output);
+        self::assertStringNotContainsString('  - lcobucci/jwt', $output);
+    }
+
+    public function testAuditPinnedFailPolicy(): void
+    {
+        $repoSet = $this->pinnedRepoSet(['lcobucci/jwt' => ['PKSA-1' => '<=5.6.1']]);
+
+        $failed = (new Auditor())->audit($failIo = new BufferIO(), $repoSet, $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_FAIL), [$this->jwtPinned()], Auditor::FORMAT_PLAIN, false, null, ['lcobucci/jwt' => '482760068e']);
+        $reported = (new Auditor())->audit($reportIo = new BufferIO(), $repoSet, $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_REPORT), [$this->jwtPinned()], Auditor::FORMAT_PLAIN, false, null, ['lcobucci/jwt' => '482760068e']);
+
+        self::assertSame(Auditor::STATUS_FAILED, $failed);
+        self::assertSame(Auditor::STATUS_OK, $reported);
+        self::assertSame(strip_tags($reportIo->getOutput()), strip_tags($failIo->getOutput()));
+    }
+
+    public function testAuditPinnedSummaryReloadsFullAdvisoriesForSeverity(): void
+    {
+        $repo = $this
+            ->getMockBuilder(ComposerRepository::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['hasSecurityAdvisories', 'getSecurityAdvisories'])
+            ->getMock();
+        $repo->method('hasSecurityAdvisories')->willReturn(true);
+        $repo->method('getSecurityAdvisories')->willReturnCallback(static function (array $packageConstraintMap, bool $allowPartialAdvisories): array {
+            $data = ['advisoryId' => 'PKSA-1', 'affectedVersions' => '<=5.6.1'];
+            if (!$allowPartialAdvisories) {
+                $data += ['title' => 'advisory', 'sources' => [['name' => 'test', 'remoteId' => 'PKSA-1']], 'reportedAt' => '2026-11-19 19:49:13', 'severity' => 'high'];
+            }
+            $advisory = PartialSecurityAdvisory::create('lcobucci/jwt', $data, new VersionParser());
+
+            return ['namesFound' => ['lcobucci/jwt'], 'advisories' => $advisory->affectedVersions->matches($packageConstraintMap['lcobucci/jwt']) ? ['lcobucci/jwt' => [$advisory]] : []];
+        });
+        $repoSet = new RepositorySet();
+        $repoSet->addRepository($repo);
+
+        $policy = $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_REPORT, ListPolicyConfig::AUDIT_FAIL, [], [], ['high' => new IgnoreSeverityRule('high')]);
+        (new Auditor())->audit($io = new BufferIO(), $repoSet, $policy, [$this->jwtPinned()], Auditor::FORMAT_SUMMARY, false, null, ['lcobucci/jwt' => '482760068e']);
+
+        self::assertStringNotContainsString('Could not verify', $io->getOutput());
+    }
+
+    public function testAuditPinnedSummaryOnlyReloadsForOverlappingAdvisories(): void
+    {
+        $fullLoads = 0;
+        $repo = $this
+            ->getMockBuilder(ComposerRepository::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['hasSecurityAdvisories', 'getSecurityAdvisories'])
+            ->getMock();
+        $repo->method('hasSecurityAdvisories')->willReturn(true);
+        $repo->method('getSecurityAdvisories')->willReturnCallback(static function (array $packageConstraintMap, bool $allowPartialAdvisories) use (&$fullLoads): array {
+            if (!$allowPartialAdvisories) {
+                $fullLoads++;
+            }
+            $advisory = PartialSecurityAdvisory::create('lcobucci/jwt', ['advisoryId' => 'PKSA-old', 'affectedVersions' => '<5.0.0'], new VersionParser());
+
+            return ['namesFound' => ['lcobucci/jwt'], 'advisories' => $advisory->affectedVersions->matches($packageConstraintMap['lcobucci/jwt']) ? ['lcobucci/jwt' => [$advisory]] : []];
+        });
+        $repoSet = new RepositorySet();
+        $repoSet->addRepository($repo);
+
+        $policy = $this->pinnedPolicyConfig(ListPolicyConfig::AUDIT_REPORT, ListPolicyConfig::AUDIT_FAIL, [], [], ['high' => new IgnoreSeverityRule('high')]);
+        (new Auditor())->audit(new BufferIO(), $repoSet, $policy, [$this->jwtPinned()], Auditor::FORMAT_SUMMARY, false, null, ['lcobucci/jwt' => '482760068e']);
+
+        self::assertSame(0, $fullLoads);
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function pinnedAliasOrderProvider(): iterable
+    {
+        yield 'package first' => [false];
+        yield 'alias first' => [true];
+    }
+
+    /**
+     * @dataProvider pinnedAliasOrderProvider
+     */
+    public function testAuditPinnedNumberedBranchWinsOverNarrowerAlias(bool $aliasFirst): void
+    {
+        $package = new CompletePackage('acme/lib', '1.9999999.9999999.9999999-dev', '1.x-dev');
+        $package->setSourceReference('abc1234');
+        $alias = new CompleteAliasPackage($package, '1.5.9999999.9999999-dev', '1.5.x-dev');
+
+        $json = $this->auditPinned($aliasFirst ? [$alias, $package] : [$package, $alias], ['acme/lib' => ['PKSA-old' => '<1.4.0']], ['acme/lib' => 'abc1234']);
+
+        self::assertSame(['acme/lib' => ['version' => '1.x-dev', 'reference' => 'abc1234', 'advisories' => ['PKSA-old']]], $json['pinned-dev-versions'] ?? null);
+    }
+
+    private function jwtPinned(string $reference = '482760068e'): CompletePackage
+    {
+        $package = new CompletePackage('lcobucci/jwt', '5.6.9999999.9999999-dev', '5.6.x-dev');
+        $package->setSourceReference($reference);
+
+        return $package;
+    }
+
+    /**
+     * @param array<string, array<string, string>> $advisories package name => advisory id => affected versions
+     */
+    private function pinnedRepoSet(array $advisories): RepositorySet
+    {
+        $data = [];
+        foreach ($advisories as $packageName => $ids) {
+            foreach ($ids as $id => $affectedVersions) {
+                $data[$packageName][] = [
+                    'advisoryId' => $id,
+                    'packageName' => $packageName,
+                    'remoteId' => $id,
+                    'title' => 'advisory',
+                    'link' => null,
+                    'cve' => null,
+                    'affectedVersions' => $affectedVersions,
+                    'source' => 'test',
+                    'reportedAt' => '2026-11-19 19:49:13',
+                    'composerRepository' => 'Package Repository',
+                    'severity' => 'high',
+                    'sources' => [['name' => 'test', 'remoteId' => $id]],
+                ];
+            }
+        }
+        $repoSet = new RepositorySet();
+        $repoSet->addRepository(new PackageRepository(['package' => [], 'security-advisories' => $data]));
+
+        return $repoSet;
+    }
+
+    /**
+     * @param ListPolicyConfig::AUDIT_* $pinned
+     * @param ListPolicyConfig::AUDIT_* $advisoriesAudit
+     * @param array<string, list<IgnorePackageRule>> $ignore
+     * @param array<string, IgnoreIdRule> $ignoreId
+     * @param array<string, IgnoreSeverityRule> $ignoreSeverity
+     */
+    private function pinnedPolicyConfig(string $pinned, string $advisoriesAudit = ListPolicyConfig::AUDIT_FAIL, array $ignore = [], array $ignoreId = [], array $ignoreSeverity = []): PolicyConfig
+    {
+        return new PolicyConfig(
+            true,
+            new AdvisoriesPolicyConfig(false, $advisoriesAudit, $ignore, $ignoreId, $ignoreSeverity, $pinned),
+            MalwarePolicyConfig::disabled(),
+            AbandonedPolicyConfig::disabled(),
+            CooldownPolicyConfig::disabled(),
+            [],
+            IgnoreUnreachable::default()
+        );
+    }
+
+    /**
+     * @param list<\Composer\Package\PackageInterface> $packages
+     * @param array<string, array<string, string>> $advisories
+     * @param array<string, string> $rootReferences
+     * @param ListPolicyConfig::AUDIT_* $pinned
+     * @param ListPolicyConfig::AUDIT_* $advisoriesAudit
+     * @return array<string, mixed>
+     */
+    private function auditPinned(array $packages, array $advisories, array $rootReferences, string $pinned = ListPolicyConfig::AUDIT_REPORT, string $advisoriesAudit = ListPolicyConfig::AUDIT_FAIL): array
+    {
+        (new Auditor())->audit($io = new BufferIO(), $this->pinnedRepoSet($advisories), $this->pinnedPolicyConfig($pinned, $advisoriesAudit), $packages, Auditor::FORMAT_JSON, false, null, $rootReferences);
+
+        return json_decode($io->getOutput(), true);
     }
 }

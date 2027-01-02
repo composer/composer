@@ -210,7 +210,8 @@ class PolicyConfig
                 $advisories->audit,
                 $advisories->ignore,
                 $advisories->ignoreId,
-                $advisories->ignoreSeverity
+                $advisories->ignoreSeverity,
+                $advisories->auditPinnedDevVersions
             );
         }
 

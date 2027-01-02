@@ -501,6 +501,7 @@ EOT
             'audit.block-abandoned' => [$booleanValidator, $booleanNormalizer],
             'policy.advisories.block' => [$booleanValidator, $booleanNormalizer],
             'policy.advisories.audit' => [$auditValidator, $keepAsIsNormalizer],
+            'policy.advisories.audit-pinned-dev-versions' => [$auditValidator, $keepAsIsNormalizer],
             'policy.malware.block' => [$booleanValidator, $booleanNormalizer],
             'policy.malware.block-scope' => [$blockScopeValidator, $keepAsIsNormalizer],
             'policy.malware.audit' => [$auditValidator, $keepAsIsNormalizer],

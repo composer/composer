@@ -622,6 +622,11 @@
                                             "description": "How composer audit treats packages with security advisories. Defaults to fail.",
                                             "default": "fail"
                                         },
+                                        "audit-pinned-dev-versions": {
+                                            "enum": ["ignore", "report", "fail"],
+                                            "description": "How composer audit treats dev packages pinned to a commit (e.g. 1.x-dev#abc1234) whose branch overlaps a security advisory that cannot be checked against the pinned commit. Defaults to report.",
+                                            "default": "report"
+                                        },
                                         "ignore-id": { "$ref": "#/definitions/policy-ignore-id" },
                                         "ignore": { "$ref": "#/definitions/policy-ignore" },
                                         "ignore-severity": { "$ref": "#/definitions/policy-ignore-severity" }
