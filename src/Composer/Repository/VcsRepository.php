@@ -28,7 +28,6 @@ use Composer\Util\ProcessExecutor;
 use Composer\Util\HttpDownloader;
 use Composer\Util\Url;
 use Symfony\Component\Console\Formatter\OutputFormatter;
-use Composer\Semver\Constraint\Constraint;
 use Composer\IO\IOInterface;
 use Composer\Config;
 
@@ -79,6 +78,10 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
     private $excludeBranchesRegex = null;
     /** @var array<string, list<string>> */
     private $rootRequiredBranches = [];
+    /** @var array<string, array<string, BasePackage>> */
+    private $versionMap = [];
+    /** @var int */
+    private $versionMapCount = 0;
 
     /**
      * @param array{url: string, type?: string}&array<string, mixed> $repoConfig
@@ -307,7 +310,8 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
                 }
 
                 $tagPackageName = $this->packageName ?: ($data['name'] ?? '');
-                if ($existingPackage = $this->findPackage($tagPackageName, $data['version_normalized'])) {
+                // normalizing again turns date versions like 2010.01.02 into 2010.01.02.0, so tags 2010-01-02 and 2010.01.02 conflict
+                if ($existingPackage = $this->findLoadedVersion($tagPackageName, $this->versionParser->normalize($data['version_normalized']))) {
                     if ($isVeryVerbose) {
                         $this->io->writeError('<warning>Skipped tag '.OutputFormatter::escape($tag).', it conflicts with an another tag ('.$existingPackage->getPrettyVersion().') as both resolve to '.$data['version_normalized'].' internally</warning>');
                     }
@@ -620,7 +624,7 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
                 $cachedPackage['default-branch'] = true;
             }
 
-            if ($existingPackage = $this->findPackage($cachedPackage['name'], new Constraint('=', $cachedPackage['version_normalized']))) {
+            if ($existingPackage = $this->findLoadedVersion($cachedPackage['name'], $cachedPackage['version_normalized'])) {
                 if ($isVeryVerbose) {
                     $this->io->writeError('<warning>Skipped cached version '.OutputFormatter::escape($version).', it conflicts with an another tag ('.$existingPackage->getPrettyVersion().') as both resolve to '.$cachedPackage['version_normalized'].' internally</warning>');
                 }
@@ -633,6 +637,32 @@ class VcsRepository extends ArrayRepository implements ConfigurableRepositoryInt
         }
 
         return null;
+    }
+
+    private function findLoadedVersion(string $name, string $version): ?BasePackage
+    {
+        $packages = $this->packages ?? [];
+        for ($count = \count($packages); $this->versionMapCount < $count; $this->versionMapCount++) {
+            $package = $packages[$this->versionMapCount];
+            $comparableVersion = $this->getComparableVersion($package->getVersion());
+            if (!isset($this->versionMap[$package->getName()][$comparableVersion])) {
+                $this->versionMap[$package->getName()][$comparableVersion] = $package;
+            }
+        }
+
+        return $this->versionMap[strtolower($name)][$this->getComparableVersion($version)] ?? null;
+    }
+
+    /**
+     * Returns the same string for versions which version_compare() considers equal, e.g. 1.01.0.0 and 1.1.0.0
+     */
+    private function getComparableVersion(string $version): string
+    {
+        if (strpos($version, 'dev-') === 0) {
+            return $version;
+        }
+
+        return Preg::replace('{(?<!\d)0+(?=\d)}', '', str_replace('-', '.', $version));
     }
 
     private function shouldRethrowTransportException(TransportException $e): bool
