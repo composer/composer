@@ -128,6 +128,13 @@ class FilterRepository implements RepositoryInterface, AdvisoryProviderInterface
         }
 
         $result = $this->repo->loadPackages($packageNameMap, $acceptableStabilities, $stabilityFlags, $alreadyLoaded);
+        // repositories should only return what was requested, but do not rely on it
+        $result['packages'] = array_filter($result['packages'], static function (BasePackage $package) use ($packageNameMap): bool {
+            return array_key_exists($package->getName(), $packageNameMap);
+        });
+        $result['namesFound'] = array_values(array_filter($result['namesFound'], static function (string $name) use ($packageNameMap): bool {
+            return array_key_exists($name, $packageNameMap);
+        }));
         if (!$this->canonical) {
             $result['namesFound'] = [];
         }
