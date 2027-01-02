@@ -12,7 +12,10 @@
 
 namespace Composer\Command;
 
+use Composer\Package\PackageInterface;
+use Composer\Repository\InstalledArrayRepository;
 use Composer\Repository\PlatformRepository;
+use Composer\Repository\RepositoryUtils;
 use Composer\Repository\RootPackageRepository;
 use Composer\Repository\InstalledRepository;
 use Composer\Installer\SuggestedPackagesReporter;
@@ -58,21 +61,31 @@ EOT
         ];
 
         $locker = $composer->getLocker();
+        $validationRepo = null;
         if ($locker->isLocked()) {
             $installedRepos[] = new PlatformRepository([], $locker->getPlatformOverrides());
             $installedRepos[] = $locker->getLockedRepository(!$input->getOption('no-dev'));
+            if ($input->getOption('no-dev')) {
+                $validationRepo = new InstalledRepository([$locker->getLockedRepository(true)]);
+            }
         } else {
+            $localRepo = $composer->getRepositoryManager()->getLocalRepository();
             $installedRepos[] = new PlatformRepository([], $composer->getConfig()->get('platform'));
-            $installedRepos[] = $composer->getRepositoryManager()->getLocalRepository();
+            if ($input->getOption('no-dev')) {
+                $packages = RepositoryUtils::filterRequiredPackages($localRepo->getPackages(), $composer->getPackage());
+                $installedRepos[] = new InstalledArrayRepository(array_map(static function (PackageInterface $package): PackageInterface {
+                    return clone $package;
+                }, $packages));
+                $validationRepo = new InstalledRepository([$localRepo]);
+            } else {
+                $installedRepos[] = $localRepo;
+            }
         }
 
         $installedRepo = new InstalledRepository($installedRepos);
         $filter = $input->getArgument('packages');
         $normalizedFilter = array_map('strtolower', $filter);
-        $validationRepo = $installedRepo;
-        if ($locker->isLocked() && $input->getOption('no-dev')) {
-            $validationRepo = new InstalledRepository([$locker->getLockedRepository(true)]);
-        }
+        $validationRepo = $validationRepo ?? $installedRepo;
 
         $missingPackages = [];
         $excludedPackages = [];
