@@ -54,6 +54,8 @@ class InstallationManager
     private $eventDispatcher;
     /** @var bool */
     private $outputProgress;
+    /** @var bool */
+    private $pluginsDisabled = false;
 
     public function __construct(Loop $loop, IOInterface $io, ?EventDispatcher $eventDispatcher = null)
     {
@@ -101,6 +103,8 @@ class InstallationManager
      */
     public function disablePlugins(): void
     {
+        $this->pluginsDisabled = true;
+
         foreach ($this->installers as $i => $installer) {
             if (!$installer instanceof PluginInstaller) {
                 continue;
@@ -108,6 +112,21 @@ class InstallationManager
 
             $installer->disablePlugins();
         }
+    }
+
+    private function areLocalPluginsDisabled(): bool
+    {
+        if ($this->pluginsDisabled) {
+            return true;
+        }
+
+        foreach ($this->installers as $installer) {
+            if ($installer instanceof PluginInstaller) {
+                return $installer->arePluginsDisabled();
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -193,32 +212,40 @@ class InstallationManager
             $handler->exitWithLastSignal();
         });
 
+        $pluginsDisabled = $this->areLocalPluginsDisabled();
+
         try {
             // execute operations in batches to make sure download-modifying-plugins are installed
             // before the other packages get downloaded
             $batches = [];
-            $batch = [];
-            foreach ($operations as $index => $operation) {
-                if ($operation instanceof UpdateOperation || $operation instanceof InstallOperation) {
-                    $package = $operation instanceof UpdateOperation ? $operation->getTargetPackage() : $operation->getPackage();
-                    if ($package->getType() === 'composer-plugin') {
-                        $extra = $package->getExtra();
-                        if (isset($extra['plugin-modifies-downloads']) && $extra['plugin-modifies-downloads'] === true) {
-                            if (count($batch) > 0) {
-                                $batches[] = $batch;
-                            }
-                            $batches[] = [$index => $operation];
-                            $batch = [];
+            if ($pluginsDisabled) {
+                if (count($operations) > 0) {
+                    $batches[] = $operations;
+                }
+            } else {
+                $batch = [];
+                foreach ($operations as $index => $operation) {
+                    if ($operation instanceof UpdateOperation || $operation instanceof InstallOperation) {
+                        $package = $operation instanceof UpdateOperation ? $operation->getTargetPackage() : $operation->getPackage();
+                        if ($package->getType() === 'composer-plugin') {
+                            $extra = $package->getExtra();
+                            if (isset($extra['plugin-modifies-downloads']) && $extra['plugin-modifies-downloads'] === true) {
+                                if (count($batch) > 0) {
+                                    $batches[] = $batch;
+                                }
+                                $batches[] = [$index => $operation];
+                                $batch = [];
 
-                            continue;
+                                continue;
+                            }
                         }
                     }
+                    $batch[$index] = $operation;
                 }
-                $batch[$index] = $operation;
-            }
 
-            if (count($batch) > 0) {
-                $batches[] = $batch;
+                if (count($batch) > 0) {
+                    $batches[] = $batch;
+                }
             }
 
             foreach ($batches as $batchToExecute) {
@@ -302,25 +329,31 @@ class InstallationManager
         // execute operations in batches to make sure every plugin is installed in the
         // right order and activated before the packages depending on it are installed
         $batches = [];
-        $batch = [];
-        foreach ($operations as $index => $operation) {
-            if ($operation instanceof InstallOperation || $operation instanceof UpdateOperation) {
-                $package = $operation instanceof UpdateOperation ? $operation->getTargetPackage() : $operation->getPackage();
-                if ($package->getType() === 'composer-plugin' || $package->getType() === 'composer-installer') {
-                    if (count($batch) > 0) {
-                        $batches[] = $batch;
-                    }
-                    $batches[] = [$index => $operation];
-                    $batch = [];
-
-                    continue;
-                }
+        if ($this->areLocalPluginsDisabled()) {
+            if (count($operations) > 0) {
+                $batches[] = $operations;
             }
-            $batch[$index] = $operation;
-        }
+        } else {
+            $batch = [];
+            foreach ($operations as $index => $operation) {
+                if ($operation instanceof InstallOperation || $operation instanceof UpdateOperation) {
+                    $package = $operation instanceof UpdateOperation ? $operation->getTargetPackage() : $operation->getPackage();
+                    if ($package->getType() === 'composer-plugin' || $package->getType() === 'composer-installer') {
+                        if (count($batch) > 0) {
+                            $batches[] = $batch;
+                        }
+                        $batches[] = [$index => $operation];
+                        $batch = [];
 
-        if (count($batch) > 0) {
-            $batches[] = $batch;
+                        continue;
+                    }
+                }
+                $batch[$index] = $operation;
+            }
+
+            if (count($batch) > 0) {
+                $batches[] = $batch;
+            }
         }
 
         foreach ($batches as $batchToExecute) {
@@ -583,6 +616,26 @@ class InstallationManager
 
     public function notifyInstalls(IOInterface $io): void
     {
+        $wait = $this->notifyInstallsAsync($io);
+        if ($wait !== null) {
+            $wait();
+        }
+    }
+
+    /**
+     * Starts sending install notifications asynchronously and returns a callback to wait for them to finish.
+     *
+     * @internal
+     * @return (\Closure(): void)|null
+     */
+    public function notifyInstallsAsync(IOInterface $io): ?\Closure
+    {
+        if (count($this->notifiablePackages) === 0) {
+            $this->reset();
+
+            return null;
+        }
+
         $promises = [];
 
         try {
@@ -641,11 +694,21 @@ class InstallationManager
                 $promises[] = $this->loop->getHttpDownloader()->add($repoUrl, $opts);
             }
 
-            $this->loop->wait($promises);
+            $this->loop->getHttpDownloader()->flushActiveRequests();
         } catch (\Exception $e) {
+            $this->reset();
+
+            return null;
         }
 
-        $this->reset();
+        return function () use ($promises): void {
+            try {
+                $this->loop->wait($promises);
+            } catch (\Exception $e) {
+            }
+
+            $this->reset();
+        };
     }
 
     private function markForNotification(PackageInterface $package): void

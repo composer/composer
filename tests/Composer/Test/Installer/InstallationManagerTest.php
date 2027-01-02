@@ -293,6 +293,88 @@ final class InstallationManagerTest extends TestCase
         $manager->ensureBinariesPresence($package);
     }
 
+    public function testExecuteSkipsPluginBatchSplittingWhenPluginsDisabled(): void
+    {
+        $waitBatchSizes = [];
+        $loop = $this->getMockBuilder('Composer\Util\Loop')->disableOriginalConstructor()->getMock();
+        $loop->expects($this->exactly(2))
+            ->method('wait')
+            ->willReturnCallback(static function (array $promises) use (&$waitBatchSizes): void {
+                $waitBatchSizes[] = count($promises);
+            });
+
+        $manager = new InstallationManager($loop, $this->io);
+        $manager->addInstaller(new NoopInstaller());
+        $manager->disablePlugins();
+
+        $lib1 = $this->createPackageMock();
+        $lib1->method('getType')->willReturn('library');
+        $plugin = $this->createPackageMock();
+        $plugin->method('getType')->willReturn('composer-plugin');
+        $plugin->method('getExtra')->willReturn(['plugin-modifies-downloads' => true]);
+        $lib2 = $this->createPackageMock();
+        $lib2->method('getType')->willReturn('library');
+
+        $manager->execute($this->repository, [
+            new InstallOperation($lib1),
+            new InstallOperation($plugin),
+            new InstallOperation($lib2),
+        ]);
+
+        // 1 download batch of 3 + 1 install batch of 3 (no splitting on plugin)
+        self::assertSame([3, 3], $waitBatchSizes);
+    }
+
+    public function testNotifyInstallsAsyncStartsRequestBeforeWaiting(): void
+    {
+        $events = [];
+        $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloader->expects($this->once())
+            ->method('add')
+            ->with('https://packagist.org/downloads/', self::anything())
+            ->willReturnCallback(static function () use (&$events) {
+                $events[] = 'http:add';
+
+                return \React\Promise\resolve(null);
+            });
+        $httpDownloader->expects($this->once())
+            ->method('flushActiveRequests')
+            ->willReturnCallback(static function () use (&$events): void {
+                $events[] = 'http:flush';
+            });
+
+        $loop = $this->getMockBuilder('Composer\Util\Loop')->disableOriginalConstructor()->getMock();
+        $loop->method('getHttpDownloader')->willReturn($httpDownloader);
+        $loop->expects($this->once())
+            ->method('wait')
+            ->willReturnCallback(static function () use (&$events): void {
+                $events[] = 'loop:wait';
+            });
+
+        // Nothing marked yet -> returns null
+        $emptyManager = new InstallationManager($loop, $this->io);
+        self::assertNull($emptyManager->notifyInstallsAsync($this->io));
+
+        $manager = new InstallationManager($loop, $this->io);
+        $manager->addInstaller(new NoopInstaller());
+
+        $pkg = $this->createPackageMock();
+        $pkg->method('getType')->willReturn('library');
+        $pkg->method('getName')->willReturn('foo/bar');
+        $pkg->method('getPrettyName')->willReturn('foo/bar');
+        $pkg->method('getVersion')->willReturn('1.0.0.0');
+        $pkg->method('getNotificationUrl')->willReturn('https://packagist.org/downloads/');
+
+        $manager->install($this->repository, new InstallOperation($pkg));
+
+        $wait = $manager->notifyInstallsAsync($this->io);
+        self::assertNotNull($wait);
+        $events[] = 'local-work';
+        $wait();
+
+        self::assertSame(['http:add', 'http:flush', 'local-work', 'loop:wait'], $events);
+    }
+
     /**
      * @return \Composer\Installer\InstallerInterface&\PHPUnit\Framework\MockObject\MockObject
      */
