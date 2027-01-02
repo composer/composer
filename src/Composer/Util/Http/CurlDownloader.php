@@ -758,23 +758,7 @@ class CurlDownloader
     private function handleRedirect(array $job, Response $response): string
     {
         if ($locationHeader = $response->getHeader('location')) {
-            if (parse_url($locationHeader, PHP_URL_SCHEME)) {
-                // Absolute URL; e.g. https://example.com/composer
-                $targetUrl = $locationHeader;
-            } elseif (parse_url($locationHeader, PHP_URL_HOST)) {
-                // Scheme relative; e.g. //example.com/foo
-                $targetUrl = parse_url($job['url'], PHP_URL_SCHEME).':'.$locationHeader;
-            } elseif ('/' === $locationHeader[0]) {
-                // Absolute path; e.g. /foo
-                $urlHost = parse_url($job['url'], PHP_URL_HOST);
-
-                // Replace path using hostname as an anchor.
-                $targetUrl = Preg::replace('{^(.+(?://|@)'.preg_quote($urlHost).'(?::\d+)?)(?:[/\?].*)?$}', '\1'.$locationHeader, $job['url']);
-            } else {
-                // Relative path; e.g. foo
-                // This actually differs from PHP which seems to add duplicate slashes.
-                $targetUrl = Preg::replace('{^(.+/)[^/?]*(?:\?.*)?$}', '\1'.$locationHeader, $job['url']);
-            }
+            $targetUrl = Url::resolveRedirect($job['url'], $locationHeader);
         }
 
         if (!empty($targetUrl)) {
