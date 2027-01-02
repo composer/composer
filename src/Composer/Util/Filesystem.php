@@ -190,6 +190,10 @@ class Filesystem
             throw new \RuntimeException('Aborting an attempted deletion of '.$directory.', this was probably not intended, if it is a real use case please report it.');
         }
 
+        if (@rmdir($directory)) {
+            return true;
+        }
+
         if (!\function_exists('proc_open') && $fallbackToPhp) {
             return $this->removeDirectoryPhp($directory);
         }
