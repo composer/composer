@@ -26,6 +26,7 @@ final class PolicyConfigTest extends TestCase
         Platform::clearEnv('COMPOSER_NO_BLOCKING');
         Platform::clearEnv('COMPOSER_NO_SECURITY_BLOCKING');
         Platform::clearEnv('COMPOSER_POLICY_ADVISORIES_BLOCK');
+        Platform::clearEnv('COMPOSER_POLICY_ADVISORIES_IGNORE_IDS');
         Platform::clearEnv('COMPOSER_POLICY_MALWARE_BLOCK');
         Platform::clearEnv('COMPOSER_POLICY_ABANDONED_BLOCK');
         Platform::clearEnv('COMPOSER_SECURITY_BLOCKING_ABANDONED');
@@ -117,6 +118,95 @@ final class PolicyConfigTest extends TestCase
 
         $this->assertSame($expected, $policyConfig->advisories->block);
         $this->assertSame(ListPolicyConfig::AUDIT_REPORT, $policyConfig->advisories->audit);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>, array<string, string|null>, array<string, string|null>}>
+     */
+    public static function advisoriesIgnoreIdsProvider(): iterable
+    {
+        yield 'no configured ids' => [
+            'CVE-1234,GHSA-xx',
+            [],
+            ['CVE-1234' => null, 'GHSA-xx' => null],
+            ['CVE-1234' => null, 'GHSA-xx' => null],
+        ];
+        yield 'whitespace and empty entries' => [
+            ' CVE-1234 ,, GHSA-xx, ',
+            [],
+            ['CVE-1234' => null, 'GHSA-xx' => null],
+            ['CVE-1234' => null, 'GHSA-xx' => null],
+        ];
+        yield 'empty value keeps configured ids' => [
+            '',
+            ['policy' => ['advisories' => ['ignore-id' => ['CVE-1' => 'Not affected.']]]],
+            ['CVE-1' => 'Not affected.'],
+            ['CVE-1' => 'Not affected.'],
+        ];
+        yield 'added to configured ids' => [
+            'CVE-1234',
+            ['policy' => ['advisories' => ['ignore-id' => ['CVE-1' => ['on-audit' => false]]]]],
+            ['CVE-1' => null, 'CVE-1234' => null],
+            ['CVE-1234' => null],
+        ];
+        yield 'widens the scope of configured ids and keeps their reason' => [
+            'CVE-1,CVE-2',
+            ['policy' => ['advisories' => ['ignore-id' => [
+                'CVE-1' => ['on-block' => false, 'reason' => 'Patch applied.'],
+                'CVE-2' => ['on-audit' => false, 'reason' => 'False positive.'],
+            ]]]],
+            ['CVE-1' => 'Patch applied.', 'CVE-2' => 'False positive.'],
+            ['CVE-1' => 'Patch applied.', 'CVE-2' => 'False positive.'],
+        ];
+        yield 'added to legacy audit.ignore ids' => [
+            'CVE-1234',
+            ['audit' => ['ignore' => ['CVE-1' => 'Not affected.']]],
+            ['CVE-1' => 'Not affected.', 'CVE-1234' => null],
+            ['CVE-1' => 'Not affected.', 'CVE-1234' => null],
+        ];
+    }
+
+    /**
+     * @dataProvider advisoriesIgnoreIdsProvider
+     * @param array<string, mixed> $rawConfig
+     * @param array<string, string|null> $expectedOnBlock
+     * @param array<string, string|null> $expectedOnAudit
+     */
+    public function testComposerPolicyAdvisoriesIgnoreIds(string $envVar, array $rawConfig, array $expectedOnBlock, array $expectedOnAudit): void
+    {
+        Platform::putEnv('COMPOSER_POLICY_ADVISORIES_IGNORE_IDS', $envVar);
+
+        $config = new Config();
+        $config->merge(['config' => $rawConfig]);
+        $policyConfig = PolicyConfig::fromConfig($config);
+
+        $this->assertSame($expectedOnBlock, $policyConfig->advisories->getIgnoreIdForOperation('block'));
+        $this->assertSame($expectedOnAudit, $policyConfig->advisories->getIgnoreIdForOperation('audit'));
+        $this->assertTrue($policyConfig->advisories->block);
+        $this->assertSame(ListPolicyConfig::AUDIT_FAIL, $policyConfig->advisories->audit);
+    }
+
+    public function testAdvisoriesEnvIgnoreIdsDoesNotEnableDisabledList(): void
+    {
+        Platform::putEnv('COMPOSER_POLICY_ADVISORIES_IGNORE_IDS', 'CVE-1234');
+
+        $config = new Config();
+        $config->merge(['config' => ['policy' => ['advisories' => false]]]);
+        $policyConfig = PolicyConfig::fromConfig($config);
+
+        $this->assertFalse($policyConfig->advisories->block);
+        $this->assertSame(ListPolicyConfig::AUDIT_IGNORE, $policyConfig->advisories->audit);
+    }
+
+    public function testAdvisoriesEnvIgnoreIdsIgnoredWhenPolicyDisabled(): void
+    {
+        Platform::putEnv('COMPOSER_POLICY', '0');
+        Platform::putEnv('COMPOSER_POLICY_ADVISORIES_IGNORE_IDS', 'CVE-1234');
+
+        $policyConfig = PolicyConfig::fromConfig(new Config());
+
+        $this->assertFalse($policyConfig->enabled);
+        $this->assertSame([], $policyConfig->advisories->ignoreId);
     }
 
     /**

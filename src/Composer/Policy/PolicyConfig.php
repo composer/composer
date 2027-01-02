@@ -214,6 +214,24 @@ class PolicyConfig
             );
         }
 
+        $advisoriesIgnoreIdsEnv = Platform::getEnv('COMPOSER_POLICY_ADVISORIES_IGNORE_IDS');
+        if (false !== $advisoriesIgnoreIdsEnv) {
+            $ignoreId = $advisories->ignoreId;
+            foreach (explode(',', $advisoriesIgnoreIdsEnv) as $id) {
+                $id = trim($id);
+                if ($id !== '') {
+                    $ignoreId[$id] = new IgnoreIdRule($id, isset($ignoreId[$id]) ? $ignoreId[$id]->reason : null);
+                }
+            }
+            $advisories = new AdvisoriesPolicyConfig(
+                $advisories->block,
+                $advisories->audit,
+                $advisories->ignore,
+                $ignoreId,
+                $advisories->ignoreSeverity
+            );
+        }
+
         $malwareBlockOverride = Platform::getBoolEnv('COMPOSER_POLICY_MALWARE_BLOCK');
         if (null !== $malwareBlockOverride) {
             $malware = new MalwarePolicyConfig(

@@ -257,6 +257,54 @@ final class AuditCommandTest extends TestCase
         self::assertSame(Auditor::STATUS_OK, $exitCode);
     }
 
+    public function testAuditIgnoresAdvisoryIdsFromEnv(): void
+    {
+        $packages = [['name' => 'vulnerable/pkg', 'version' => '1.0.0']];
+        $advisory = [
+            'affectedVersions' => '<2.0.0',
+            'title' => 'Some vulnerability',
+            'link' => null,
+            'reportedAt' => '2026-01-01 00:00:00',
+            'sources' => [],
+        ];
+        $this->initTempComposer([
+            'repositories' => [
+                'packages' => [
+                    'type' => 'package',
+                    'package' => $packages,
+                    'security-advisories' => [
+                        'vulnerable/pkg' => [
+                            ['advisoryId' => 'PKSA-1', 'cve' => 'CVE-2026-0001'] + $advisory,
+                            ['advisoryId' => 'PKSA-2', 'cve' => 'CVE-2026-0002'] + $advisory,
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+        $this->createComposerLockWithPackages($packages);
+
+        $audit = function (string $ignoredIds): array {
+            Platform::putEnv('COMPOSER_POLICY_ADVISORIES_IGNORE_IDS', $ignoredIds);
+            try {
+                $appTester = $this->getApplicationTester();
+                $exitCode = $appTester->run(['command' => 'audit', '--locked' => true]);
+            } finally {
+                Platform::clearEnv('COMPOSER_POLICY_ADVISORIES_IGNORE_IDS');
+            }
+
+            return [$exitCode, $appTester->getDisplay(true)];
+        };
+
+        [$exitCode, $display] = $audit('CVE-2026-0001');
+        self::assertSame(Auditor::STATUS_FAILED, $exitCode);
+        self::assertStringContainsString('Found 1 ignored security vulnerability advisory', $display);
+        self::assertStringContainsString('Found 1 security vulnerability advisory', $display);
+
+        [$exitCode, $display] = $audit('CVE-2026-0001,PKSA-2');
+        self::assertSame(Auditor::STATUS_OK, $exitCode);
+        self::assertStringContainsString('Found 2 ignored security vulnerability advisories', $display);
+    }
+
     public function testAuditDirectSkipsTransitiveDependencies(): void
     {
         $packages = [
