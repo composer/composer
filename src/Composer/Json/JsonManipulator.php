@@ -806,15 +806,18 @@ class JsonManipulator
 
         $decoded = JsonFile::parseJson($this->contents);
 
-        // no main node yet
+        // no main node yet, and inserting past the start of an empty list
+        // is not possible (index 0 is handled above)
         if (!isset($decoded[$mainNode])) {
-            if (!$this->addMainKey($mainNode, [])) {
-                return false;
-            }
+            return false;
         }
 
         if (count($decoded[$mainNode]) === $index) {
             return $this->addListItem($mainNode, $value, true);
+        }
+
+        if ($index > count($decoded[$mainNode])) {
+            return false;
         }
 
         // main node content not match-able

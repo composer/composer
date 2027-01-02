@@ -4366,6 +4366,34 @@ final class JsonManipulatorTest extends TestCase
         ];
     }
 
+    public function testInsertListItemPastEndOfListReturnsFalse(): void
+    {
+        $contents = '{
+    "main": [
+        {
+            "foo": 2
+        }
+    ]
+}
+';
+        $manipulator = new JsonManipulator($contents);
+
+        self::assertFalse($manipulator->insertListItem('main', ['foo' => 9], 5));
+        self::assertSame($contents, $manipulator->getContents());
+    }
+
+    public function testInsertListItemPastEndOfMissingListReturnsFalse(): void
+    {
+        $manipulator = new JsonManipulator('{
+}
+');
+
+        self::assertFalse($manipulator->insertListItem('main', ['foo' => 9], 3));
+        self::assertSame('{
+}
+', $manipulator->getContents());
+    }
+
     public function testEscapedUnicodeDoesNotCauseBacktrackLimitErrorGithubIssue8131(): void
     {
         $manipulator = new JsonManipulator('{
