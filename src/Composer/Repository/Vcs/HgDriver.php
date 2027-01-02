@@ -20,6 +20,7 @@ use Composer\Util\ProcessExecutor;
 use Composer\Util\Filesystem;
 use Composer\IO\IOInterface;
 use Composer\Util\Url;
+use Composer\Util\VcsAccess;
 
 /**
  * @author Per Bernhardt <plb@webfactory.de>
@@ -40,6 +41,8 @@ class HgDriver extends VcsDriver
      */
     public function initialize(): void
     {
+        VcsAccess::assertAllowed($this->io, $this->config, 'hg');
+
         if (Filesystem::isLocalPath($this->url)) {
             $this->repoDir = $this->url;
         } else {

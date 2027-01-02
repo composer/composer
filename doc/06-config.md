@@ -74,6 +74,43 @@ You can also set the config option itself to `false` to disallow all plugins, or
 }
 ```
 
+## allow-vcs
+
+Defaults to `{"git": true}`. Defines which version control systems Composer is
+allowed to execute, as an object with `git`, `hg`, `svn`, `fossil` and `perforce`
+as possible keys and **true** or **false** as values. The values from the global
+config and from the project are merged, the project's taking precedence.
+
+```json
+{
+    "config": {
+        "allow-vcs": {
+            "hg": true,
+            "svn": true
+        }
+    }
+}
+```
+
+This applies to everything Composer uses these tools for: reading
+[VCS repositories](05-repositories.md#vcs), installing packages from source,
+and guessing the version of the root package.
+
+If a version control system is disabled, VCS repositories that require it fail
+to load, packages are installed from dist where a dist is available and can not
+be installed otherwise, and packages already installed from source using it can
+not be updated or removed by Composer. Repositories hosted on GitHub, GitLab,
+Bitbucket or Forgejo can still be read through their APIs if `git` is disabled.
+
+> **Note:** Mercurial (`hg`), Subversion (`svn`), Fossil and Perforce are
+> rarely used, and each of them is another tool that reads configuration from
+> the directories Composer runs it in. As of Composer 2.12 using one of them
+> without enabling it here is deprecated and shows a warning. As of Composer
+> 2.13 they will be disabled unless enabled explicitly.
+
+You can enable one with `composer config allow-vcs.hg true`, add `--global` to
+do so for all your projects.
+
 ## use-include-path
 
 Defaults to `false`. If `true`, the Composer autoloader will also look for classes

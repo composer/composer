@@ -20,6 +20,7 @@ use Composer\Util\Git as GitUtil;
 use Composer\IO\IOInterface;
 use Composer\Cache;
 use Composer\Config;
+use Composer\Util\VcsAccess;
 
 /**
  * @author Jordi Boggiano <j.boggiano@seld.be>
@@ -42,6 +43,8 @@ class GitDriver extends VcsDriver
      */
     public function initialize(): void
     {
+        VcsAccess::assertAllowed($this->io, $this->config, 'git');
+
         if (Filesystem::isLocalPath($this->url)) {
             $this->url = Preg::replace('{[\\/]\.git/?$}', '', $this->url);
             if (!is_dir($this->url)) {

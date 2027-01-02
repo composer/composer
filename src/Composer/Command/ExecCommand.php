@@ -16,6 +16,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Composer\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Composer\Console\Input\InputArgument;
+use Composer\Util\Platform;
 
 /**
  * @author Davey Shafik <me@daveyshafik.com>
@@ -98,6 +99,10 @@ EOT
             }
 
             return 0;
+        }
+
+        if (Platform::isStrictSafeMode()) {
+            throw new \RuntimeException('The exec command can not be used in safe mode (--safe option or COMPOSER_SAFE_MODE env var) as it executes code from the project.');
         }
 
         $binary = $input->getArgument('binary');

@@ -22,6 +22,7 @@ use Composer\Util\Url;
 use Composer\Util\Svn as SvnUtil;
 use Composer\IO\IOInterface;
 use Composer\Downloader\TransportException;
+use Composer\Util\VcsAccess;
 
 /**
  * @author Jordi Boggiano <j.boggiano@seld.be>
@@ -59,6 +60,8 @@ class SvnDriver extends VcsDriver
      */
     public function initialize(): void
     {
+        VcsAccess::assertAllowed($this->io, $this->config, 'svn');
+
         $this->url = $this->baseUrl = rtrim(self::normalizeUrl($this->url), '/');
 
         SvnUtil::cleanEnv();
