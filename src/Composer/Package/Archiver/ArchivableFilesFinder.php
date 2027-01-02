@@ -58,15 +58,26 @@ class ArchivableFilesFinder extends \FilterIterator
         $this->finder = new Finder();
 
         $filter = function (\SplFileInfo $file) use ($sources, $filters, $fs) {
-            if ($file->isLink() && strpos($file->getRealPath(), $sources) !== 0) {
+            $realpath = $file->getRealPath();
+            if ($realpath === false) {
+                return false;
+            }
+            $realpath = $fs->normalizePath($realpath);
+            // with the separator, so that a link into /path/to/sources-other is not taken for one into /path/to/sources
+            if ($file->isLink() && strpos($realpath.'/', $sources.'/') !== 0) {
                 return false;
             }
 
             $relativePath = Preg::replace(
                 '#^'.preg_quote($sources, '#').'#',
                 '',
-                $fs->normalizePath($file->getRealPath())
+                $realpath
             );
+
+            // the finder never enters VCS directories, a link must not bring their files (.git/config) in either
+            if ($file->isLink() && Preg::isMatch('#/(?:\.svn|_svn|CVS|_darcs|\.arch-params|\.monotone|\.bzr|\.git|\.hg)(?:/|$)#', $relativePath)) {
+                return false;
+            }
 
             $exclude = false;
             foreach ($filters as $filter) {
