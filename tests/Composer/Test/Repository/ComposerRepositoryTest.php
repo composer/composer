@@ -13,15 +13,18 @@
 namespace Composer\Test\Repository;
 
 use Composer\IO\NullIO;
+use Composer\Package\BasePackage;
 use Composer\Package\Package;
 use Composer\Json\JsonFile;
 use Composer\Repository\ComposerRepository;
 use Composer\Repository\RepositoryInterface;
+use Composer\Semver\Constraint\MatchAllConstraint;
 use Composer\Test\Mock\FactoryMock;
 use Composer\Test\Mock\HttpDownloaderMock;
 use Composer\Test\TestCase;
 use Composer\Package\Loader\ArrayLoader;
 use Composer\Package\Version\VersionParser;
+use Composer\Util\Http\Response;
 
 class ComposerRepositoryTest extends TestCase
 {
@@ -454,5 +457,33 @@ class ComposerRepositoryTest extends TestCase
         $this->assertSame('1.0.0.0', $package->getVersion());
         // 3 versions + the dev-main alias
         $this->assertCount(4, $repository->findPackages('fbi-gov/x-files'));
+    }
+
+    public function testLoadPackagesIgnoresOtherPackagesInMetadataFile()
+    {
+        $httpDownloader = $this->getMockBuilder('Composer\Util\HttpDownloader')->disableOriginalConstructor()->getMock();
+        $httpDownloader->expects($this->once())
+            ->method('get')
+            ->with('https://example.org/packages.json')
+            ->willReturn(new Response(array('url' => 'https://example.org/packages.json'), 200, array(), JsonFile::encode(array(
+                'metadata-url' => 'https://example.org/p2/%package%.json',
+            ))));
+        $httpDownloader->expects($this->once())
+            ->method('add')
+            ->with('https://example.org/p2/foo/bar.json')
+            ->willReturn(\React\Promise\resolve(new Response(array('url' => 'https://example.org/p2/foo/bar.json'), 200, array(), JsonFile::encode(array(
+                'packages' => array('foo/bar' => array(
+                    array('name' => 'Foo/Bar', 'version' => '1.0.0'),
+                    array('name' => 'other/pkg', 'version' => '2.0.0'),
+                )),
+            )))));
+
+        $repository = new ComposerRepository(array('url' => 'https://example.org/packages.json'), new NullIO(), FactoryMock::createConfig(), $httpDownloader);
+        $result = $repository->loadPackages(array('foo/bar' => new MatchAllConstraint()), array('stable' => BasePackage::STABILITY_STABLE), array());
+
+        $this->assertSame(array('foo/bar'), $result['namesFound']);
+        $this->assertSame(array('foo/bar'), array_values(array_map(function ($package) {
+            return $package->getName();
+        }, $result['packages'])));
     }
 }
