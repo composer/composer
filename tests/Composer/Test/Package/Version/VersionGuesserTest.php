@@ -54,7 +54,7 @@ final class VersionGuesserTest extends TestCase
         $process = $this->getProcessExecutorMock();
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.33.0'],
-            ['cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'], 'return' => 128],
+            ['cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'], 'return' => 128],
             ['cmd' => ['git', 'describe', '--exact-match', '--tags'], 'return' => 128],
             ['cmd' => ['git', 'rev-list', '--no-commit-header', '--format=%H', '-n1', 'HEAD', '--no-show-signature'], 'return' => 128],
             ['cmd' => ['hg', 'branches'], 'return' => 0, 'callback' => static function (): void {
@@ -89,7 +89,7 @@ final class VersionGuesserTest extends TestCase
         $process = $this->getProcessExecutorMock();
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.33.0'],
-            ['cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'], 'return' => 128],
+            ['cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'], 'return' => 128],
             ['cmd' => ['git', 'describe', '--exact-match', '--tags'], 'return' => 128],
             ['cmd' => ['git', 'rev-list', '--no-commit-header', '--format=%H', '-n1', 'HEAD', '--no-show-signature'], 'return' => 128],
         ], true);
@@ -119,8 +119,8 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "* master $commitHash Commit message\n(no branch) $anotherCommitHash Commit message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "* refs/heads/master $commitHash\n  (no branch) $anotherCommitHash\n",
             ],
         ], true);
 
@@ -146,9 +146,9 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
                 // Assumption here is that arbitrary would be the default branch
-                'stdout' => "  arbitrary $commitHash Commit message\n* current $anotherCommitHash Another message\n",
+                'stdout' => "  refs/heads/arbitrary $commitHash\n* refs/heads/current $anotherCommitHash\n",
             ],
         ], true);
 
@@ -171,12 +171,12 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "  arbitrary $commitHash Commit message\n* feature $anotherCommitHash Another message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "  refs/heads/arbitrary $commitHash\n* refs/heads/feature $anotherCommitHash\n",
             ],
             [
-                'cmd' => ['git', 'rev-list', 'arbitrary..feature'],
-                'stdout' => "$anotherCommitHash\n",
+                'cmd' => ['git', 'rev-list', '--count', 'arbitrary..feature'],
+                'stdout' => "1\n",
             ],
         ], true);
 
@@ -202,8 +202,8 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "  --foo $commitHash Commit message\n  arbitrary $commitHash Commit message\n* feature $anotherCommitHash Another message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "  refs/heads/--foo $commitHash\n  refs/heads/arbitrary $commitHash\n* refs/heads/feature $anotherCommitHash\n",
             ],
         ]);
 
@@ -226,12 +226,12 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "  latest-testing $commitHash Commit message\n* feature $anotherCommitHash Another message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "  refs/heads/latest-testing $commitHash\n* refs/heads/feature $anotherCommitHash\n",
             ],
             [
-                'cmd' => ['git', 'rev-list', 'latest-testing..feature'],
-                'stdout' => "$anotherCommitHash\n",
+                'cmd' => ['git', 'rev-list', '--count', 'latest-testing..feature'],
+                'stdout' => "1\n",
             ],
         ], true);
 
@@ -257,8 +257,8 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "* latest-testing $commitHash Commit message\n  current $anotherCommitHash Another message\n  master $anotherCommitHash Another message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "* refs/heads/latest-testing $commitHash\n  refs/heads/current $anotherCommitHash\n  refs/heads/master $anotherCommitHash\n",
             ],
         ], true);
 
@@ -282,8 +282,8 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "* (no branch) $commitHash Commit message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "* (no branch) $commitHash\n",
             ],
             ['git', 'describe', '--exact-match', '--tags'],
         ], true);
@@ -305,8 +305,8 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "* (HEAD detached at FETCH_HEAD) $commitHash Commit message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "* (HEAD detached at FETCH_HEAD) $commitHash\n",
             ],
             ['git', 'describe', '--exact-match', '--tags'],
         ], true);
@@ -328,8 +328,8 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "* (HEAD detached at 03a15d220) $commitHash Commit message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "* (HEAD detached at 03a15d220) $commitHash\n",
             ],
             ['git', 'describe', '--exact-match', '--tags'],
         ], true);
@@ -349,8 +349,8 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "* (HEAD detached at v2.0.5-alpha2) 433b98d4218c181bae01865901aac045585e8a1a Commit message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "* (HEAD detached at v2.0.5-alpha2) 433b98d4218c181bae01865901aac045585e8a1a\n",
             ],
             [
                 'cmd' => ['git', 'describe', '--exact-match', '--tags'],
@@ -373,8 +373,8 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "* (HEAD detached at 1.0.0) c006f0c12bbbf197b5c071ffb1c0e9812bb14a4d Commit message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "* (HEAD detached at 1.0.0) c006f0c12bbbf197b5c071ffb1c0e9812bb14a4d\n",
             ],
             [
                 'cmd' => ['git', 'describe', '--exact-match', '--tags'],
@@ -398,8 +398,8 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "* foo 03a15d220da53c52eddd5f32ffca64a7b3801bea Commit message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "* refs/heads/foo 03a15d220da53c52eddd5f32ffca64a7b3801bea\n",
             ],
         ], true);
 
@@ -418,8 +418,8 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "* 1.5 03a15d220da53c52eddd5f32ffca64a7b3801bea Commit message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "* refs/heads/1.5 03a15d220da53c52eddd5f32ffca64a7b3801bea\n",
             ],
         ], true);
 
@@ -439,13 +439,14 @@ final class VersionGuesserTest extends TestCase
         $process->expects([
             ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
             [
-                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
-                'stdout' => "* feature-branch 03a15d220da53c52eddd5f32ffca64a7b3801bea Commit message\n".
-                        "remotes/origin/1.5 03a15d220da53c52eddd5f32ffca64a7b3801bea Commit message\n",
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "* refs/heads/feature-branch 03a15d220da53c52eddd5f32ffca64a7b3801bea\n".
+                        "  refs/remotes/origin/HEAD 03a15d220da53c52eddd5f32ffca64a7b3801bea\n".
+                        "  refs/remotes/origin/1.5 03a15d220da53c52eddd5f32ffca64a7b3801bea\n",
             ],
             [
-                'cmd' => ['git', 'rev-list', 'remotes/origin/1.5..feature-branch'],
-                'stdout' => "\n",
+                'cmd' => ['git', 'rev-list', '--count', 'remotes/origin/1.5..feature-branch'],
+                'stdout' => "0\n",
             ],
         ], true);
 
@@ -456,6 +457,68 @@ final class VersionGuesserTest extends TestCase
         self::assertIsArray($versionData);
         self::assertEquals("1.5.x-dev", $versionData['pretty_version']);
         self::assertEquals("1.5.9999999.9999999-dev", $versionData['version']);
+    }
+
+    public function testGuessVersionFallsBackToVerboseBranchFormatOnOldGit(): void
+    {
+        $commitHash = '03a15d220da53c52eddd5f32ffca64a7b3801bea';
+
+        $process = $this->getProcessExecutorMock();
+        $process->expects([
+            ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.10.0'],
+            [
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '-v'],
+                'stdout' => "* feature-branch $commitHash Commit message\n".
+                        "  remotes/origin/1.5 $commitHash Commit message\n",
+            ],
+            [
+                'cmd' => ['git', 'rev-list', '--count', 'remotes/origin/1.5..feature-branch'],
+                'stdout' => "2\n",
+            ],
+        ], true);
+
+        $config = new Config;
+        $config->merge(['repositories' => ['packagist' => false]]);
+        $guesser = new VersionGuesser($config, $process, new VersionParser());
+        $versionData = $guesser->guessVersion(['version' => 'self.version'], 'dummy/path');
+        self::assertIsArray($versionData);
+        self::assertEquals('1.5.x-dev', $versionData['pretty_version']);
+        self::assertEquals('1.5.9999999.9999999-dev', $versionData['version']);
+        self::assertEquals($commitHash, $versionData['commit']);
+    }
+
+    public function testFeatureBranchPicksShortestCommitCount(): void
+    {
+        $commitHash = '03a15d220da53c52eddd5f32ffca64a7b3801bea';
+
+        $process = $this->getProcessExecutorMock();
+        $process->expects([
+            ['cmd' => ['git', '--version'], 'return' => 0, 'stdout' => 'git version 2.52.0'],
+            [
+                'cmd' => ['git', 'branch', '-a', '--no-color', '--no-abbrev', '--format=%(HEAD) %(refname) %(objectname)'],
+                'stdout' => "* refs/heads/feat/my-branch $commitHash\n".
+                        "  refs/heads/main $commitHash\n".
+                        "  refs/heads/2.0 $commitHash\n",
+            ],
+            [
+                'cmd' => ['git', 'rev-list', '--count', 'main..feat/my-branch'],
+                'stdout' => "12\n",
+            ],
+            [
+                'cmd' => ['git', 'rev-list', '--count', '2.0..feat/my-branch'],
+                'stdout' => "3\n",
+            ],
+        ], true);
+
+        $config = new Config;
+        $config->merge(['repositories' => ['packagist' => false]]);
+        $guesser = new VersionGuesser($config, $process, new VersionParser());
+        $versionData = $guesser->guessVersion(['version' => 'self.version'], 'dummy/path');
+        self::assertIsArray($versionData);
+        self::assertEquals('2.0.x-dev', $versionData['pretty_version']);
+        self::assertEquals('2.0.9999999.9999999-dev', $versionData['version']);
+        self::assertArrayHasKey('feature_version', $versionData);
+        self::assertEquals('dev-feat/my-branch', $versionData['feature_version']);
     }
 
     public function testGuessVersionDoesNotFetchFromPromisorRemote(): void
