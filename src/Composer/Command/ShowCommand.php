@@ -632,7 +632,11 @@ EOT
                             $packageViewData['path'] = is_string($path) ? strtok($path, "\r\n") : null;
                         }
 
+                        // without a latest package, use the state recorded when the package was installed
                         $packageIsAbandoned = false;
+                        if ($latestPackage === null && $package instanceof CompletePackageInterface && $package->isAbandoned()) {
+                            $packageIsAbandoned = $package->getReplacementPackage() ?? true;
+                        }
                         if ($latestPackage instanceof CompletePackageInterface && $latestPackage->isAbandoned()) {
                             $replacementPackageName = $latestPackage->getReplacementPackage();
                             $replacement = $replacementPackageName !== null

@@ -849,6 +849,44 @@ OUTPUT;
         );
     }
 
+    /**
+     * @dataProvider provideShowAbandonedOptions
+     * @param array<string, bool> $options
+     */
+    public function testShowListsAbandonedPackagesAsJson(string $type, array $options): void
+    {
+        $this->initTempComposer(['repositories' => ['packagist.org' => false]]);
+
+        $abandoned = self::getPackage('vendor/abandoned', '1.0.0');
+        $abandoned->setAbandoned(true);
+        $maintained = self::getPackage('vendor/maintained', '1.0.0');
+        $replaced = self::getPackage('vendor/replaced', '1.0.0');
+        $replaced->setAbandoned('vendor/maintained');
+        $packages = [$abandoned, $maintained, $replaced];
+
+        $this->createInstalledJson($packages);
+        $this->createComposerLock($packages);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'show', '--format' => 'json'] + $options);
+
+        $appTester->assertCommandIsSuccessful();
+        self::assertSame(
+            ['vendor/abandoned' => true, 'vendor/maintained' => false, 'vendor/replaced' => 'vendor/maintained'],
+            array_column(JsonFile::parseJson($appTester->getDisplay(true))[$type], 'abandoned', 'name')
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, bool>}>
+     */
+    public static function provideShowAbandonedOptions(): iterable
+    {
+        yield 'installed packages' => ['installed', []];
+        yield 'locked packages' => ['locked', ['--locked' => true]];
+        yield 'latest version not found' => ['installed', ['--latest' => true]];
+    }
+
     public function testNoDevOption(): void
     {
         $this->initTempComposer([
