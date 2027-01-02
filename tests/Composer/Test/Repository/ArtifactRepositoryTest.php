@@ -16,6 +16,7 @@ use Composer\Repository\ArtifactRepository;
 use Composer\Test\TestCase;
 use Composer\IO\NullIO;
 use Composer\Package\BasePackage;
+use Composer\Util\Filesystem;
 
 final class ArtifactRepositoryTest extends TestCase
 {
@@ -81,6 +82,66 @@ final class ArtifactRepositoryTest extends TestCase
         foreach ($repo->getPackages() as $package) {
             self::assertSame(0, strpos($package->getDistUrl(), $relativePath));
         }
+    }
+
+    /**
+     * @dataProvider provideUppercaseArchiveExtensions
+     */
+    public function testExtractsConfigsFromUppercaseArchiveExtensions(string $extension, string $expectedDistType): void
+    {
+        $tmpDir = self::getUniqueTmpDirectory();
+        $fs = new Filesystem();
+        try {
+            $archivePath = $tmpDir . '/pkg.' . $extension;
+            $composerJson = '{"name": "vendor/uppercase-pkg", "version": "1.0.0"}';
+
+            if ($expectedDistType === 'zip') {
+                $zip = new \ZipArchive();
+                self::assertTrue($zip->open($archivePath, \ZipArchive::CREATE));
+                $zip->addFromString('composer.json', $composerJson);
+                $zip->close();
+            } else {
+                $tmpTar = $tmpDir . '/tmp.tar';
+                $phar = new \PharData($tmpTar);
+                $phar->addFromString('composer.json', $composerJson);
+                unset($phar);
+
+                if (strcasecmp($extension, 'tar') === 0) {
+                    rename($tmpTar, $archivePath);
+                } else {
+                    if (!extension_loaded('zlib')) {
+                        $this->markTestSkipped('You need the zlib extension to create gzipped tar archives.');
+                    }
+                    $phar = new \PharData($tmpTar);
+                    $phar->compress(\Phar::GZ);
+                    unset($phar);
+                    rename($tmpTar . '.gz', $archivePath);
+                    unlink($tmpTar);
+                }
+            }
+
+            $repo = new ArtifactRepository(['type' => 'artifact', 'url' => $tmpDir], new NullIO());
+            $packages = $repo->getPackages();
+
+            self::assertCount(1, $packages);
+            self::assertSame('vendor/uppercase-pkg', $packages[0]->getPrettyName());
+            self::assertSame('1.0.0', $packages[0]->getPrettyVersion());
+            self::assertSame($expectedDistType, $packages[0]->getDistType());
+        } finally {
+            $fs->removeDirectory($tmpDir);
+        }
+    }
+
+    /**
+     * @return \Generator<string, array{string, string}>
+     */
+    public static function provideUppercaseArchiveExtensions(): \Generator
+    {
+        yield 'ZIP' => ['ZIP', 'zip'];
+        yield 'Zip' => ['Zip', 'zip'];
+        yield 'TAR' => ['TAR', 'tar'];
+        yield 'TGZ' => ['TGZ', 'tar'];
+        yield 'tar.GZ' => ['tar.GZ', 'tar'];
     }
 }
 
