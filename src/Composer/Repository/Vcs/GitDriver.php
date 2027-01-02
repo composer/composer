@@ -108,7 +108,7 @@ class GitDriver extends VcsDriver
             }
 
             // select currently checked out branch as default branch
-            $this->process->execute(['git', 'branch', '--no-color'], $output, $this->repoDir);
+            $this->process->execute($this->commandForRepo(['git', 'branch', '--no-color']), $output, $this->repoDir);
             $branches = $this->process->splitLines($output);
             if (!in_array('* master', $branches)) {
                 foreach ($branches as $branch) {
@@ -156,7 +156,7 @@ class GitDriver extends VcsDriver
             throw new \RuntimeException('Invalid git identifier detected. Identifier must not start with a -, given: ' . $identifier);
         }
 
-        $this->process->execute(['git', 'show', $identifier.':'.$file], $content, $this->repoDir);
+        $this->process->execute($this->commandForRepo(['git', 'show', $identifier.':'.$file]), $content, $this->repoDir);
 
         if (trim($content) === '') {
             return null;
@@ -175,7 +175,7 @@ class GitDriver extends VcsDriver
         }
 
         $command = GitUtil::buildRevListCommand($this->process, ['-n1', '--format=%at', $identifier]);
-        $this->process->execute($command, $output, $this->repoDir);
+        $this->process->execute($this->commandForRepo($command), $output, $this->repoDir);
 
         return new \DateTimeImmutable('@'.trim(GitUtil::parseRevListOutput($output, $this->process)), new \DateTimeZone('UTC'));
     }
@@ -188,7 +188,7 @@ class GitDriver extends VcsDriver
         if (null === $this->tags) {
             $this->tags = [];
 
-            $this->process->execute(['git', 'show-ref', '--tags', '--dereference'], $output, $this->repoDir);
+            $this->process->execute($this->commandForRepo(['git', 'show-ref', '--tags', '--dereference']), $output, $this->repoDir);
             foreach ($this->process->splitLines($output) as $tag) {
                 if ($tag !== '' && Preg::isMatch('{^([a-f0-9]{40}) refs/tags/(\S+?)(\^\{\})?$}', $tag, $match)) {
                     $this->tags[$match[2]] = $match[1];
@@ -207,7 +207,7 @@ class GitDriver extends VcsDriver
         if (null === $this->branches) {
             $branches = [];
 
-            $this->process->execute(['git', 'branch', '--no-color', '--no-abbrev', '-v'], $output, $this->repoDir);
+            $this->process->execute($this->commandForRepo(['git', 'branch', '--no-color', '--no-abbrev', '-v']), $output, $this->repoDir);
             foreach ($this->process->splitLines($output) as $branch) {
                 if ($branch !== '' && !Preg::isMatch('{^ *[^/]+/HEAD }', $branch)) {
                     if (Preg::isMatchStrictGroups('{^(?:\* )? *(\S+) *([a-f0-9]+)(?: .*)?$}', $branch, $match) && $match[1][0] !== '-') {
@@ -261,5 +261,18 @@ class GitDriver extends VcsDriver
         }
 
         return true;
+    }
+
+    /**
+     * @param non-empty-list<string> $command
+     * @return non-empty-list<string>
+     */
+    private function commandForRepo(array $command): array
+    {
+        if (Filesystem::isLocalPath($this->url)) {
+            return $command;
+        }
+
+        return GitUtil::addMirrorSafeBareRepositoryConfig($command);
     }
 }

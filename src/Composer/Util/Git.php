@@ -74,7 +74,7 @@ class Git
      * @param mixed $commandOutput  the output will be written into this var if passed by ref
      *                              if a callable is passed it will be used as output handler
      */
-    public function runCommands(array $commands, string $url, ?string $cwd, bool $initialClone = false, &$commandOutput = null): void
+    public function runCommands(array $commands, string $url, ?string $cwd, bool $initialClone = false, &$commandOutput = null, bool $cwdIsComposerMirror = false): void
     {
         $callables = [];
         foreach ($commands as $cmd) {
@@ -91,7 +91,7 @@ class Git
         }
 
         // @phpstan-ignore method.deprecated
-        $this->runCommand($callables, $url, $cwd, $initialClone, $commandOutput);
+        $this->runCommand($callables, $url, $cwd, $initialClone, $commandOutput, $cwdIsComposerMirror);
     }
 
     /**
@@ -100,7 +100,7 @@ class Git
      *                                    if a callable is passed it will be used as output handler
      * @deprecated Use runCommands with placeholders instead of callbacks for simplicity
      */
-    public function runCommand($commandCallable, string $url, ?string $cwd, bool $initialClone = false, &$commandOutput = null): void
+    public function runCommand($commandCallable, string $url, ?string $cwd, bool $initialClone = false, &$commandOutput = null, bool $cwdIsComposerMirror = false): void
     {
         $commandCallables = is_callable($commandCallable) ? [$commandCallable] : $commandCallable;
         $lastCommand = '';
@@ -112,7 +112,7 @@ class Git
             $origCwd = $cwd;
         }
 
-        $runCommands = function ($url) use ($commandCallables, $cwd, &$commandOutput, &$lastCommand, $initialClone) {
+        $runCommands = function ($url) use ($commandCallables, $cwd, &$commandOutput, &$lastCommand, $initialClone, $cwdIsComposerMirror) {
             $collectOutputs = !is_callable($commandOutput);
             $outputs = [];
 
@@ -126,7 +126,12 @@ class Git
                 } else {
                     $output = &$commandOutput;
                 }
-                $status = $this->process->execute($lastCommand, $output, $initialClone && $counter === 0 ? null : $cwd);
+                $effectiveCwd = $initialClone && $counter === 0 ? null : $cwd;
+                $command = $lastCommand;
+                if ($cwdIsComposerMirror && $effectiveCwd === $cwd && is_array($command) && isset($command[0]) && $command[0] === 'git') {
+                    $command = self::addMirrorSafeBareRepositoryConfig(array_values($command));
+                }
+                $status = $this->process->execute($command, $output, $effectiveCwd);
                 if ($status !== 0) {
                     break;
                 }
@@ -146,7 +151,11 @@ class Git
 
         if (!$initialClone) {
             // capture username/password from URL if there is one and we have no auth configured yet
-            $this->process->execute(['git', 'remote', '-v'], $output, $cwd);
+            $remoteVCommand = ['git', 'remote', '-v'];
+            if ($cwdIsComposerMirror && $cwd !== null) {
+                $remoteVCommand = self::addMirrorSafeBareRepositoryConfig($remoteVCommand);
+            }
+            $this->process->execute($remoteVCommand, $output, $cwd);
             if (Preg::isMatchStrictGroups('{^(?:composer|origin)\s+https?://(.+):(.+)@([^/]+)}im', $output, $match) && !$this->io->hasAuthentication($match[3])) {
                 $this->io->setAuthentication($match[3], rawurldecode($match[1]), rawurldecode($match[2]));
             }
@@ -384,7 +393,7 @@ class Git
         }
 
         // update the repo if it is a valid git repository
-        if (is_dir($dir) && 0 === $this->process->execute(['git', 'rev-parse', '--git-dir'], $output, $dir) && trim($output) === '.') {
+        if (is_dir($dir) && 0 === $this->process->execute(self::addMirrorSafeBareRepositoryConfig(['git', 'rev-parse', '--git-dir']), $output, $dir) && trim($output) === '.') {
             try {
                 try {
                     $commands = [
@@ -394,9 +403,11 @@ class Git
                         ['git', 'gc', '--auto'],
                     ];
 
-                    $this->runCommands($commands, $url, $dir);
+                    $ignoredOutput = null;
+                    $this->runCommands($commands, $url, $dir, false, $ignoredOutput, true);
                 } finally {
-                    $this->runCommands([['git', 'remote', 'set-url', 'origin', '--', '%sanitizedUrl%']], $url, $dir);
+                    $ignoredOutput = null;
+                    $this->runCommands([['git', 'remote', 'set-url', 'origin', '--', '%sanitizedUrl%']], $url, $dir, false, $ignoredOutput, true);
                 }
             } catch (\Exception $e) {
                 $this->io->writeError('<error>Sync mirror failed: ' . $e->getMessage() . '</error>', true, IOInterface::DEBUG);
@@ -411,9 +422,11 @@ class Git
         // clean up directory and do a fresh clone into it
         $this->filesystem->removeDirectory($dir);
 
-        $this->runCommands([['git', 'clone', '--mirror', '--', '%url%', $dir]], $url, $dir, true);
+        $ignoredOutput = null;
+        $this->runCommands([['git', 'clone', '--mirror', '--', '%url%', $dir]], $url, $dir, true, $ignoredOutput, true);
 
-        $this->runCommands([['git', 'remote', 'set-url', 'origin', '--', '%sanitizedUrl%']], $url, $dir);
+        $ignoredOutput = null;
+        $this->runCommands([['git', 'remote', 'set-url', 'origin', '--', '%sanitizedUrl%']], $url, $dir, false, $ignoredOutput, true);
 
         return true;
     }
@@ -425,10 +438,10 @@ class Git
                 $branch = Preg::replace('{(?:^dev-|(?:\.x)?-dev$)}i', '', $prettyVersion);
                 $branches = null;
                 $tags = null;
-                if (0 === $this->process->execute(['git', 'branch'], $output, $dir)) {
+                if (0 === $this->process->execute(self::addMirrorSafeBareRepositoryConfig(['git', 'branch']), $output, $dir)) {
                     $branches = $output;
                 }
-                if (0 === $this->process->execute(['git', 'tag'], $output, $dir)) {
+                if (0 === $this->process->execute(self::addMirrorSafeBareRepositoryConfig(['git', 'tag']), $output, $dir)) {
                     $tags = $output;
                 }
 
@@ -487,6 +500,29 @@ class Git
     }
 
     /**
+     * Prepends `-c safe.bareRepository=all` for git commands run against Composer's VCS cache mirrors.
+     *
+     * @internal
+     * @param non-empty-list<string> $command
+     * @return non-empty-list<string>
+     */
+    public static function addMirrorSafeBareRepositoryConfig(array $command): array
+    {
+        if ($command[0] !== 'git') {
+            throw new \InvalidArgumentException('Expected a git command as a non-empty array, got '.var_export($command, true));
+        }
+
+        $len = count($command);
+        for ($i = 1; $i < $len; $i++) {
+            if ($command[$i] === '-c' && isset($command[$i + 1]) && Preg::isMatch('{^safe\.bareRepository=}', $command[$i + 1])) {
+                return $command;
+            }
+        }
+
+        return array_merge(['git'], ['-c', 'safe.bareRepository=all'], array_slice($command, 1));
+    }
+
+    /**
      * Checks if git version supports --no-commit-header flag (git 2.33+)
      *
      * @internal
@@ -536,8 +572,8 @@ class Git
 
     private function checkRefIsInMirror(string $dir, string $ref): bool
     {
-        if (is_dir($dir) && 0 === $this->process->execute(['git', 'rev-parse', '--git-dir'], $output, $dir) && trim($output) === '.') {
-            $exitCode = $this->process->execute(['git', 'rev-parse', '--quiet', '--verify', $ref.'^{commit}'], $ignoredOutput, $dir);
+        if (is_dir($dir) && 0 === $this->process->execute(self::addMirrorSafeBareRepositoryConfig(['git', 'rev-parse', '--git-dir']), $output, $dir) && trim($output) === '.') {
+            $exitCode = $this->process->execute(self::addMirrorSafeBareRepositoryConfig(['git', 'rev-parse', '--quiet', '--verify', $ref.'^{commit}']), $ignoredOutput, $dir);
             if ($exitCode === 0) {
                 return true;
             }
@@ -590,9 +626,10 @@ class Git
                 ];
 
                 try {
-                    $this->runCommands($commands, $url, $dir, false, $output);
+                    $this->runCommands($commands, $url, $dir, false, $output, true);
                 } finally {
-                    $this->runCommands([['git', 'remote', 'set-url', 'origin', '--', '%sanitizedUrl%']], $url, $dir);
+                    $ignoredOutput = null;
+                    $this->runCommands([['git', 'remote', 'set-url', 'origin', '--', '%sanitizedUrl%']], $url, $dir, false, $ignoredOutput, true);
                 }
             }
 

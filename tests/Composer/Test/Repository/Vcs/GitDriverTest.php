@@ -107,16 +107,16 @@ GIT;
 
         $process
             ->expects([[
-                'cmd' => ['git', 'remote', '-v'],
+                'cmd' => self::mirrorGit(['git', 'remote', '-v']),
                 'stdout' => '',
             ], [
-                'cmd' => ['git', 'remote', 'set-url', 'origin', '--', 'https://example.org/acme.git'],
+                'cmd' => self::mirrorGit(['git', 'remote', 'set-url', 'origin', '--', 'https://example.org/acme.git']),
                 'stdout' => '',
             ], [
-                'cmd' => ['git', 'remote', 'show', 'origin'],
+                'cmd' => self::mirrorGit(['git', 'remote', 'show', 'origin']),
                 'stdout' => $stdout,
             ], [
-                'cmd' => ['git', 'remote', 'set-url', 'origin', '--', 'https://example.org/acme.git'],
+                'cmd' => self::mirrorGit(['git', 'remote', 'set-url', 'origin', '--', 'https://example.org/acme.git']),
                 'stdout' => '',
             ]]);
 
@@ -140,26 +140,26 @@ GIT;
         $process = $this->getProcessExecutorMock();
         $expected = [];
         if ($existingMirror) {
-            $expected[] = ['cmd' => ['git', 'rev-parse', '--git-dir'], 'stdout' => ".\n"];
-            $expected[] = ['cmd' => ['git', 'remote', '-v']];
-            $expected[] = ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', $url]];
-            $expected[] = ['cmd' => ['git', '-c', 'remote.origin.followRemoteHEAD=always', 'remote', 'update', '--prune', 'origin']];
-            $expected[] = ['cmd' => ['git', 'gc', '--auto']];
+            $expected[] = ['cmd' => self::mirrorGit(['git', 'rev-parse', '--git-dir']), 'stdout' => ".\n"];
+            $expected[] = ['cmd' => self::mirrorGit(['git', 'remote', '-v'])];
+            $expected[] = ['cmd' => self::mirrorGit(['git', 'remote', 'set-url', 'origin', '--', $url])];
+            $expected[] = ['cmd' => self::mirrorGit(['git', '-c', 'remote.origin.followRemoteHEAD=always', 'remote', 'update', '--prune', 'origin'])];
+            $expected[] = ['cmd' => self::mirrorGit(['git', 'gc', '--auto'])];
         } else {
             $expected[] = ['cmd' => ['git', 'clone', '--mirror', '--', $url, $repoDir]];
         }
-        $expected[] = ['cmd' => ['git', 'remote', '-v']];
-        $expected[] = ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', $url]];
-        $expected[] = ['cmd' => ['git', 'show-ref', '--tags', '--dereference']];
-        $expected[] = ['cmd' => ['git', 'branch', '--no-color', '--no-abbrev', '-v']];
+        $expected[] = ['cmd' => self::mirrorGit(['git', 'remote', '-v'])];
+        $expected[] = ['cmd' => self::mirrorGit(['git', 'remote', 'set-url', 'origin', '--', $url])];
+        $expected[] = ['cmd' => self::mirrorGit(['git', 'show-ref', '--tags', '--dereference'])];
+        $expected[] = ['cmd' => self::mirrorGit(['git', 'branch', '--no-color', '--no-abbrev', '-v'])];
         if ($expectRemoteShow) {
-            $expected[] = ['cmd' => ['git', 'remote', '-v']];
-            $expected[] = ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', $url]];
-            $expected[] = ['cmd' => ['git', 'remote', 'show', 'origin'], 'stdout' => "* remote origin\n  HEAD branch: main\n"];
-            $expected[] = ['cmd' => ['git', 'remote', '-v']];
-            $expected[] = ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', $url]];
+            $expected[] = ['cmd' => self::mirrorGit(['git', 'remote', '-v'])];
+            $expected[] = ['cmd' => self::mirrorGit(['git', 'remote', 'set-url', 'origin', '--', $url])];
+            $expected[] = ['cmd' => self::mirrorGit(['git', 'remote', 'show', 'origin']), 'stdout' => "* remote origin\n  HEAD branch: main\n"];
+            $expected[] = ['cmd' => self::mirrorGit(['git', 'remote', '-v'])];
+            $expected[] = ['cmd' => self::mirrorGit(['git', 'remote', 'set-url', 'origin', '--', $url])];
         } else {
-            $expected[] = ['cmd' => ['git', 'branch', '--no-color'], 'stdout' => "  2.2\n* main\n"];
+            $expected[] = ['cmd' => self::mirrorGit(['git', 'branch', '--no-color']), 'stdout' => "  2.2\n* main\n"];
         }
         $process->expects($expected, true);
 
@@ -194,19 +194,19 @@ GIT;
 
         $process = $this->getProcessExecutorMock();
         $process->expects([
-            ['cmd' => ['git', 'rev-parse', '--git-dir'], 'stdout' => ".\n"],
-            ['cmd' => ['git', 'remote', '-v']],
-            ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', $url]],
-            ['cmd' => ['git', '-c', 'remote.origin.followRemoteHEAD=always', 'remote', 'update', '--prune', 'origin'], 'return' => 1],
-            ['cmd' => ['git', 'remote', '-v']],
-            ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', $url]],
-            ['cmd' => ['git', 'show-ref', '--tags', '--dereference']],
-            ['cmd' => ['git', 'branch', '--no-color', '--no-abbrev', '-v']],
-            ['cmd' => ['git', 'remote', '-v']],
-            ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', $url]],
-            ['cmd' => ['git', 'remote', 'show', 'origin'], 'stdout' => "* remote origin\n  HEAD branch: main\n"],
-            ['cmd' => ['git', 'remote', '-v']],
-            ['cmd' => ['git', 'remote', 'set-url', 'origin', '--', $url]],
+            ['cmd' => self::mirrorGit(['git', 'rev-parse', '--git-dir']), 'stdout' => ".\n"],
+            ['cmd' => self::mirrorGit(['git', 'remote', '-v'])],
+            ['cmd' => self::mirrorGit(['git', 'remote', 'set-url', 'origin', '--', $url])],
+            ['cmd' => self::mirrorGit(['git', '-c', 'remote.origin.followRemoteHEAD=always', 'remote', 'update', '--prune', 'origin']), 'return' => 1],
+            ['cmd' => self::mirrorGit(['git', 'remote', '-v'])],
+            ['cmd' => self::mirrorGit(['git', 'remote', 'set-url', 'origin', '--', $url])],
+            ['cmd' => self::mirrorGit(['git', 'show-ref', '--tags', '--dereference'])],
+            ['cmd' => self::mirrorGit(['git', 'branch', '--no-color', '--no-abbrev', '-v'])],
+            ['cmd' => self::mirrorGit(['git', 'remote', '-v'])],
+            ['cmd' => self::mirrorGit(['git', 'remote', 'set-url', 'origin', '--', $url])],
+            ['cmd' => self::mirrorGit(['git', 'remote', 'show', 'origin']), 'stdout' => "* remote origin\n  HEAD branch: main\n"],
+            ['cmd' => self::mirrorGit(['git', 'remote', '-v'])],
+            ['cmd' => self::mirrorGit(['git', 'remote', 'set-url', 'origin', '--', $url])],
         ], true);
 
         $driver = new GitDriver(['url' => $url], $this->getIOMock(), $this->config, $this->getHttpDownloaderMock(), $process);
@@ -233,7 +233,7 @@ GIT;
 
         $process
             ->expects([[
-                'cmd' => ['git', 'branch', '--no-color'],
+                'cmd' => self::mirrorGit(['git', 'branch', '--no-color']),
                 'stdout' => $stdout,
             ]]);
 
@@ -258,7 +258,7 @@ GIT;
 
         $process
             ->expects([[
-                'cmd' => ['git', 'branch', '--no-color', '--no-abbrev', '-v'],
+                'cmd' => self::mirrorGit(['git', 'branch', '--no-color', '--no-abbrev', '-v']),
                 'stdout' => $stdout,
             ]]);
 
@@ -309,5 +309,14 @@ GIT;
         $reflectionProperty = $reflectionClass->getProperty('repoDir');
         (\PHP_VERSION_ID < 80100) and $reflectionProperty->setAccessible(true);
         $reflectionProperty->setValue($driver, $path);
+    }
+
+    /**
+     * @param non-empty-list<string> $command
+     * @return non-empty-list<string>
+     */
+    private static function mirrorGit(array $command): array
+    {
+        return GitUtil::addMirrorSafeBareRepositoryConfig($command);
     }
 }

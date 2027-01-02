@@ -44,13 +44,6 @@ class ProcessExecutor
         'setlocal', 'shift', 'start', 'time', 'title', 'type', 'ver', 'vol',
     ];
 
-    private const GIT_CMDS_NEED_GIT_DIR = [
-        ['show'],
-        ['log'],
-        ['branch'],
-        ['remote', 'set-url'],
-    ];
-
     /** @var int */
     protected static $timeout = 300;
 
@@ -200,22 +193,7 @@ class ProcessExecutor
         $this->captureOutput = func_num_args() > 3;
         $this->errorOutput = '';
 
-        $env = null;
-
-        $requiresGitDirEnv = $this->requiresGitDirEnv($command);
-        if ($cwd !== null && $requiresGitDirEnv) {
-            $isBareRepository = !is_dir(sprintf('%s/.git', rtrim($cwd, '/')));
-            if ($isBareRepository) {
-                $configValue = '';
-                $this->runProcess(['git', 'config', 'safe.bareRepository'], $cwd, ['GIT_DIR' => $cwd], $tty, $configValue);
-                $configValue = trim($configValue);
-                if ($configValue === 'explicit') {
-                    $env = ['GIT_DIR' => $cwd];
-                }
-            }
-        }
-
-        return $this->runProcess($command, $cwd, $env, $tty, $output);
+        return $this->runProcess($command, $cwd, null, $tty, $output);
     }
 
     /**
@@ -564,25 +542,6 @@ class ProcessExecutor
         }
 
         return $argument;
-    }
-
-    /**
-     * @param string[]|string $command
-     */
-    public function requiresGitDirEnv($command): bool
-    {
-        $cmd = !is_array($command) ? explode(' ', $command) : $command;
-        if ($cmd[0] !== 'git') {
-            return false;
-        }
-
-        foreach (self::GIT_CMDS_NEED_GIT_DIR as $gitCmd) {
-            if (array_intersect($cmd, $gitCmd) === $gitCmd) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
