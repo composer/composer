@@ -43,6 +43,63 @@ final class SearchCommandTest extends TestCase
         self::assertSame(trim($expected), trim($appTester->getDisplay(true)));
     }
 
+    /**
+     * @dataProvider provideSearchInstalled
+     * @param array<mixed> $command
+     */
+    public function testInstalledPackageIsListedOnce(array $command, string $expected): void
+    {
+        $this->initTempComposer([
+            'repositories' => [
+                ['packagist.org' => false],
+                [
+                    'type' => 'package',
+                    'package' => [
+                        ['name' => 'vendor/installed', 'description' => 'new description', 'version' => '2.0.0', 'abandoned' => 'vendor/other'],
+                        ['name' => 'vendor/other', 'description' => 'other description', 'version' => '1.0.0'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $installed = self::getPackage('vendor/installed', '1.0.0');
+        $installed->setDescription('installed description');
+        $this->createInstalledJson([$installed]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(array_merge(['command' => 'search'], $command));
+        self::assertSame(trim($expected), trim($appTester->getDisplay(true)));
+    }
+
+    public static function provideSearchInstalled(): \Generator
+    {
+        yield 'by name and description' => [
+            ['tokens' => ['vendor']],
+            <<<OUTPUT
+vendor/installed <warning>! Abandoned !</warning> installed description
+vendor/other     other description
+OUTPUT
+        ];
+
+        yield 'by vendor only' => [
+            ['tokens' => ['vendor'], '--only-vendor' => true],
+            'vendor',
+        ];
+
+        yield 'json format' => [
+            ['tokens' => ['vendor/installed'], '--only-name' => true, '--format' => 'json'],
+            <<<OUTPUT
+[
+    {
+        "name": "vendor/installed",
+        "description": "installed description",
+        "abandoned": "vendor/other"
+    }
+]
+OUTPUT
+        ];
+    }
+
     public function testInvalidFormat(): void
     {
         $this->initTempComposer([
