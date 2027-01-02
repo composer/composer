@@ -99,7 +99,7 @@ class ArtifactRepository extends ArrayRepository implements ConfigurableReposito
     {
         $json = null;
         $fileType = null;
-        $fileExtension = pathinfo($file->getPathname(), PATHINFO_EXTENSION);
+        $fileExtension = strtolower(pathinfo($file->getPathname(), PATHINFO_EXTENSION));
         if (in_array($fileExtension, ['gz', 'tar', 'tgz'], true)) {
             $fileType = 'tar';
         } elseif ($fileExtension === 'zip') {
