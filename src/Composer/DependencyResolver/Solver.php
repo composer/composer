@@ -293,6 +293,41 @@ class Solver
     }
 
     /**
+     * Narrows the candidates down to those allowed by every other requirement on the same package whose requiring package is already installed
+     *
+     * Picking a candidate outside of them is bound to conflict, and each such conflict only rules out that one candidate.
+     *
+     * @param array<string, list<Rule>> $requireRulesByTarget
+     * @param non-empty-list<int> $decisionQueue
+     * @return non-empty-list<int>
+     */
+    private function filterByInstalledRequirements(array $requireRulesByTarget, Rule $rule, array $decisionQueue): array
+    {
+        $target = $rule->getRequiredPackage();
+        if (null === $target || !isset($requireRulesByTarget[$target])) {
+            return $decisionQueue;
+        }
+
+        $filtered = $decisionQueue;
+        foreach ($requireRulesByTarget[$target] as $otherRule) {
+            if ($otherRule === $rule || $otherRule->isDisabled()) {
+                continue;
+            }
+            $literals = $otherRule->getLiterals();
+            if (!$this->decisions->decidedInstall($literals[0])) {
+                continue;
+            }
+
+            $filtered = array_values(array_intersect($filtered, $literals));
+            if (\count($filtered) === 0) {
+                return $decisionQueue;
+            }
+        }
+
+        return $filtered;
+    }
+
+    /**
      * setpropagatelearn
      *
      * add free decision (a positive literal) to decision queue
@@ -609,6 +644,13 @@ class Solver
         $level = 1;
         $systemLevel = $level + 1;
 
+        $requireRulesByTarget = [];
+        foreach ($this->rules->getRules()[RuleSet::TYPE_PACKAGE] ?? [] as $rule) {
+            if ($rule->getReason() === Rule::RULE_PACKAGE_REQUIRES) {
+                $requireRulesByTarget[$rule->getReasonData()->getTarget()][] = $rule;
+            }
+        }
+
         while (true) {
             if (1 === $level) {
                 $conflictRule = $this->propagate($level);
@@ -728,6 +770,7 @@ class Solver
                     continue;
                 }
 
+                $decisionQueue = $this->filterByInstalledRequirements($requireRulesByTarget, $rule, $decisionQueue);
                 $level = $this->selectAndInstall($level, $decisionQueue, $rule);
 
                 if (0 === $level) {
