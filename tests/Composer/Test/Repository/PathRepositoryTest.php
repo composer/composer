@@ -12,6 +12,8 @@
 
 namespace Composer\Test\Repository;
 
+use Composer\IO\BufferIO;
+use Composer\Pcre\Preg;
 use Composer\Repository\PathRepository;
 use Composer\Test\TestCase;
 use Composer\Util\Filesystem;
@@ -20,6 +22,7 @@ use Composer\Util\HttpDownloader;
 use Composer\Util\Loop;
 use Composer\Util\Platform;
 use Composer\Util\ProcessExecutor;
+use Symfony\Component\Console\Output\OutputInterface;
 
 final class PathRepositoryTest extends TestCase
 {
@@ -208,15 +211,103 @@ final class PathRepositoryTest extends TestCase
         }
     }
 
+    public function testGuessedVersionsDependOnGitRepositoryAndPackageConfig(): void
+    {
+        $this->skipIfNotExecutable('git');
+
+        $dir = self::getUniqueTmpDirectory();
+        try {
+            $this->createGitRepo($dir, 'feature-a', ['1.x']);
+            $this->createGitRepo($dir.'/packages/nested', '3.x');
+
+            $alias = ['branch-alias' => ['dev-feature-a' => '5.x-dev']];
+            $this->createPackage($dir, 'alias', ['extra' => $alias]);
+            $this->createPackage($dir, 'alias-self-version', ['extra' => $alias, 'replace' => ['test/replaced' => 'self.version']]);
+            $this->createPackage($dir, 'nested');
+            $this->createPackage($dir, 'non-feature', ['non-feature-branches' => ['feature-.*']]);
+            $this->createPackage($dir, 'plain-1');
+            $this->createPackage($dir, 'plain-2');
+
+            $versions = [];
+            foreach ($this->createPathRepo(['url' => $dir.'/packages/*'])->getPackages() as $package) {
+                $versions[$package->getName()][] = $package->getPrettyVersion();
+            }
+
+            ksort($versions);
+            self::assertSame([
+                'test/alias' => ['5.x-dev', 'dev-feature-a'],
+                'test/alias-self-version' => ['5.x-dev', 'dev-feature-a', '1.x-dev'],
+                'test/nested' => ['3.x-dev'],
+                'test/non-feature' => ['dev-feature-a'],
+                'test/plain-1' => ['dev-feature-a', '1.x-dev'],
+                'test/plain-2' => ['dev-feature-a', '1.x-dev'],
+            ], $versions);
+        } finally {
+            (new Filesystem())->removeDirectory($dir);
+        }
+    }
+
+    public function testGitCommandsAreNotRepeatedForPackagesOfTheSameRepository(): void
+    {
+        $this->skipIfNotExecutable('git');
+
+        $dir = self::getUniqueTmpDirectory();
+        try {
+            $this->createGitRepo($dir, 'feature-a', ['1.x', '2.x']);
+            foreach (['a', 'b', 'c'] as $name) {
+                $this->createPackage($dir, $name);
+            }
+
+            $io = new BufferIO('', OutputInterface::VERBOSITY_DEBUG);
+            self::assertCount(6, $this->createPathRepo(['url' => $dir.'/packages/*'], new ProcessExecutor($io))->getPackages());
+
+            Preg::matchAll('{^Executing.*? command \([^)]*\): (.*)$}m', $io->getOutput(), $matches);
+            self::assertNotEmpty($matches[1]);
+            self::assertSame(array_unique($matches[1]), $matches[1]);
+        } finally {
+            (new Filesystem())->removeDirectory($dir);
+        }
+    }
+
+    /**
+     * @param list<string> $otherBranches
+     */
+    private function createGitRepo(string $dir, string $branch, array $otherBranches = []): void
+    {
+        $process = new ProcessExecutor();
+        $commands = [
+            ['git', 'init', '-q', $dir],
+            ['git', 'checkout', '-q', '-b', $branch],
+            ['git', '-c', 'user.name=ComposerTest', '-c', 'user.email=composertest@example.org', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init'],
+        ];
+        foreach ($otherBranches as $otherBranch) {
+            $commands[] = ['git', 'branch', $otherBranch];
+        }
+
+        (new Filesystem())->ensureDirectoryExists($dir);
+        foreach ($commands as $command) {
+            self::assertSame(0, $process->execute($command, $output, $dir), $process->getErrorOutput());
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function createPackage(string $dir, string $name, array $config = []): void
+    {
+        (new Filesystem())->ensureDirectoryExists($dir.'/packages/'.$name);
+        file_put_contents($dir.'/packages/'.$name.'/composer.json', json_encode(['name' => 'test/'.$name] + $config));
+    }
+
     /**
      * @param array<mixed> $options
      */
-    private function createPathRepo(array $options): PathRepository
+    private function createPathRepo(array $options, ?ProcessExecutor $proc = null): PathRepository
     {
         $io = $this->getMockBuilder('Composer\IO\IOInterface')->getMock();
 
         $config = new \Composer\Config();
-        $proc = new ProcessExecutor();
+        $proc = $proc ?? new ProcessExecutor();
         $loop = new Loop(new HttpDownloader($io, $config), $proc);
 
         return new PathRepository($options, $io, $config, null, null, $proc);
