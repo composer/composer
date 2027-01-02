@@ -15,6 +15,7 @@ namespace Composer\Test\Util;
 use Composer\Util\Platform;
 use Composer\Util\Filesystem;
 use Composer\Test\TestCase;
+use Symfony\Component\Finder\Exception\DirectoryNotFoundException;
 
 final class FilesystemTest extends TestCase
 {
@@ -578,5 +579,119 @@ final class FilesystemTest extends TestCase
         self::assertDirectoryDoesNotExist($this->workingDir . '/foo/baz', 'Still a directory: ' . $this->workingDir . '/foo/baz');
         self::assertDirectoryDoesNotExist($this->workingDir . '/foo/bar', 'Still a directory: ' . $this->workingDir . '/foo/bar');
         self::assertDirectoryDoesNotExist($this->workingDir . '/foo', 'Still a directory: ' . $this->workingDir . '/foo');
+    }
+
+    public function testIsDirEmpty(): void
+    {
+        $dir = $this->workingDir . '/empty-check';
+        $this->fs->ensureDirectoryExists($dir);
+
+        self::assertTrue($this->fs->isDirEmpty($dir));
+
+        // regular file
+        file_put_contents($dir . '/file.txt', 'data');
+        self::assertFalse($this->fs->isDirEmpty($dir));
+        unlink($dir . '/file.txt');
+        self::assertTrue($this->fs->isDirEmpty($dir));
+
+        // dotfile
+        file_put_contents($dir . '/.gitkeep', '');
+        self::assertFalse($this->fs->isDirEmpty($dir));
+        unlink($dir . '/.gitkeep');
+        self::assertTrue($this->fs->isDirEmpty($dir));
+
+        // VCS directory
+        mkdir($dir . '/.git');
+        self::assertFalse($this->fs->isDirEmpty($dir));
+        rmdir($dir . '/.git');
+        self::assertTrue($this->fs->isDirEmpty($dir));
+
+        // falsy filename "0"
+        file_put_contents($dir . '/0', '');
+        self::assertFalse($this->fs->isDirEmpty($dir));
+        unlink($dir . '/0');
+        self::assertTrue($this->fs->isDirEmpty($dir));
+
+        // empty subdirectory
+        mkdir($dir . '/sub');
+        self::assertFalse($this->fs->isDirEmpty($dir));
+        rmdir($dir . '/sub');
+        self::assertTrue($this->fs->isDirEmpty($dir));
+
+        // directory name containing glob characters
+        $globDir = $this->workingDir . '/[glob]';
+        $this->fs->ensureDirectoryExists($globDir);
+        self::assertTrue($this->fs->isDirEmpty($globDir));
+        file_put_contents($globDir . '/a', '1');
+        self::assertFalse($this->fs->isDirEmpty($globDir));
+    }
+
+    /**
+     * @requires function symlink
+     */
+    public function testIsDirEmptyWithSymlinks(): void
+    {
+        $dir = $this->workingDir . '/symlink-check';
+        $this->fs->ensureDirectoryExists($dir);
+
+        // broken symlink inside directory makes it non-empty
+        if (!@symlink($this->workingDir . '/does-not-exist', $dir . '/broken')) {
+            $this->markTestSkipped('Symlinks are not supported here');
+        }
+        self::assertFalse($this->fs->isDirEmpty($dir));
+        unlink($dir . '/broken');
+        self::assertTrue($this->fs->isDirEmpty($dir));
+
+        // symlink pointing to a directory
+        $linkToDir = $this->workingDir . '/link-to-dir';
+        if (!@symlink($dir, $linkToDir)) {
+            $this->markTestSkipped('Directory symlinks are not supported here');
+        }
+        self::assertTrue($this->fs->isDirEmpty($linkToDir));
+        file_put_contents($dir . '/file.txt', 'data');
+        self::assertFalse($this->fs->isDirEmpty($linkToDir));
+    }
+
+    public function testIsDirEmptyThrowsOnMissingDirectory(): void
+    {
+        self::expectException(DirectoryNotFoundException::class);
+
+        $this->fs->isDirEmpty($this->workingDir . '/nonexistent');
+    }
+
+    public function testIsDirEmptyThrowsOnFile(): void
+    {
+        $this->fs->ensureDirectoryExists($this->workingDir);
+        $file = $this->workingDir . '/regular-file';
+        file_put_contents($file, 'content');
+
+        self::expectException(DirectoryNotFoundException::class);
+
+        $this->fs->isDirEmpty($file);
+    }
+
+    public function testEmptyDirectory(): void
+    {
+        $missingDir = $this->workingDir . '/missing';
+        $this->fs->emptyDirectory($missingDir, false);
+        self::assertDirectoryDoesNotExist($missingDir);
+
+        $this->fs->emptyDirectory($missingDir, true);
+        self::assertDirectoryExists($missingDir);
+        self::assertTrue($this->fs->isDirEmpty($missingDir));
+
+        file_put_contents($missingDir . '/file.txt', 'hello');
+        file_put_contents($missingDir . '/.hidden', 'secret');
+        file_put_contents($missingDir . '/0', 'zero');
+        mkdir($missingDir . '/.git');
+        mkdir($missingDir . '/sub/nested', 0777, true);
+        file_put_contents($missingDir . '/sub/nested/deep.txt', 'deep');
+
+        self::assertFalse($this->fs->isDirEmpty($missingDir));
+
+        $this->fs->emptyDirectory($missingDir);
+
+        self::assertDirectoryExists($missingDir);
+        self::assertTrue($this->fs->isDirEmpty($missingDir));
     }
 }
