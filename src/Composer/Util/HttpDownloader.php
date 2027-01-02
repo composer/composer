@@ -433,7 +433,11 @@ class HttpDownloader
 
         if ($this->jobs[$index]['status'] === self::STATUS_FAILED) {
             assert(isset($this->jobs[$index]['exception']));
-            throw $this->jobs[$index]['exception'];
+            $exception = $this->jobs[$index]['exception'];
+
+            unset($this->jobs[$index]);
+
+            throw $exception;
         }
 
         if (!isset($this->jobs[$index]['response'])) {
