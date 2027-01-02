@@ -105,6 +105,19 @@ class InstalledRepository extends CompositeRepository
             }
         }
 
+        // On forward search, collect what the needles provide as other packages may require that instead of the needles.
+        // The root package is skipped as it is not installed because of what it provides.
+        $provides = [];
+        if (!$invert) {
+            foreach ($needles as $name) {
+                foreach ($this->findPackages($name, $constraint) as $package) {
+                    if (!$package instanceof RootPackageInterface) {
+                        $provides = array_merge($provides, array_values($package->getProvides()));
+                    }
+                }
+            }
+        }
+
         // Loop over all currently installed packages.
         foreach ($this->getPackages() as $package) {
             $links = $package->getRequires();
@@ -160,6 +173,23 @@ class InstalledRepository extends CompositeRepository
                             $results[] = [$package, $link, $dependents];
                         }
                     }
+                }
+            }
+
+            // Requirements fulfilled by what a needle provides are valid reasons for it to be installed as well
+            if ($provides !== []) {
+                foreach (array_diff_key($links, $package->getReplaces()) as $link) {
+                    if (!$this->isRequirementProvided($link, $provides)) {
+                        continue;
+                    }
+                    // already displayed this node's dependencies, cutting short
+                    if (in_array($link->getSource(), $packagesInTree, true)) {
+                        $results[] = [$package, $link, false];
+                        continue;
+                    }
+                    $packagesInTree[] = $link->getSource();
+                    $dependents = $recurse ? $this->getDependents($link->getSource(), null, false, true, $packagesInTree) : [];
+                    $results[] = [$package, $link, $dependents];
                 }
             }
 
@@ -247,6 +277,26 @@ class InstalledRepository extends CompositeRepository
         ksort($results);
 
         return $results;
+    }
+
+    /**
+     * Checks whether a requirement of another package is fulfilled by one of the provide links and not by an actual package
+     *
+     * @param Link[] $provides
+     */
+    private function isRequirementProvided(Link $require, array $provides): bool
+    {
+        foreach ($provides as $provide) {
+            if (
+                $provide->getTarget() === $require->getTarget()
+                && $provide->getSource() !== $require->getSource()
+                && $provide->getConstraint()->matches($require->getConstraint())
+            ) {
+                return null === $this->findPackage($require->getTarget(), $require->getConstraint());
+            }
+        }
+
+        return false;
     }
 
     public function getRepoName(): string
