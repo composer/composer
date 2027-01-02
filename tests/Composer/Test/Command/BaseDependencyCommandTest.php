@@ -290,6 +290,33 @@ final class BaseDependencyCommandTest extends TestCase
         self::assertEquals(trim($expectedOutput), $this->trimLines($appTester->getDisplay(true)));
     }
 
+    public function testRecursiveWhyWithTooManyPathsToTheRootPackage(): void
+    {
+        // each package of a layer requires both packages of the next one, so there are 2^25 paths from the last layer to the root
+        $layers = 25;
+        $this->initTempComposer(['require' => ['layer1/a' => '^1', 'layer1/b' => '^1']]);
+
+        $packages = [];
+        for ($i = 1; $i <= $layers; $i++) {
+            foreach (['a', 'b'] as $name) {
+                $packages[] = $package = self::getPackage('layer'.$i.'/'.$name, '1.0.0');
+                if ($i < $layers) {
+                    self::configureLinks($package, ['require' => ['layer'.($i + 1).'/a' => '^1', 'layer'.($i + 1).'/b' => '^1']]);
+                }
+            }
+        }
+        $this->createInstalledJson($packages);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'why', 'package' => 'layer'.$layers.'/a', '--recursive' => true]);
+
+        self::assertSame(0, $appTester->getStatusCode());
+        $lines = explode("\n", $this->trimLines($appTester->getDisplay(true)));
+        self::assertCount(2 + 4 * ($layers - 2) + 2, $lines);
+        self::assertStringStartsWith('__root__', $lines[0]);
+        self::assertStringEndsWith('requires layer25/a (^1)', $lines[count($lines) - 1]);
+    }
+
     /**
      * @dataProvider provideTreeFlag
      */

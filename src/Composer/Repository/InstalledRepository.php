@@ -88,7 +88,44 @@ class InstalledRepository extends CompositeRepository
      */
     public function getDependents($needle, ?ConstraintInterface $constraint = null, bool $invert = false, bool $recurse = true, ?array $packagesFound = null): array
     {
-        $needles = array_map('strtolower', (array) $needle);
+        return $this->findDependents((array) $needle, $constraint, $invert, $packagesFound, function (string $name, array $packagesInTree) use ($recurse): array {
+            return $recurse ? $this->getDependents($name, null, false, true, $packagesInTree) : [];
+        });
+    }
+
+    /**
+     * Same as a recursive getDependents(), except that the third value of each result is a generator which looks up the next level when iterated
+     *
+     * The tree contains every path up to the root package, so it can be too large to be built in full.
+     *
+     * @internal
+     *
+     * @param  string[]                 $needles       The package names to inspect.
+     * @param  ConstraintInterface|null $constraint    Optional constraint to filter by.
+     * @param  bool                     $invert        Whether to invert matches to discover reasons for the package *NOT* to be installed.
+     * @param  string[]                 $packagesFound Used internally when recurring
+     *
+     * @return array<array{PackageInterface, Link, \Generator<mixed>|false}>
+     */
+    public function getLazyDependents(array $needles, ?ConstraintInterface $constraint = null, bool $invert = false, ?array $packagesFound = null): array
+    {
+        return $this->findDependents($needles, $constraint, $invert, $packagesFound, function (string $name, array $packagesInTree): \Generator {
+            yield from $this->getLazyDependents([$name], null, false, $packagesInTree);
+        });
+    }
+
+    /**
+     * @template T of iterable<mixed>
+     *
+     * @param string[]      $needles
+     * @param string[]|null $packagesFound
+     * @param \Closure(string, string[]): T $expand Returns the dependents of a package given its name and the packages found so far
+     *
+     * @return array<array{PackageInterface, Link, T|false}>
+     */
+    private function findDependents(array $needles, ?ConstraintInterface $constraint, bool $invert, ?array $packagesFound, \Closure $expand): array
+    {
+        $needles = array_map('strtolower', $needles);
         $results = [];
 
         // initialize the array with the needles before any recursion occurs
@@ -114,7 +151,7 @@ class InstalledRepository extends CompositeRepository
             $packagesInTree = $packagesFound;
 
             // Replacements are considered valid reasons for a package to be installed during forward resolution
-            if (!$invert) {
+            if (!$invert && $package->getReplaces() !== []) {
                 $links += $package->getReplaces();
 
                 // On forward search, check if any replaced package was required and add the replaced
@@ -130,8 +167,7 @@ class InstalledRepository extends CompositeRepository
                                     continue;
                                 }
                                 $packagesInTree[] = $link->getTarget();
-                                $dependents = $recurse ? $this->getDependents($link->getTarget(), null, false, true, $packagesInTree) : [];
-                                $results[] = [$package, $link, $dependents];
+                                $results[] = [$package, $link, $expand($link->getTarget(), $packagesInTree)];
                                 $needles[] = $link->getTarget();
                             }
                         }
@@ -156,8 +192,7 @@ class InstalledRepository extends CompositeRepository
                                 continue;
                             }
                             $packagesInTree[] = $link->getSource();
-                            $dependents = $recurse ? $this->getDependents($link->getSource(), null, false, true, $packagesInTree) : [];
-                            $results[] = [$package, $link, $dependents];
+                            $results[] = [$package, $link, $expand($link->getSource(), $packagesInTree)];
                         }
                     }
                 }
