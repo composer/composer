@@ -380,6 +380,113 @@ OUTPUT;
         self::assertStringMatchesFormat(trim($expected), trim($appTester->getDisplay(true)));
     }
 
+    /**
+     * @dataProvider provideOnlyDevUpdates
+     * @param array<string, string> $requireDev
+     * @param array<string, string> $newRequireDev
+     */
+    public function testUpdateOnlyDev(array $requireDev, array $newRequireDev, string $expected): void
+    {
+        $composerJson = [
+            'repositories' => [
+                'packages' => [
+                    'type' => 'package',
+                    'package' => [
+                        ['name' => 'root/req', 'version' => '1.0.0', 'require' => ['shared/pkg' => '^1']],
+                        ['name' => 'root/req', 'version' => '1.1.0', 'require' => ['shared/pkg' => '^1']],
+                        ['name' => 'root/dev', 'version' => '1.0.0', 'require' => ['dep/dev' => '^1', 'shared/pkg' => '^1']],
+                        ['name' => 'root/dev', 'version' => '1.1.0', 'require' => ['dep/dev' => '^1', 'shared/pkg' => '^1']],
+                        ['name' => 'dep/dev', 'version' => '1.0.0'],
+                        ['name' => 'dep/dev', 'version' => '1.1.0'],
+                        ['name' => 'shared/pkg', 'version' => '1.0.0'],
+                        ['name' => 'shared/pkg', 'version' => '1.1.0'],
+                    ],
+                ],
+            ],
+            'require' => ['root/req' => '^1'],
+            'require-dev' => $requireDev,
+        ];
+        $dir = $this->initTempComposer($composerJson);
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(0, $appTester->run(['command' => 'update', '--no-audit' => true, '--no-install' => true, '--prefer-lowest' => true]));
+
+        $composerJson['require-dev'] = $newRequireDev;
+        file_put_contents($dir.'/composer.json', JsonFile::encode($composerJson));
+
+        $appTester = $this->getApplicationTester();
+        self::assertSame(0, $appTester->run(['command' => 'update', '--dry-run' => true, '--no-audit' => true, '--no-install' => true, '--only-dev' => true]));
+
+        self::assertSame(trim($expected), trim($appTester->getDisplay(true)));
+    }
+
+    public static function provideOnlyDevUpdates(): \Generator
+    {
+        yield 'transitive dev dependencies are updated, packages also needed by require are not' => [
+            ['root/dev' => '^1', 'shared/pkg' => '^1'],
+            ['root/dev' => '^1', 'shared/pkg' => '^1'],
+            <<<OUTPUT
+Loading composer repositories with package information
+Updating dependencies
+Lock file operations: 0 installs, 2 updates, 0 removals
+  - Upgrading dep/dev (1.0.0 => 1.1.0)
+  - Upgrading root/dev (1.0.0 => 1.1.0)
+OUTPUT
+        ];
+
+        yield 'first dev requirement which is not locked yet' => [
+            ['shared/pkg' => '^1'],
+            ['root/dev' => '^1', 'shared/pkg' => '^1'],
+            <<<OUTPUT
+Loading composer repositories with package information
+Updating dependencies
+Lock file operations: 2 installs, 0 updates, 0 removals
+  - Locking dep/dev (1.1.0)
+  - Locking root/dev (1.1.0)
+OUTPUT
+        ];
+
+        yield 'nothing is updated without dev-only packages' => [
+            ['php' => '*', 'shared/pkg' => '^1'],
+            ['php' => '*', 'shared/pkg' => '^1'],
+            'No dev packages to update',
+        ];
+    }
+
+    /**
+     * @dataProvider provideInvalidOnlyDevCombinations
+     * @param array<mixed> $command
+     */
+    public function testUpdateOnlyDevThrowsOnInvalidCombination(array $command, string $expected): void
+    {
+        $this->initTempComposer(['require-dev' => ['root/dev' => '^1']]);
+        $this->createComposerLock([], [self::getPackage('root/dev', '1.0.0')]);
+
+        self::expectException(\InvalidArgumentException::class);
+        self::expectExceptionMessage($expected);
+
+        $this->getApplicationTester()->run(array_merge(['command' => 'update', '--only-dev' => true], $command));
+    }
+
+    public static function provideInvalidOnlyDevCombinations(): \Generator
+    {
+        yield 'package list' => [['packages' => ['root/dev']], '--only-dev cannot be used together with a list of packages'];
+        yield '--no-dev' => [['--no-dev' => true], '--only-dev and --no-dev cannot be used together'];
+        yield '--lock' => [['--lock' => true], '--only-dev and --lock cannot be used together'];
+        yield '--interactive' => [['--interactive' => true], '--only-dev and --interactive cannot be used together'];
+        yield '--root-reqs' => [['--root-reqs' => true], '--only-dev and --root-reqs cannot be used together'];
+    }
+
+    public function testUpdateOnlyDevThrowsWithoutLockFile(): void
+    {
+        $this->initTempComposer(['require-dev' => ['root/dev' => '^1']]);
+
+        self::expectException(\InvalidArgumentException::class);
+        self::expectExceptionMessage('--only-dev can only be used with a lock file present');
+
+        $this->getApplicationTester()->run(['command' => 'update', '--only-dev' => true]);
+    }
+
     public function testInteractiveModeThrowsIfNoPackageToUpdate(): void
     {
         $this->initTempComposer([

@@ -90,6 +90,7 @@ class UpdateCommand extends BaseCommand
                 new InputOption('patch-only', null, InputOption::VALUE_NONE, 'Only allow patch version updates for currently installed dependencies.'),
                 new InputOption('interactive', 'i', InputOption::VALUE_NONE, 'Interactive interface with autocompletion to select the packages to update.'),
                 new InputOption('root-reqs', null, InputOption::VALUE_NONE, 'Restricts the update to your first degree dependencies.'),
+                new InputOption('only-dev', null, InputOption::VALUE_NONE, 'Restricts the update to packages only needed by require-dev, i.e. those which `install --no-dev` would not install.'),
                 new InputOption('bump-after-update', null, InputOption::VALUE_OPTIONAL, 'Runs bump after performing the update.', false, ['dev', 'no-dev', 'all']),
             ])
             ->setHelp(
@@ -216,6 +217,35 @@ EOT
                 } else {
                     $temporaryConstraints[$package->getName()] = $constraint;
                 }
+            }
+        }
+
+        if ($input->getOption('only-dev')) {
+            if (count($packages) > 0) {
+                throw new \InvalidArgumentException('--only-dev cannot be used together with a list of packages');
+            }
+            foreach (['no-dev', 'lock', 'interactive', 'root-reqs'] as $option) {
+                if ($input->getOption($option) === true) {
+                    throw new \InvalidArgumentException('--only-dev and --'.$option.' cannot be used together');
+                }
+            }
+            if (!$composer->getLocker()->isLocked()) {
+                throw new \InvalidArgumentException('--only-dev can only be used with a lock file present');
+            }
+
+            $packages = $composer->getLocker()->getDevPackageNames();
+            $lockedNonDevRepo = $composer->getLocker()->getLockedRepository();
+            foreach ($rootPackage->getDevRequires() as $packageName => $link) {
+                if (!PlatformRepository::isPlatformPackage($packageName) && $lockedNonDevRepo->findPackage($packageName, '*') === null) {
+                    $packages[] = $packageName;
+                }
+            }
+
+            // an empty list would update all packages
+            if (count($packages) === 0) {
+                $io->writeError('<info>No dev packages to update</info>');
+
+                return self::SUCCESS;
             }
         }
 

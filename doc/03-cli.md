@@ -246,6 +246,10 @@ php composer.phar update vendor/package:2.0.1 vendor/package2:3.0.*
 * **--patch-only:** Only allow patch version updates for currently installed dependencies.
 * **--interactive:** Interactive interface with autocompletion to select the packages to update.
 * **--root-reqs:** Restricts the update to your first degree dependencies.
+* **--only-dev:** Restricts the update to packages only needed by `require-dev`, i.e. those which
+  `install --no-dev` would not install. Packages also needed by a non-dev dependency keep their
+  locked version, even if they are listed in `require-dev`, unless `-w` or `-W` allows updating
+  them. Requires a lock file.
 * **--bump-after-update:** Runs `bump` after performing the update. Set to `dev` or `no-dev` to only bump those dependencies.
 
 Specifying one of the words `mirrors`, `lock`, or `nothing` as an argument has the same effect as specifying the option `--lock`, for example `composer update mirrors` is exactly the same as `composer update --lock`.
