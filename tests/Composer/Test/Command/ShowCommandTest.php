@@ -499,6 +499,43 @@ Everything up to date", trim($appTester->getDisplay(true)));
         $appTester->assertCommandIsSuccessful();
     }
 
+    /**
+     * @dataProvider providePatchOnlyVersions
+     * @param list<string> $available
+     */
+    public function testOutdatedPatchOnlyUsesPatchRange(string $installed, array $available, ?string $expected): void
+    {
+        $packages = [];
+        foreach ($available as $version) {
+            $packages[] = ['name' => 'vendor/package', 'description' => 'generic description', 'version' => $version];
+        }
+
+        $this->initTempComposer([
+            'repositories' => ['packages' => ['type' => 'package', 'package' => $packages]],
+            'require' => ['vendor/package' => '*'],
+        ]);
+        $this->createInstalledJson([self::getPackage('vendor/package', $installed)]);
+
+        $appTester = $this->getApplicationTester();
+        $appTester->run(['command' => 'outdated', '--direct' => true, '--patch-only' => true, '--strict' => true, '--format' => 'json']);
+
+        $result = json_decode($appTester->getDisplay(true), true);
+        self::assertSame($expected === null ? [] : [$expected], array_column($result['installed'], 'latest'));
+        self::assertSame($expected === null ? 0 : 1, $appTester->getStatusCode());
+    }
+
+    public static function providePatchOnlyVersions(): \Generator
+    {
+        yield 'plain version' => ['1.2.3', ['1.2.3', '1.2.4', '1.3.0'], '1.2.4'];
+        yield 'patch suffix' => ['1.2.3-p1', ['1.2.3-p1', '1.2.4', '1.3.0'], '1.2.4'];
+        yield 'patch suffix with a newer suffix only' => ['1.2.3-p1', ['1.2.3-p1', '1.2.3-p2', '1.3.0'], '1.2.3-p2'];
+        yield 'pre-release' => ['1.2.3-RC1', ['1.2.3-RC1', '1.2.3', '1.2.4', '1.3.0'], '1.2.4'];
+        yield 'four segments' => ['1.2.3.4', ['1.2.3.4', '1.2.4', '1.3.0'], '1.2.4'];
+        yield 'minor update only' => ['1.2.3-p1', ['1.2.3-p1', '1.3.0'], null];
+        yield 'older release only' => ['1.2.3-p1', ['1.2.3'], '[none matched]'];
+        yield 'zero major with suffix' => ['0.1.2-p1', ['0.1.2-p1', '0.1.3'], null];
+    }
+
     public function testOutdatedWithZeroMajor(): void
     {
         $this->initTempComposer([

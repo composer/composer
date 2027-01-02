@@ -1630,6 +1630,11 @@ EOT
                     $trimmedVersion .= '.0';
                 }
                 $targetVersion = '~'.$trimmedVersion;
+
+                // ~1.2.3.4 and ~1.2.3.0-patch1 do not allow 1.2.4, so the range has to be built from the first three segments
+                if ($partsNeeded === 3 && Preg::isMatch('{^\d+\.\d+\.\d+(?=[.-])}', $trimmedVersion, $match)) {
+                    $targetVersion = '~'.$match[0].',>='.$package->getVersion();
+                }
             }
         }
 
